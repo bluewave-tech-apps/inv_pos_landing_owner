@@ -1,0 +1,26 @@
+# Dependencies & package manager
+node_modules/
+.pnpm-store/
+
+# Environment & secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Build & framework caches
+dist/
+.output/
+.vinxi/
+.nitro/
+.tanstack/
+.vite/
+src/routeTree.gen.ts
+coverage/
+
+# Logs & TypeScript caches
+*.log
+*.tsbuildinfo
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db

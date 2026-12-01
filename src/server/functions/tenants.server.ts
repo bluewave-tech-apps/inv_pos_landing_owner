@@ -1,0 +1,1196 @@
+import crypto from 'node:crypto'
+import { format } from 'date-fns'
+import { z } from 'zod'
+import { PERMISSIONS } from '@/lib/permissions'
+import { writeAuditLog } from '@/server/audit'
+import { AppError, ConflictError, NotFoundError, ValidationError } from '@/server/middleware/error'
+import { createSupabaseAdminClient } from '@/server/supabase'
+import type { DeploymentMode, PaginatedResult, TenantStatus } from '@/types/domain'
+import { requireStaffPermission } from './auth.server'
+import type { StaffActionContext } from './rbac.server'
+
+export const TENANT_STATUS_VALUES = [
+  'pending',
+  'onboarding',
+  'trial',
+  'active',
+  'past_due',
+  'suspended',
+  'cancelled',
+  'archived',
+] as const
+
+export interface TenantListItem {
+  id: string
+  tenantCode: string
+  slug: string
+  companyName: string
+  email: string
+  status: TenantStatus
+  defaultCurrencyCode: string
+  countryName: string | null
+  deploymentMode: DeploymentMode | null
+  isPublicReference: boolean
+  publicReferenceOptedOut: boolean
+  registeredAt: string
+}
+
+export interface TenantDetailDTO {
+  id: string
+  tenantCode: string
+  slug: string
+  companyName: string
+  legalName: string
+  logoUrl: string | null
+  email: string
+  phone: string | null
+  countryId: string | null
+  countryName: string | null
+  addressLine1: string | null
+  addressLine2: string | null
+  city: string | null
+  postalCode: string | null
+  taxRegistrationNumber: string | null
+  timezone: string
+  defaultCurrencyCode: string
+  ownerName: string | null
+  ownerEmail: string | null
+  status: TenantStatus
+  isPublicReference: boolean
+  publicReferenceApprovedAt: string | null
+  publicReferenceOptedOut: boolean
+  publicWebsiteUrl: string | null
+  registeredAt: string
+  settings: {
+    locale: string
+    invoiceEmail: string | null
+    autoRenewEnabled: boolean
+    overagePolicyOverride: string | null
+    allowMarketingShowcase: boolean
+  } | null
+  deployment: {
+    id: string
+    deploymentMode: DeploymentMode
+    externalCompanyId: number | null
+    databaseRef: string | null
+    provisionStatus: string
+    provisionedAt: string | null
+    lastError: string | null
+  } | null
+  domains: Array<{
+    id: string
+    domain: string
+    isPrimary: boolean
+    verificationStatus: string
+    verifiedAt: string | null
+  }>
+  contacts: Array<{
+    id: string
+    fullName: string
+    email: string
+    phone: string | null
+    roleTitle: string | null
+    isPrimaryOwner: boolean
+    isBillingContact: boolean
+    isTechnicalContact: boolean
+  }>
+  businessActivities: Array<{
+    id: string
+    code: string
+    name: string
+    isPrimary: boolean
+  }>
+  availableActivities: Array<{ id: string; code: string; name: string }>
+  availableCountries: Array<{ id: string; iso2: string; name: string }>
+  availableCurrencies: Array<{ code: string; name: string; symbol: string }>
+  products: Array<{
+    id: string
+    productId: string
+    code: string
+    name: string
+    status: string
+    enabledAt: string | null
+  }>
+  onboardingSteps: Array<{
+    id: string
+    stepCode: string
+    title: string
+    status: string
+    stepOrder: number
+    completedAt: string | null
+  }>
+  statusHistory: Array<{
+    id: string
+    fromStatus: string | null
+    toStatus: string
+    reason: string | null
+    changedByName: string | null
+    createdAt: string
+  }>
+  deletionRequests: Array<{
+    id: string
+    reason: string
+    status: string
+    scheduledFor: string | null
+    createdAt: string
+  }>
+  dataExports: Array<{
+    id: string
+    status: string
+    storagePath: string | null
+    expiresAt: string | null
+    createdAt: string
+  }>
+}
+
+export const listTenantsQuerySchema = z
+  .object({
+    status: z.enum([...TENANT_STATUS_VALUES, 'all']).optional(),
+    search: z.string().trim().optional(),
+    page: z.number().int().min(1).default(1),
+    pageSize: z.number().int().min(1).max(100).default(25),
+  })
+  .default({ page: 1, pageSize: 25 })
+
+export const createTenantSchema = z.object({
+  companyName: z.string().trim().min(2).max(160),
+  legalName: z.string().trim().min(2).max(160).optional(),
+  email: z.string().trim().toLowerCase().email(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  countryId: z.string().uuid().optional().nullable(),
+  defaultCurrencyCode: z.string().trim().length(3).toUpperCase().default('USD'),
+  timezone: z.string().trim().min(2).max(80).default('UTC'),
+  ownerName: z.string().trim().min(2).max(120),
+  ownerEmail: z.string().trim().toLowerCase().email(),
+  deploymentMode: z.enum(['manual_pending', 'shared_schema', 'dedicated_db']).default('manual_pending'),
+})
+
+export const updateTenantProfileSchema = z.object({
+  tenantId: z.string().uuid(),
+  companyName: z.string().trim().min(2).max(160),
+  legalName: z.string().trim().min(2).max(160),
+  email: z.string().trim().toLowerCase().email(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  countryId: z.string().uuid().optional().nullable(),
+  addressLine1: z.string().trim().max(200).optional().nullable(),
+  addressLine2: z.string().trim().max(200).optional().nullable(),
+  city: z.string().trim().max(100).optional().nullable(),
+  postalCode: z.string().trim().max(40).optional().nullable(),
+  taxRegistrationNumber: z.string().trim().max(80).optional().nullable(),
+  timezone: z.string().trim().min(2).max(80),
+  defaultCurrencyCode: z.string().trim().length(3).toUpperCase(),
+  publicWebsiteUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
+  logoUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
+  invoiceEmail: z.string().trim().toLowerCase().email().optional().nullable().or(z.literal('')),
+  autoRenewEnabled: z.boolean().optional(),
+})
+
+export const changeTenantStatusSchema = z.object({
+  tenantId: z.string().uuid(),
+  toStatus: z.enum(TENANT_STATUS_VALUES),
+  reason: z.string().trim().min(2, 'Provide a reason for changing tenant status.').max(500),
+})
+
+export const manageBusinessActivitiesSchema = z.object({
+  tenantId: z.string().uuid(),
+  activityIds: z.array(z.string().uuid()).min(1),
+  primaryActivityId: z.string().uuid().optional().nullable(),
+})
+
+export const upsertTenantDomainSchema = z.object({
+  tenantId: z.string().uuid(),
+  domain: z.string().trim().toLowerCase().min(3).max(255),
+  isPrimary: z.boolean().default(false),
+  verificationStatus: z.enum(['pending', 'verified', 'failed']).default('pending'),
+})
+
+export const upsertTenantContactSchema = z.object({
+  tenantId: z.string().uuid(),
+  contactId: z.string().uuid().optional().nullable(),
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().toLowerCase().email(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  roleTitle: z.string().trim().max(100).optional().nullable(),
+  isPrimaryOwner: z.boolean().default(false),
+  isBillingContact: z.boolean().default(false),
+  isTechnicalContact: z.boolean().default(false),
+})
+
+export const updateOnboardingStepSchema = z.object({
+  tenantId: z.string().uuid(),
+  stepId: z.string().uuid(),
+  status: z.enum(['pending', 'in_progress', 'completed', 'skipped']),
+})
+
+export const updateTenantDeploymentSchema = z.object({
+  tenantId: z.string().uuid(),
+  deploymentMode: z.enum(['manual_pending', 'shared_schema', 'dedicated_db']),
+  externalCompanyId: z.number().int().positive().nullable().optional(),
+  databaseRef: z.string().trim().max(200).nullable().optional(),
+  provisionStatus: z.enum(['pending', 'provisioning', 'active', 'failed', 'suspended']),
+  lastError: z.string().trim().max(1000).nullable().optional(),
+})
+
+export const togglePublicReferenceSchema = z.object({
+  tenantId: z.string().uuid(),
+  isPublicReference: z.boolean(),
+  publicReferenceOptedOut: z.boolean(),
+})
+
+export const tenantComplianceRequestSchema = z.object({
+  tenantId: z.string().uuid(),
+  kind: z.enum(['deletion', 'export']),
+  reason: z.string().trim().max(1000).optional(),
+})
+
+function buildTenantSlug(companyName: string): string {
+  const base = companyName
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    .replaceAll(/^-+|-+$/g, '')
+    .slice(0, 48)
+  const suffix = crypto.randomBytes(3).toString('hex')
+  return `${base || 'tenant'}-${suffix}`
+}
+
+export async function listTenantsHandler(
+  ctx: StaffActionContext,
+  rawQuery?: unknown,
+): Promise<PaginatedResult<TenantListItem>> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_VIEW)
+
+  const parsed = listTenantsQuerySchema.safeParse(rawQuery)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid tenant query parameters.', parsed.error.flatten())
+  }
+  const query = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  let dbQuery = admin
+    .from('tenants')
+    .select(
+      'id, tenant_code, slug, company_name, email, status, default_currency_code, is_public_reference, public_reference_opted_out, registered_at, countries(name), tenant_deployments(deployment_mode)',
+      { count: 'exact' },
+    )
+    .is('deleted_at', null)
+
+  if (query.status && query.status !== 'all') {
+    dbQuery = dbQuery.eq('status', query.status)
+  }
+  if (query.search && query.search.length > 0) {
+    const term = query.search.replaceAll(',', ' ')
+    dbQuery = dbQuery.or(
+      `company_name.ilike.%${term}%,tenant_code.ilike.%${term}%,email.ilike.%${term}%,slug.ilike.%${term}%`,
+    )
+  }
+
+  const from = (query.page - 1) * query.pageSize
+  const to = from + query.pageSize - 1
+
+  const { data, error, count } = await dbQuery
+    .order('created_at', { ascending: false })
+    .range(from, to)
+
+  if (error) {
+    throw new AppError(`Failed to load tenants: ${error.message}`, {
+      statusCode: 500,
+      code: 'TENANTS_LIST_FAILED',
+    })
+  }
+
+  return {
+    items: (data ?? []).map((row) => {
+      const country = Array.isArray(row.countries) ? row.countries[0] : row.countries
+      const dep = Array.isArray(row.tenant_deployments)
+        ? row.tenant_deployments[0]
+        : row.tenant_deployments
+      return {
+        id: row.id,
+        tenantCode: row.tenant_code,
+        slug: row.slug,
+        companyName: row.company_name,
+        email: row.email,
+        status: row.status as TenantStatus,
+        defaultCurrencyCode: row.default_currency_code,
+        countryName: country?.name ?? null,
+        deploymentMode: (dep?.deployment_mode as DeploymentMode | undefined) ?? null,
+        isPublicReference: row.is_public_reference,
+        publicReferenceOptedOut: row.public_reference_opted_out,
+        registeredAt: row.registered_at,
+      }
+    }),
+    total: count ?? 0,
+    page: query.page,
+    pageSize: query.pageSize,
+  }
+}
+
+export async function getTenantDetailHandler(
+  ctx: StaffActionContext,
+  rawTenantId: unknown,
+): Promise<TenantDetailDTO> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_VIEW)
+
+  const idParsed = z.string().uuid().safeParse(rawTenantId)
+  if (!idParsed.success) {
+    throw new ValidationError('Invalid tenant ID.')
+  }
+  const tenantId = idParsed.data
+  const admin = createSupabaseAdminClient()
+
+  const { data: tRow, error: tErr } = await admin
+    .from('tenants')
+    .select('*, countries(id, name)')
+    .eq('id', tenantId)
+    .is('deleted_at', null)
+    .maybeSingle()
+
+  if (tErr) {
+    throw new AppError(`Failed to load tenant: ${tErr.message}`, {
+      statusCode: 500,
+      code: 'TENANT_LOAD_FAILED',
+    })
+  }
+  if (!tRow) {
+    throw new NotFoundError('Tenant was not found.')
+  }
+
+  const [
+    settingsRes,
+    depRes,
+    domainsRes,
+    contactsRes,
+    tActRes,
+    allActRes,
+    countriesRes,
+    currenciesRes,
+    prodRes,
+    stepsRes,
+    histRes,
+    delRes,
+    expRes,
+  ] = await Promise.all([
+    admin.from('tenant_settings').select('*').eq('tenant_id', tenantId).maybeSingle(),
+    admin.from('tenant_deployments').select('*').eq('tenant_id', tenantId).maybeSingle(),
+    admin.from('tenant_domains').select('*').eq('tenant_id', tenantId).order('created_at'),
+    admin.from('tenant_contacts').select('*').eq('tenant_id', tenantId).order('is_primary_owner', { ascending: false }),
+    admin
+      .from('tenant_business_activities')
+      .select('is_primary, business_activities(id, code, name)')
+      .eq('tenant_id', tenantId),
+    admin.from('business_activities').select('id, code, name').eq('is_active', true).order('display_order'),
+    admin.from('countries').select('id, iso2, name').eq('is_active', true).order('name'),
+    admin.from('currencies').select('code, name, symbol').eq('is_active', true).order('code'),
+    admin
+      .from('tenant_products')
+      .select('id, product_id, status, enabled_at, products(code, name)')
+      .eq('tenant_id', tenantId),
+    admin.from('tenant_onboarding_steps').select('*').eq('tenant_id', tenantId).order('step_order'),
+    admin
+      .from('tenant_status_history')
+      .select('id, from_status, to_status, reason, created_at, platform_users(full_name)')
+      .eq('tenant_id', tenantId)
+      .order('created_at', { ascending: false }),
+    admin
+      .from('tenant_deletion_requests')
+      .select('id, reason, status, scheduled_for, created_at')
+      .eq('tenant_id', tenantId)
+      .order('created_at', { ascending: false }),
+    admin
+      .from('tenant_data_exports')
+      .select('id, status, storage_path, expires_at, created_at')
+      .eq('tenant_id', tenantId)
+      .order('created_at', { ascending: false }),
+  ])
+
+  const country = Array.isArray(tRow.countries) ? tRow.countries[0] : tRow.countries
+
+  return {
+    id: tRow.id,
+    tenantCode: tRow.tenant_code,
+    slug: tRow.slug,
+    companyName: tRow.company_name,
+    legalName: tRow.legal_name,
+    logoUrl: tRow.logo_url,
+    email: tRow.email,
+    phone: tRow.phone,
+    countryId: tRow.country_id,
+    countryName: country?.name ?? null,
+    addressLine1: tRow.address_line1,
+    addressLine2: tRow.address_line2,
+    city: tRow.city,
+    postalCode: tRow.postal_code,
+    taxRegistrationNumber: tRow.tax_registration_number,
+    timezone: tRow.timezone,
+    defaultCurrencyCode: tRow.default_currency_code,
+    ownerName: tRow.owner_name,
+    ownerEmail: tRow.owner_email,
+    status: tRow.status as TenantStatus,
+    isPublicReference: tRow.is_public_reference,
+    publicReferenceApprovedAt: tRow.public_reference_approved_at,
+    publicReferenceOptedOut: tRow.public_reference_opted_out,
+    publicWebsiteUrl: tRow.public_website_url,
+    registeredAt: tRow.registered_at,
+    settings: settingsRes.data
+      ? {
+          locale: settingsRes.data.locale,
+          invoiceEmail: settingsRes.data.invoice_email,
+          autoRenewEnabled: settingsRes.data.auto_renew_enabled,
+          overagePolicyOverride: settingsRes.data.overage_policy_override,
+          allowMarketingShowcase: settingsRes.data.allow_marketing_showcase,
+        }
+      : null,
+    deployment: depRes.data
+      ? {
+          id: depRes.data.id,
+          deploymentMode: depRes.data.deployment_mode as DeploymentMode,
+          externalCompanyId: depRes.data.external_company_id,
+          databaseRef: depRes.data.database_ref,
+          provisionStatus: depRes.data.provision_status,
+          provisionedAt: depRes.data.provisioned_at,
+          lastError: depRes.data.last_error,
+        }
+      : null,
+    domains: (domainsRes.data ?? []).map((d) => ({
+      id: d.id,
+      domain: d.domain,
+      isPrimary: d.is_primary,
+      verificationStatus: d.verification_status,
+      verifiedAt: d.verified_at,
+    })),
+    contacts: (contactsRes.data ?? []).map((c) => ({
+      id: c.id,
+      fullName: c.full_name,
+      email: c.email,
+      phone: c.phone,
+      roleTitle: c.role_title,
+      isPrimaryOwner: c.is_primary_owner,
+      isBillingContact: c.is_billing_contact,
+      isTechnicalContact: c.is_technical_contact,
+    })),
+    businessActivities: (tActRes.data ?? [])
+      .map((a) => {
+        const act = Array.isArray(a.business_activities)
+          ? a.business_activities[0]
+          : a.business_activities
+        if (!act) return null
+        return {
+          id: act.id,
+          code: act.code,
+          name: act.name,
+          isPrimary: a.is_primary,
+        }
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    availableActivities: allActRes.data ?? [],
+    availableCountries: countriesRes.data ?? [],
+    availableCurrencies: currenciesRes.data ?? [],
+    products: (prodRes.data ?? []).map((p) => {
+      const prod = Array.isArray(p.products) ? p.products[0] : p.products
+      return {
+        id: p.id,
+        productId: p.product_id,
+        code: prod?.code ?? 'unknown',
+        name: prod?.name ?? 'Unknown Product',
+        status: p.status,
+        enabledAt: p.enabled_at,
+      }
+    }),
+    onboardingSteps: (stepsRes.data ?? []).map((s) => ({
+      id: s.id,
+      stepCode: s.step_code,
+      title: s.title,
+      status: s.status,
+      stepOrder: s.step_order,
+      completedAt: s.completed_at,
+    })),
+    statusHistory: (histRes.data ?? []).map((h) => {
+      const actor = Array.isArray(h.platform_users) ? h.platform_users[0] : h.platform_users
+      return {
+        id: h.id,
+        fromStatus: h.from_status,
+        toStatus: h.to_status,
+        reason: h.reason,
+        changedByName: actor?.full_name ?? null,
+        createdAt: h.created_at,
+      }
+    }),
+    deletionRequests: (delRes.data ?? []).map((d) => ({
+      id: d.id,
+      reason: d.reason,
+      status: d.status,
+      scheduledFor: d.scheduled_for,
+      createdAt: d.created_at,
+    })),
+    dataExports: (expRes.data ?? []).map((e) => ({
+      id: e.id,
+      status: e.status,
+      storagePath: e.storage_path,
+      expiresAt: e.expires_at,
+      createdAt: e.created_at,
+    })),
+  }
+}
+
+export async function createTenantHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ tenantId: string; tenantCode: string }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_CREATE)
+
+  const parsed = createTenantSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid tenant creation payload.', parsed.error.flatten())
+  }
+  const input = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  const tenantCode = `BW-T-${format(new Date(), 'yyyyMMdd')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
+  const slug = buildTenantSlug(input.companyName)
+
+  const { data: created, error } = await admin
+    .from('tenants')
+    .insert({
+      tenant_code: tenantCode,
+      slug,
+      company_name: input.companyName,
+      legal_name: input.legalName ?? input.companyName,
+      email: input.email,
+      phone: input.phone?.trim() || null,
+      country_id: input.countryId ?? null,
+      timezone: input.timezone,
+      default_currency_code: input.defaultCurrencyCode,
+      owner_name: input.ownerName,
+      owner_email: input.ownerEmail,
+      status: 'onboarding',
+    })
+    .select('id, tenant_code')
+    .single()
+
+  if (error || !created) {
+    throw new AppError(`Failed to create tenant: ${error?.message ?? 'unknown'}`, {
+      statusCode: 500,
+      code: 'TENANT_CREATE_FAILED',
+    })
+  }
+
+  await Promise.all([
+    admin.from('tenant_settings').insert({
+      tenant_id: created.id,
+      locale: 'en',
+      invoice_email: input.ownerEmail,
+      auto_renew_enabled: true,
+    }),
+    admin.from('tenant_contacts').insert({
+      tenant_id: created.id,
+      full_name: input.ownerName,
+      email: input.ownerEmail,
+      phone: input.phone?.trim() || null,
+      role_title: 'Primary Owner',
+      is_primary_owner: true,
+      is_billing_contact: true,
+      is_technical_contact: true,
+    }),
+    admin.from('tenant_deployments').insert({
+      tenant_id: created.id,
+      deployment_mode: input.deploymentMode,
+      provision_status: input.deploymentMode === 'shared_schema' ? 'active' : 'pending',
+      provisioned_at: input.deploymentMode === 'shared_schema' ? new Date().toISOString() : null,
+    }),
+    admin.from('tenant_onboarding_steps').insert([
+      { tenant_id: created.id, step_code: 'company_profile', title: 'Verify company profile & tax details', step_order: 1 },
+      { tenant_id: created.id, step_code: 'products_activation', title: 'Confirm enabled products & modules', step_order: 2 },
+      { tenant_id: created.id, step_code: 'billing_setup', title: 'Configure subscription plan & billing contacts', step_order: 3 },
+      { tenant_id: created.id, step_code: 'workspace_launch', title: 'Complete deployment & workspace handover', step_order: 4 },
+    ]),
+    admin.from('tenant_status_history').insert({
+      tenant_id: created.id,
+      from_status: null,
+      to_status: 'onboarding',
+      reason: 'Created manually from internal control plane.',
+      changed_by: ctx.platformUser.id,
+    }),
+  ])
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.created',
+    moduleCode: 'tenants',
+    entityType: 'tenant',
+    entityId: created.id,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: {
+      tenantCode: created.tenant_code,
+      companyName: input.companyName,
+      deploymentMode: input.deploymentMode,
+    },
+  })
+
+  return { tenantId: created.id, tenantCode: created.tenant_code }
+}
+
+export async function updateTenantProfileHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ tenantId: string }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = updateTenantProfileSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid tenant profile payload.', parsed.error.flatten())
+  }
+  const input = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  const { data: existing } = await admin
+    .from('tenants')
+    .select('id, company_name, legal_name, email, default_currency_code')
+    .eq('id', input.tenantId)
+    .is('deleted_at', null)
+    .maybeSingle()
+
+  if (!existing) {
+    throw new NotFoundError('Tenant was not found.')
+  }
+
+  const { error } = await admin
+    .from('tenants')
+    .update({
+      company_name: input.companyName,
+      legal_name: input.legalName,
+      email: input.email,
+      phone: input.phone?.trim() || null,
+      country_id: input.countryId ?? null,
+      address_line1: input.addressLine1?.trim() || null,
+      address_line2: input.addressLine2?.trim() || null,
+      city: input.city?.trim() || null,
+      postal_code: input.postalCode?.trim() || null,
+      tax_registration_number: input.taxRegistrationNumber?.trim() || null,
+      timezone: input.timezone,
+      default_currency_code: input.defaultCurrencyCode,
+      public_website_url: input.publicWebsiteUrl?.trim() || null,
+      logo_url: input.logoUrl?.trim() || null,
+    })
+    .eq('id', input.tenantId)
+
+  if (error) {
+    throw new AppError(`Failed to update tenant profile: ${error.message}`, {
+      statusCode: 500,
+      code: 'TENANT_UPDATE_FAILED',
+    })
+  }
+
+  if (input.invoiceEmail !== undefined || input.autoRenewEnabled !== undefined) {
+    await admin.from('tenant_settings').upsert(
+      {
+        tenant_id: input.tenantId,
+        ...(input.invoiceEmail !== undefined
+          ? { invoice_email: input.invoiceEmail?.trim() || null }
+          : {}),
+        ...(input.autoRenewEnabled !== undefined
+          ? { auto_renew_enabled: input.autoRenewEnabled }
+          : {}),
+      },
+      { onConflict: 'tenant_id' },
+    )
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.profile_updated',
+    moduleCode: 'tenants',
+    entityType: 'tenant',
+    entityId: input.tenantId,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    beforeData: existing,
+    afterData: {
+      companyName: input.companyName,
+      legalName: input.legalName,
+      email: input.email,
+      defaultCurrencyCode: input.defaultCurrencyCode,
+    },
+  })
+
+  return { tenantId: input.tenantId }
+}
+
+export async function changeTenantStatusHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ tenantId: string; status: TenantStatus }> {
+  const parsed = changeTenantStatusSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid tenant status change payload.', parsed.error.flatten())
+  }
+  const { tenantId, toStatus, reason } = parsed.data
+
+  if (toStatus === 'suspended' || toStatus === 'cancelled' || toStatus === 'archived') {
+    requireStaffPermission(ctx, PERMISSIONS.TENANTS_SUSPEND)
+  } else {
+    requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+  }
+
+  const admin = createSupabaseAdminClient()
+  const { data: existing } = await admin
+    .from('tenants')
+    .select('id, status')
+    .eq('id', tenantId)
+    .is('deleted_at', null)
+    .maybeSingle()
+
+  if (!existing) {
+    throw new NotFoundError('Tenant was not found.')
+  }
+
+  if (existing.status !== toStatus) {
+    const { error } = await admin
+      .from('tenants')
+      .update({ status: toStatus })
+      .eq('id', tenantId)
+
+    if (error) {
+      throw new AppError(`Failed to update tenant status: ${error.message}`, {
+        statusCode: 500,
+        code: 'TENANT_STATUS_FAILED',
+      })
+    }
+
+    await admin.from('tenant_status_history').insert({
+      tenant_id: tenantId,
+      from_status: existing.status,
+      to_status: toStatus,
+      reason,
+      changed_by: ctx.platformUser.id,
+    })
+
+    await writeAuditLog({
+      actorPlatformUserId: ctx.platformUser.id,
+      actorRoleCode: ctx.roles[0]?.code ?? null,
+      action: 'tenant.status_changed',
+      moduleCode: 'tenants',
+      entityType: 'tenant',
+      entityId: tenantId,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      correlationId: ctx.correlationId,
+      beforeData: { status: existing.status },
+      afterData: { status: toStatus, reason },
+    })
+  }
+
+  return { tenantId, status: toStatus }
+}
+
+export async function manageBusinessActivitiesHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ tenantId: string; count: number }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = manageBusinessActivitiesSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid business activities payload.', parsed.error.flatten())
+  }
+  const { tenantId, activityIds, primaryActivityId } = parsed.data
+  const uniqueIds = [...new Set(activityIds)]
+  const primaryId = primaryActivityId && uniqueIds.includes(primaryActivityId) ? primaryActivityId : uniqueIds[0]!
+  const admin = createSupabaseAdminClient()
+
+  await admin.from('tenant_business_activities').delete().eq('tenant_id', tenantId)
+  const { error } = await admin.from('tenant_business_activities').insert(
+    uniqueIds.map((id) => ({
+      tenant_id: tenantId,
+      business_activity_id: id,
+      is_primary: id === primaryId,
+    })),
+  )
+
+  if (error) {
+    throw new AppError(`Failed to update tenant business activities: ${error.message}`, {
+      statusCode: 500,
+      code: 'TENANT_ACTIVITIES_FAILED',
+    })
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.activities_updated',
+    moduleCode: 'tenants',
+    entityType: 'tenant',
+    entityId: tenantId,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: { activityIds: uniqueIds, primaryActivityId: primaryId },
+  })
+
+  return { tenantId, count: uniqueIds.length }
+}
+
+export async function upsertTenantDomainHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ domainId: string }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = upsertTenantDomainSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid domain payload.', parsed.error.flatten())
+  }
+  const input = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  if (input.isPrimary) {
+    await admin
+      .from('tenant_domains')
+      .update({ is_primary: false })
+      .eq('tenant_id', input.tenantId)
+  }
+
+  const { data, error } = await admin
+    .from('tenant_domains')
+    .upsert(
+      {
+        tenant_id: input.tenantId,
+        domain: input.domain,
+        is_primary: input.isPrimary,
+        verification_status: input.verificationStatus,
+        verified_at: input.verificationStatus === 'verified' ? new Date().toISOString() : null,
+      },
+      { onConflict: 'domain' },
+    )
+    .select('id')
+    .single()
+
+  if (error || !data) {
+    if (error?.code === '23505') {
+      throw new ConflictError('Domain is already registered to another tenant.')
+    }
+    throw new AppError(`Failed to save tenant domain: ${error?.message ?? 'unknown'}`, {
+      statusCode: 500,
+      code: 'TENANT_DOMAIN_FAILED',
+    })
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.domain_upserted',
+    moduleCode: 'tenants',
+    entityType: 'tenant_domain',
+    entityId: data.id,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: input,
+  })
+
+  return { domainId: data.id }
+}
+
+export async function upsertTenantContactHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ contactId: string }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = upsertTenantContactSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid contact payload.', parsed.error.flatten())
+  }
+  const input = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  const row = {
+    tenant_id: input.tenantId,
+    full_name: input.fullName,
+    email: input.email,
+    phone: input.phone?.trim() || null,
+    role_title: input.roleTitle?.trim() || null,
+    is_primary_owner: input.isPrimaryOwner,
+    is_billing_contact: input.isBillingContact,
+    is_technical_contact: input.isTechnicalContact,
+  }
+
+  const result = input.contactId
+    ? await admin
+        .from('tenant_contacts')
+        .update(row)
+        .eq('id', input.contactId)
+        .eq('tenant_id', input.tenantId)
+        .select('id')
+        .single()
+    : await admin.from('tenant_contacts').insert(row).select('id').single()
+
+  if (result.error || !result.data) {
+    throw new AppError(`Failed to save tenant contact: ${result.error?.message ?? 'unknown'}`, {
+      statusCode: 500,
+      code: 'TENANT_CONTACT_FAILED',
+    })
+  }
+
+  return { contactId: result.data.id }
+}
+
+export async function updateOnboardingStepHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ stepId: string; status: string }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = updateOnboardingStepSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid onboarding step update.', parsed.error.flatten())
+  }
+  const { tenantId, stepId, status } = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  const { error } = await admin
+    .from('tenant_onboarding_steps')
+    .update({
+      status,
+      completed_at: status === 'completed' ? new Date().toISOString() : null,
+      completed_by: status === 'completed' ? ctx.platformUser.id : null,
+    })
+    .eq('id', stepId)
+    .eq('tenant_id', tenantId)
+
+  if (error) {
+    throw new AppError(`Failed to update onboarding step: ${error.message}`, {
+      statusCode: 500,
+      code: 'ONBOARDING_STEP_FAILED',
+    })
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.onboarding_step_updated',
+    moduleCode: 'tenants',
+    entityType: 'tenant_onboarding_step',
+    entityId: stepId,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: { tenantId, status },
+  })
+
+  return { stepId, status }
+}
+
+export async function updateTenantDeploymentHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ tenantId: string; deploymentMode: DeploymentMode }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = updateTenantDeploymentSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid deployment configuration.', parsed.error.flatten())
+  }
+  const input = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  const { error } = await admin.from('tenant_deployments').upsert(
+    {
+      tenant_id: input.tenantId,
+      deployment_mode: input.deploymentMode,
+      external_company_id: input.externalCompanyId ?? null,
+      database_ref: input.databaseRef?.trim() || null,
+      provision_status: input.provisionStatus,
+      provisioned_at: input.provisionStatus === 'active' ? new Date().toISOString() : null,
+      last_error: input.lastError?.trim() || null,
+    },
+    { onConflict: 'tenant_id' },
+  )
+
+  if (error) {
+    throw new AppError(`Failed to update tenant deployment: ${error.message}`, {
+      statusCode: 500,
+      code: 'TENANT_DEPLOYMENT_FAILED',
+    })
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.deployment_updated',
+    moduleCode: 'tenants',
+    entityType: 'tenant',
+    entityId: input.tenantId,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: input,
+  })
+
+  return { tenantId: input.tenantId, deploymentMode: input.deploymentMode }
+}
+
+export async function togglePublicReferenceHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ tenantId: string; isPublicReference: boolean; publicReferenceOptedOut: boolean }> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = togglePublicReferenceSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid public reference setting.', parsed.error.flatten())
+  }
+  const { tenantId, isPublicReference, publicReferenceOptedOut } = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  const { data: existing } = await admin
+    .from('tenants')
+    .select('id, is_public_reference, public_reference_approved_at, public_reference_opted_out')
+    .eq('id', tenantId)
+    .is('deleted_at', null)
+    .maybeSingle()
+
+  if (!existing) {
+    throw new NotFoundError('Tenant was not found.')
+  }
+
+  const effectivePublicRef = publicReferenceOptedOut ? false : isPublicReference
+  const approvedAt =
+    effectivePublicRef && !existing.public_reference_approved_at
+      ? new Date().toISOString()
+      : effectivePublicRef
+        ? existing.public_reference_approved_at
+        : null
+
+  const { error } = await admin
+    .from('tenants')
+    .update({
+      is_public_reference: effectivePublicRef,
+      public_reference_opted_out: publicReferenceOptedOut,
+      public_reference_approved_at: approvedAt,
+      public_reference_approved_by: effectivePublicRef ? ctx.platformUser.id : null,
+    })
+    .eq('id', tenantId)
+
+  if (error) {
+    throw new AppError(`Failed to update public reference flag: ${error.message}`, {
+      statusCode: 500,
+      code: 'TENANT_PUBLIC_REF_FAILED',
+    })
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.public_reference_updated',
+    moduleCode: 'tenants',
+    entityType: 'tenant',
+    entityId: tenantId,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    beforeData: {
+      isPublicReference: existing.is_public_reference,
+      publicReferenceOptedOut: existing.public_reference_opted_out,
+    },
+    afterData: {
+      isPublicReference: effectivePublicRef,
+      publicReferenceOptedOut,
+    },
+  })
+
+  return {
+    tenantId,
+    isPublicReference: effectivePublicRef,
+    publicReferenceOptedOut,
+  }
+}
+
+export async function requestTenantDeletionOrExportHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ requestId: string; kind: 'deletion' | 'export' }> {
+  const parsed = tenantComplianceRequestSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid compliance request payload.', parsed.error.flatten())
+  }
+  const { tenantId, kind, reason } = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  if (kind === 'deletion') {
+    requireStaffPermission(ctx, PERMISSIONS.TENANTS_DELETE)
+    const trimmed = reason?.trim() ?? ''
+    if (trimmed.length < 3) {
+      throw new ValidationError('A deletion reason is required.')
+    }
+    const { data, error } = await admin
+      .from('tenant_deletion_requests')
+      .insert({
+        tenant_id: tenantId,
+        requested_by: ctx.platformUser.id,
+        reason: trimmed,
+        status: 'pending',
+      })
+      .select('id')
+      .single()
+
+    if (error || !data) {
+      throw new AppError(`Failed to create deletion request: ${error?.message ?? 'unknown'}`, {
+        statusCode: 500,
+        code: 'TENANT_DELETION_REQUEST_FAILED',
+      })
+    }
+
+    await writeAuditLog({
+      actorPlatformUserId: ctx.platformUser.id,
+      actorRoleCode: ctx.roles[0]?.code ?? null,
+      action: 'tenant.deletion_requested',
+      moduleCode: 'tenants',
+      entityType: 'tenant_deletion_request',
+      entityId: data.id,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      correlationId: ctx.correlationId,
+      afterData: { tenantId, reason: trimmed },
+    })
+
+    return { requestId: data.id, kind: 'deletion' }
+  }
+
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_EXPORT)
+  const { data, error } = await admin
+    .from('tenant_data_exports')
+    .insert({
+      tenant_id: tenantId,
+      requested_by: ctx.platformUser.id,
+      status: 'queued',
+    })
+    .select('id')
+    .single()
+
+  if (error || !data) {
+    throw new AppError(`Failed to queue tenant export: ${error?.message ?? 'unknown'}`, {
+      statusCode: 500,
+      code: 'TENANT_EXPORT_FAILED',
+    })
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'tenant.export_queued',
+    moduleCode: 'tenants',
+    entityType: 'tenant_data_export',
+    entityId: data.id,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: { tenantId },
+  })
+
+  return { requestId: data.id, kind: 'export' }
+}

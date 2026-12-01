@@ -1,0 +1,16 @@
+project_id = "bluewave-control-plane"
+
+[api]
+enabled = true
+port = 8001
+schemas = ["public", "graphql_public", "bluewave_core"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 5433
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:3055"

@@ -1,0 +1,354 @@
+import type { PermissionCode } from '@/lib/permissions'
+import { writeAuditLog } from '@/server/audit'
+import { getServerEnv } from '@/server/env'
+import type { AuthenticatedPlatformContext } from '@/server/middleware/auth'
+import { AuthenticationError, AuthorizationError, ValidationError } from '@/server/middleware/error'
+import { createSupabaseAdminClient, type BluewaveSupabaseClient } from '@/server/supabase'
+import type {
+  PlatformRoleSummary,
+  PlatformScreenNavItem,
+  PlatformSession,
+  PlatformUserStatus,
+  PlatformUserWithRoles,
+} from '@/types/domain'
+
+export type PlatformSessionLookupResult =
+  | { authenticated: false; reason: 'UNAUTHENTICATED' }
+  | {
+      authenticated: false
+      reason: 'NOT_PLATFORM_STAFF'
+      authUser: { id: string; email: string | null }
+    }
+  | { authenticated: true; session: PlatformSession }
+
+export interface StaffRequestMeta {
+  ipAddress?: string | null
+  userAgent?: string | null
+  correlationId?: string | null
+}
+
+async function resolveStaffRecord(authUserId: string): Promise<{
+  platformUser: PlatformUserWithRoles
+  roles: PlatformRoleSummary[]
+  permissions: Set<string>
+} | null> {
+  const admin = createSupabaseAdminClient()
+
+  const { data: staffRow, error: staffError } = await admin
+    .from('platform_users')
+    .select('id, auth_user_id, email, full_name, avatar_url, status, is_active, last_login_at')
+    .eq('auth_user_id', authUserId)
+    .maybeSingle()
+
+  if (staffError) {
+    throw new AuthorizationError('Unable to verify platform staff membership.', 'STAFF_CHECK_FAILED')
+  }
+
+  if (!staffRow || !staffRow.is_active || staffRow.status !== 'active') {
+    return null
+  }
+
+  const { data: userRolesRows, error: rolesError } = await admin
+    .from('platform_user_roles')
+    .select('role_id, platform_roles(id, code, name, is_active)')
+    .eq('platform_user_id', staffRow.id)
+
+  if (rolesError) {
+    throw new AuthorizationError('Unable to resolve platform staff roles.', 'ROLES_LOAD_FAILED')
+  }
+
+  const activeRoles: PlatformRoleSummary[] = []
+  for (const row of userRolesRows ?? []) {
+    const role = Array.isArray(row.platform_roles) ? row.platform_roles[0] : row.platform_roles
+    if (role && role.is_active) {
+      activeRoles.push({ id: role.id, code: role.code, name: role.name })
+    }
+  }
+
+  if (activeRoles.length === 0) {
+    return null
+  }
+
+  const roleIds = activeRoles.map((r) => r.id)
+  const { data: rolePermsRows, error: rolePermsError } = await admin
+    .from('platform_role_permissions')
+    .select('platform_permissions(code)')
+    .in('role_id', roleIds)
+
+  if (rolePermsError) {
+    throw new AuthorizationError('Unable to resolve role permissions.', 'PERMS_LOAD_FAILED')
+  }
+
+  const effectivePermissions = new Set<string>()
+  for (const row of rolePermsRows ?? []) {
+    const perm = Array.isArray(row.platform_permissions)
+      ? row.platform_permissions[0]
+      : row.platform_permissions
+    if (perm?.code) {
+      effectivePermissions.add(perm.code)
+    }
+  }
+
+  const { data: overrideRows, error: overrideError } = await admin
+    .from('platform_user_permission_overrides')
+    .select('effect, expires_at, platform_permissions(code)')
+    .eq('platform_user_id', staffRow.id)
+
+  if (overrideError) {
+    throw new AuthorizationError('Unable to resolve permission overrides.', 'OVERRIDES_LOAD_FAILED')
+  }
+
+  const nowMs = Date.now()
+  for (const ov of overrideRows ?? []) {
+    if (ov.expires_at && new Date(ov.expires_at).getTime() <= nowMs) {
+      continue
+    }
+    const perm = Array.isArray(ov.platform_permissions)
+      ? ov.platform_permissions[0]
+      : ov.platform_permissions
+    if (!perm?.code) continue
+    if (ov.effect === 'allow') {
+      effectivePermissions.add(perm.code)
+    } else if (ov.effect === 'deny') {
+      effectivePermissions.delete(perm.code)
+    }
+  }
+
+  return {
+    platformUser: {
+      id: staffRow.id,
+      authUserId: staffRow.auth_user_id,
+      email: staffRow.email,
+      fullName: staffRow.full_name,
+      avatarUrl: staffRow.avatar_url,
+      status: staffRow.status as PlatformUserStatus,
+      isActive: staffRow.is_active,
+      lastLoginAt: staffRow.last_login_at,
+      roles: activeRoles,
+    },
+    roles: activeRoles,
+    permissions: effectivePermissions,
+  }
+}
+
+async function loadSidebarScreens(permissions: ReadonlySet<string>): Promise<PlatformScreenNavItem[]> {
+  const admin = createSupabaseAdminClient()
+  const { data: screenRows, error } = await admin
+    .from('platform_screens')
+    .select(
+      'id, code, route_path, title, required_permission_code, display_order, is_sidebar_visible, platform_modules(code, name, display_order)',
+    )
+    .eq('is_sidebar_visible', true)
+    .order('display_order', { ascending: true })
+
+  if (error) {
+    throw new AuthorizationError('Unable to load navigation screens.', 'SCREENS_LOAD_FAILED')
+  }
+
+  const items: Array<PlatformScreenNavItem & { moduleOrder: number }> = []
+  for (const row of screenRows ?? []) {
+    if (row.required_permission_code && !permissions.has(row.required_permission_code)) {
+      continue
+    }
+    const mod = Array.isArray(row.platform_modules)
+      ? row.platform_modules[0]
+      : row.platform_modules
+    items.push({
+      id: row.id,
+      moduleCode: mod?.code ?? 'general',
+      moduleName: mod?.name ?? 'General',
+      code: row.code,
+      routePath: row.route_path,
+      title: row.title,
+      requiredPermissionCode: row.required_permission_code,
+      displayOrder: row.display_order,
+      isSidebarVisible: row.is_sidebar_visible,
+      moduleOrder: mod?.display_order ?? 999,
+    })
+  }
+
+  items.sort((a, b) => a.moduleOrder - b.moduleOrder || a.displayOrder - b.displayOrder)
+  return items.map(({ moduleOrder: _unused, ...rest }) => rest)
+}
+
+export async function resolveCurrentPlatformSession(
+  supabase: BluewaveSupabaseClient,
+): Promise<PlatformSessionLookupResult> {
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (userError || !userData.user) {
+    return { authenticated: false, reason: 'UNAUTHENTICATED' }
+  }
+
+  const resolved = await resolveStaffRecord(userData.user.id)
+  if (!resolved) {
+    return {
+      authenticated: false,
+      reason: 'NOT_PLATFORM_STAFF',
+      authUser: {
+        id: userData.user.id,
+        email: userData.user.email ?? null,
+      },
+    }
+  }
+
+  const sidebarScreens = await loadSidebarScreens(resolved.permissions)
+
+  return {
+    authenticated: true,
+    session: {
+      authUser: {
+        id: userData.user.id,
+        email: userData.user.email ?? null,
+      },
+      platformUser: resolved.platformUser,
+      permissions: Array.from(resolved.permissions) as PermissionCode[],
+      sidebarScreens,
+    },
+  }
+}
+
+export async function resolveAuthenticatedPlatformContext(
+  supabase: BluewaveSupabaseClient,
+): Promise<AuthenticatedPlatformContext> {
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (userError || !userData.user) {
+    throw new AuthenticationError('Valid staff session is required.')
+  }
+
+  const resolved = await resolveStaffRecord(userData.user.id)
+  if (!resolved) {
+    throw new AuthorizationError(
+      'Access restricted to active BlueWave platform staff.',
+      'NOT_PLATFORM_STAFF',
+    )
+  }
+
+  return {
+    authUser: {
+      id: userData.user.id,
+      email: userData.user.email ?? null,
+    },
+    platformUser: resolved.platformUser,
+    roles: resolved.roles,
+    permissions: resolved.permissions,
+  }
+}
+
+export function requireStaffPermission(
+  context: AuthenticatedPlatformContext,
+  required: PermissionCode | readonly PermissionCode[],
+): void {
+  const requiredList = Array.isArray(required) ? required : [required]
+  for (const perm of requiredList) {
+    if (!context.permissions.has(perm)) {
+      throw new AuthorizationError(
+        `Permission '${perm}' is required for this operation.`,
+        'PERMISSION_DENIED',
+      )
+    }
+  }
+}
+
+export async function handlePlatformLogin(
+  supabase: BluewaveSupabaseClient,
+  email: string,
+  password: string,
+  meta: StaffRequestMeta = {},
+): Promise<{ status: 'authenticated'; redirectTo: string } | { status: 'unauthorized' }> {
+  const normalizedEmail = email.trim().toLowerCase()
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: normalizedEmail,
+    password,
+  })
+
+  if (error || !data.user) {
+    throw new AuthenticationError(error?.message ?? 'Invalid email or password.')
+  }
+
+  const resolved = await resolveStaffRecord(data.user.id)
+  if (!resolved) {
+    await writeAuditLog({
+      action: 'auth.rejected_non_staff',
+      moduleCode: 'rbac',
+      entityType: 'auth_user',
+      entityId: data.user.id,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+      afterData: { email: normalizedEmail, reason: 'NOT_PLATFORM_STAFF' },
+    })
+    return { status: 'unauthorized' }
+  }
+
+  const admin = createSupabaseAdminClient()
+  await admin
+    .from('platform_users')
+    .update({ last_login_at: new Date().toISOString() })
+    .eq('id', resolved.platformUser.id)
+
+  await writeAuditLog({
+    actorPlatformUserId: resolved.platformUser.id,
+    actorRoleCode: resolved.roles[0]?.code ?? null,
+    action: 'auth.login',
+    moduleCode: 'rbac',
+    entityType: 'platform_user',
+    entityId: resolved.platformUser.id,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+    correlationId: meta.correlationId,
+    afterData: { email: normalizedEmail },
+  })
+
+  return { status: 'authenticated', redirectTo: '/admin' }
+}
+
+export async function handlePlatformLogout(
+  supabase: BluewaveSupabaseClient,
+  meta: StaffRequestMeta = {},
+): Promise<{ ok: true }> {
+  const { data: userData } = await supabase.auth.getUser()
+  if (userData.user) {
+    const resolved = await resolveStaffRecord(userData.user.id).catch(() => null)
+    if (resolved) {
+      await writeAuditLog({
+        actorPlatformUserId: resolved.platformUser.id,
+        actorRoleCode: resolved.roles[0]?.code ?? null,
+        action: 'auth.logout',
+        moduleCode: 'rbac',
+        entityType: 'platform_user',
+        entityId: resolved.platformUser.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        correlationId: meta.correlationId,
+      }).catch(() => {})
+    }
+  }
+  await supabase.auth.signOut()
+  return { ok: true }
+}
+
+export async function handleRequestPasswordReset(
+  supabase: BluewaveSupabaseClient,
+  email: string,
+): Promise<{ ok: true }> {
+  const env = getServerEnv()
+  const normalizedEmail = email.trim().toLowerCase()
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+    redirectTo: `${env.APP_URL.replace(/\/+$/, '')}/auth/reset-password`,
+  })
+  if (error) {
+    throw new ValidationError(error.message)
+  }
+  return { ok: true }
+}
+
+export async function handleUpdatePassword(
+  supabase: BluewaveSupabaseClient,
+  newPassword: string,
+): Promise<{ ok: true }> {
+  const { error } = await supabase.auth.updateUser({ password: newPassword })
+  if (error) {
+    throw new ValidationError(error.message)
+  }
+  return { ok: true }
+}

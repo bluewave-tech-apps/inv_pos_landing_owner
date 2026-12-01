@@ -1,0 +1,241 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ExternalLink,
+  Layers,
+  PackageCheck,
+} from 'lucide-react'
+import { EmptyState } from '@/components/blocks/empty-state'
+import { StatusBadge } from '@/components/blocks/status-badge'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { PublicIcon } from '@/features/public/public-icon'
+import { resolvePublicIcon } from '@/features/public/types'
+import { formatDate } from '@/lib/format'
+import { getPublicProductBySlug } from '@/server/functions/public'
+
+export const Route = createFileRoute('/_public/products/$slug')({
+  loader: ({ params }) => getPublicProductBySlug({ data: { slug: params.slug } }),
+  head: ({ loaderData }) => {
+    const title = loaderData ? `${loaderData.name} | BlueWave Tech` : 'Product | BlueWave Tech'
+    const description =
+      loaderData?.shortDescription ??
+      'Explore modular enterprise SaaS capabilities on the BlueWave Tech platform.'
+    const ogImage = loaderData?.coverImageUrl ?? loaderData?.logoUrl ?? undefined
+
+    const meta: Array<Record<string, string>> = [
+      { title },
+      { name: 'description', content: description },
+      { property: 'og:title', content: title },
+      { property: 'og:description', content: description },
+      { property: 'og:type', content: 'product' },
+    ]
+    if (ogImage) {
+      meta.push({ property: 'og:image', content: ogImage })
+    }
+    return { meta }
+  },
+  notFoundComponent: ProductNotFound,
+  component: ProductDetailPage,
+})
+
+function ProductNotFound() {
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-20 sm:px-6 lg:px-8">
+      <EmptyState
+        title="Product not found"
+        description="This product does not exist or is not currently available in the public catalog."
+        action={
+          <Button size="sm" asChild>
+            <Link to="/products" search={{ category: undefined }}>
+              Browse all products
+            </Link>
+          </Button>
+        }
+      />
+    </div>
+  )
+}
+
+function ProductDetailPage() {
+  const product = Route.useLoaderData()
+  const firstFeature = product.highlightedFeatures[0]
+  const heroIconName =
+    firstFeature?.iconName ?? (product.productType === 'shipping_platform' ? 'Truck' : 'Layers')
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+      <div className="mb-8">
+        <Button variant="ghost" size="sm" asChild>
+          <Link to="/products" search={{ category: undefined }}>
+            <ArrowLeft className="me-1.5 size-4" aria-hidden="true" />
+            Back to all products
+          </Link>
+        </Button>
+      </div>
+
+      {/* Product Hero */}
+      <div className="surface-hairline rounded-2xl bg-gradient-to-br from-accent/60 via-card to-background p-8 text-start sm:p-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <PublicIcon name={heroIconName} className="size-5" aria-hidden="true" />
+          </span>
+          {product.category ? <Badge variant="outline">{product.category.name}</Badge> : null}
+          <StatusBadge status={product.status} />
+          {product.currentVersionTag ? (
+            <Badge variant="secondary" className="font-mono text-xs">
+              {product.currentVersionTag}
+            </Badge>
+          ) : null}
+        </div>
+
+        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          {product.name}
+        </h1>
+        <p className="mt-3 max-w-3xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+          {product.detailedDescription ?? product.shortDescription}
+        </p>
+
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Button size="lg" asChild>
+            <a href={`/request-workspace?product=${encodeURIComponent(product.slug)}`}>
+              Request Workspace with {product.name}
+              <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+            </a>
+          </Button>
+          <Button size="lg" variant="outline" asChild>
+            <Link to="/pricing">View Pricing &amp; Allowances</Link>
+          </Button>
+          {product.docsUrl ? (
+            <Button size="lg" variant="ghost" asChild>
+              <a href={product.docsUrl} target="_blank" rel="noopener noreferrer">
+                Documentation
+                <ExternalLink className="ms-1.5 size-4" aria-hidden="true" />
+              </a>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Modules */}
+      {product.modules.length > 0 ? (
+        <section className="mt-14 text-start">
+          <div className="flex items-center gap-2">
+            <PackageCheck className="size-5 text-primary" aria-hidden="true" />
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+              Included &amp; Optional Modules
+            </h2>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {product.modules.map((mod) => (
+              <Card key={mod.id} className="surface-hairline">
+                <CardHeader className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle className="text-base">{mod.name}</CardTitle>
+                    <Badge variant={mod.isCore ? 'success' : 'secondary'}>
+                      {mod.isCore ? 'Core' : 'Optional'}
+                    </Badge>
+                  </div>
+                  {mod.description ? <CardDescription>{mod.description}</CardDescription> : null}
+                </CardHeader>
+              </Card>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Features */}
+      {product.features.length > 0 ? (
+        <section className="mt-14 text-start">
+          <div className="flex items-center gap-2">
+            <Layers className="size-5 text-primary" aria-hidden="true" />
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+              Key Capabilities
+            </h2>
+          </div>
+          <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {product.features.map((feat) => {
+              const Icon = resolvePublicIcon(feat.iconName)
+              return (
+                <div key={feat.id} className="surface-hairline rounded-xl bg-card p-5">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-primary">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <h3 className="text-sm font-semibold text-foreground">{feat.title}</h3>
+                  </div>
+                  {feat.description ? (
+                    <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+                      {feat.description}
+                    </p>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Screenshots Gallery */}
+      {product.screenshots.length > 0 ? (
+        <section className="mt-14 text-start">
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+            Interface Gallery
+          </h2>
+          <div className="mt-6 grid gap-6 md:grid-cols-2">
+            {product.screenshots.map((shot) => (
+              <Card key={shot.id} className="surface-hairline overflow-hidden">
+                <div className="aspect-video w-full bg-muted">
+                  <img
+                    src={shot.imageUrl}
+                    alt={shot.title}
+                    className="size-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+                <CardHeader>
+                  <CardTitle className="text-base">{shot.title}</CardTitle>
+                  {shot.caption ? <CardDescription>{shot.caption}</CardDescription> : null}
+                </CardHeader>
+              </Card>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Version Release Notes */}
+      {product.versions.length > 0 ? (
+        <section className="mt-14 text-start">
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Release History</h2>
+          <div className="mt-6 space-y-3">
+            {product.versions.map((ver) => (
+              <div
+                key={ver.id}
+                className="surface-hairline flex flex-col justify-between gap-2 rounded-xl bg-card p-5 sm:flex-row sm:items-center"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-semibold text-foreground">
+                      {ver.versionTag}
+                    </span>
+                    {ver.isCurrent ? <Badge variant="success">Current</Badge> : null}
+                  </div>
+                  {ver.releaseNotes ? (
+                    <p className="text-xs text-muted-foreground">{ver.releaseNotes}</p>
+                  ) : null}
+                </div>
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                  <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
+                  Released {formatDate(ver.releasedAt)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  )
+}

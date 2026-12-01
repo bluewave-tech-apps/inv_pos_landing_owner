@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+dist/
+.output/
+.tanstack/
+.vinxi/
+.nitro/
+coverage/
+src/routeTree.gen.ts
+src/types/database.types.ts
+tests/e2e/
+specs/
+.agent/
+.specify/
+design-md/
+supabase/
