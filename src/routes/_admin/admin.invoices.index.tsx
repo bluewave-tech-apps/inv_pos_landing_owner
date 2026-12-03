@@ -16,15 +16,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { createDraftInvoice, listInvoices } from '@/server/functions/invoices'
 import type { AdminInvoiceListItem } from '@/server/functions/invoices.server'
 
 export const Route = createFileRoute('/_admin/admin/invoices/')({
-  loader: () => listInvoices(),
-  head: () => ({
-    meta: [{ title: 'Invoices | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listInvoices()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.invoices.metaTitle') }],
   }),
   component: AdminInvoicesPage,
 })
@@ -32,6 +36,7 @@ export const Route = createFileRoute('/_admin/admin/invoices/')({
 function AdminInvoicesPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.INVOICES_CREATE)
 
   const [open, setOpen] = useState(false)
@@ -39,14 +44,14 @@ function AdminInvoicesPage() {
   const [currencyCode, setCurrencyCode] = useState('USD')
   const [couponCode, setCouponCode] = useState('')
   const [taxRateId, setTaxRateId] = useState(data.taxRates[0]?.id ?? '')
-  const [description, setDescription] = useState('Monthly Platform Subscription')
+  const [description, setDescription] = useState(() => t('admin.invoices.defaultLineDesc'))
   const [quantity, setQuantity] = useState('1')
   const [unitAmount, setUnitAmount] = useState('199')
   const [saving, setSaving] = useState(false)
 
   async function handleCreate() {
     if (!tenantId) {
-      toast.error('Please select a tenant.')
+      toast.error(t('admin.invoices.toastSelectTenant'))
       return
     }
     setSaving(true)
@@ -68,14 +73,14 @@ function AdminInvoicesPage() {
           ],
         },
       })
-      toast.success('Draft invoice created.')
+      toast.success(t('admin.invoices.toastCreated'))
       setOpen(false)
       await router.navigate({
         to: '/admin/invoices/$invoiceId',
         params: { invoiceId: created.invoiceId },
       })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to create draft invoice.')
+      toast.error(err instanceof Error ? err.message : t('admin.invoices.toastCreateError'))
     } finally {
       setSaving(false)
     }
@@ -84,16 +89,16 @@ function AdminInvoicesPage() {
   const columns: ColumnDef<AdminInvoiceListItem>[] = [
     {
       accessorKey: 'invoiceNumber',
-      header: 'Invoice #',
+      header: t('admin.invoices.colNumber'),
       cell: ({ row }) => (
         <span className="font-mono text-xs font-semibold">
-          {row.original.invoiceNumber ?? 'DRAFT'}
+          {row.original.invoiceNumber ?? t('common.units.draft')}
         </span>
       ),
     },
     {
       accessorKey: 'companyName',
-      header: 'Tenant',
+      header: t('admin.invoices.colTenant'),
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium">{row.original.companyName}</p>
@@ -103,53 +108,54 @@ function AdminInvoicesPage() {
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.invoices.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'totalAmount',
-      header: 'Total',
+      header: t('admin.invoices.colTotal'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">
-          {formatCurrency(row.original.totalAmount, row.original.currencyCode)}
+          {formatCurrency(row.original.totalAmount, row.original.currencyCode, locale)}
         </span>
       ),
     },
     {
       accessorKey: 'amountDue',
-      header: 'Balance Due',
+      header: t('admin.invoices.colBalanceDue'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">
-          {formatCurrency(row.original.amountDue, row.original.currencyCode)}
+          {formatCurrency(row.original.amountDue, row.original.currencyCode, locale)}
         </span>
       ),
     },
     {
       accessorKey: 'createdAt',
-      header: 'Issued / Created',
+      header: t('admin.invoices.colIssued'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {formatDate(row.original.issuedAt ?? row.original.createdAt)}
+          {formatDate(row.original.issuedAt ?? row.original.createdAt, undefined, locale)}
         </span>
       ),
     },
     {
       id: 'actions',
-      header: 'Actions',
+      header: t('admin.invoices.colActions'),
       cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
           <a
-            href={`/api/invoices/${row.original.id}/pdf`}
+            href={`/api/invoices/${row.original.id}/pdf?lang=${locale}`}
             target="_blank"
             rel="noreferrer"
             className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs font-medium hover:bg-muted"
           >
             <FileDown className="me-1 size-3" aria-hidden="true" />
-            PDF
+            {t('admin.tenants.billingView.pdf')}
           </a>
           <Button asChild size="sm" variant="outline">
             <Link to="/admin/invoices/$invoiceId" params={{ invoiceId: row.original.id }}>
-              Open <ExternalLink className="ms-1 size-3" aria-hidden="true" />
+              {t('common.actions.open')}{' '}
+              <ExternalLink className="ms-1 size-3 rtl:-scale-x-100" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -161,15 +167,13 @@ function AdminInvoicesPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Invoices &amp; Credit Notes</h1>
-          <p className="text-sm text-muted-foreground">
-            Create draft invoices with coupons and tax, finalize immutable sequential documents, and download PDFs.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.invoices.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('admin.invoices.subtitle')}</p>
         </div>
         {canCreate ? (
           <Button size="sm" onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            Create Draft Invoice
+            {t('admin.invoices.createDraftBtn')}
           </Button>
         ) : null}
       </div>
@@ -178,9 +182,9 @@ function AdminInvoicesPage() {
         columns={columns}
         data={data.items}
         searchKey="companyName"
-        searchPlaceholder="Search invoices by tenant..."
-        emptyTitle="No invoices issued"
-        emptyDescription="Create a draft invoice to compute taxes, apply coupons, and finalize sequential billing."
+        searchPlaceholder={t('admin.invoices.searchPlaceholder')}
+        emptyTitle={t('admin.invoices.emptyTitle')}
+        emptyDescription={t('admin.invoices.emptyDescription')}
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -188,23 +192,21 @@ function AdminInvoicesPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="size-4 text-primary" aria-hidden="true" />
-              New Draft Invoice
+              {t('admin.invoices.newModalTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Drafts remain editable until finalized with a sequential immutable invoice number.
-            </DialogDescription>
+            <DialogDescription>{t('admin.invoices.newModalDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Tenant</span>
+              <span className="text-xs font-medium">{t('admin.invoices.tenant')}</span>
               <select
                 value={tenantId}
                 onChange={(e) => setTenantId(e.target.value)}
                 className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
               >
-                {data.tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.companyName} ({t.tenantCode})
+                {data.tenants.map((ten) => (
+                  <option key={ten.id} value={ten.id}>
+                    {ten.companyName} ({ten.tenantCode})
                   </option>
                 ))}
               </select>
@@ -212,7 +214,7 @@ function AdminInvoicesPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Currency</span>
+                <span className="text-xs font-medium">{t('admin.invoices.currency')}</span>
                 <select
                   value={currencyCode}
                   onChange={(e) => setCurrencyCode(e.target.value)}
@@ -227,13 +229,13 @@ function AdminInvoicesPage() {
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Tax Rate</span>
+                <span className="text-xs font-medium">{t('admin.invoices.taxRate')}</span>
                 <select
                   value={taxRateId}
                   onChange={(e) => setTaxRateId(e.target.value)}
                   className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                 >
-                  <option value="">No tax</option>
+                  <option value="">{t('admin.invoices.noTax')}</option>
                   {data.taxRates.map((tr) => (
                     <option key={tr.id} value={tr.id}>
                       {tr.name} ({tr.ratePercent}%)
@@ -244,8 +246,9 @@ function AdminInvoicesPage() {
             </div>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Coupon Code (optional)</span>
+              <span className="text-xs font-medium">{t('admin.invoices.couponCodeOptional')}</span>
               <Input
+                dir="ltr"
                 value={couponCode}
                 onChange={(e) => setCouponCode(e.target.value)}
                 placeholder="WELCOME20"
@@ -253,17 +256,22 @@ function AdminInvoicesPage() {
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Line Item Description</span>
+              <span className="text-xs font-medium">{t('admin.invoices.lineItemDesc')}</span>
               <Input value={description} onChange={(e) => setDescription(e.target.value)} />
             </label>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Quantity</span>
-                <Input type="number" min="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                <span className="text-xs font-medium">{t('admin.invoices.quantity')}</span>
+                <Input
+                  type="number"
+                  min="1"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Unit Amount</span>
+                <span className="text-xs font-medium">{t('admin.invoices.unitAmount')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -276,10 +284,10 @@ function AdminInvoicesPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={handleCreate}>
-              {saving ? 'Creating...' : 'Create Draft'}
+              {saving ? t('common.actions.creating') : t('admin.invoices.createDraftSubmit')}
             </Button>
           </DialogFooter>
         </DialogContent>

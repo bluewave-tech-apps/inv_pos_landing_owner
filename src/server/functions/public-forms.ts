@@ -1,4 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod'
+import { normalizeLocale } from '@/i18n'
+import { resolveServerLocale } from '@/i18n/server'
 import { rateLimitMiddleware } from '@/server/middleware/rate-limit'
 import { requestContextMiddleware } from '@/server/middleware/request-context'
 import {
@@ -7,9 +10,19 @@ import {
   loadWorkspaceFormCatalog,
 } from './public-forms.server'
 
+const formCatalogInputSchema = z
+  .object({
+    locale: z.string().min(2).max(10).optional(),
+  })
+  .optional()
+
 export const getPublicRegistrationFormData = createServerFn({ method: 'GET' })
   .middleware([requestContextMiddleware])
-  .handler(async () => loadWorkspaceFormCatalog())
+  .validator(formCatalogInputSchema)
+  .handler(async ({ data }) => {
+    const locale = data?.locale ? normalizeLocale(data.locale) : await resolveServerLocale()
+    return loadWorkspaceFormCatalog(locale)
+  })
 
 export const getWorkspaceFormCatalog = getPublicRegistrationFormData
 

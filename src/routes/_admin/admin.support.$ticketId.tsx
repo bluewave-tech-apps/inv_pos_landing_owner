@@ -7,14 +7,33 @@ import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateStatus,
+  translateSupportCategory,
+  translateSupportPriority,
+  useI18n,
+} from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { assignTicket, getTicketDetail, replyToTicket } from '@/server/functions/support'
 
 export const Route = createFileRoute('/_admin/admin/support/$ticketId')({
-  loader: ({ params }) => getTicketDetail({ data: params.ticketId }),
+  loader: async ({ context, params }) => {
+    const res = await getTicketDetail({ data: params.ticketId })
+    return { ...res, locale: context.locale }
+  },
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.ticketNumber ?? 'Ticket'} | BlueWave Support` }],
+    meta: [
+      {
+        title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.support.detailMetaTitle', {
+          number:
+            loaderData?.ticketNumber ??
+            translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.support.colNumber'),
+        }),
+      },
+    ],
   }),
   component: AdminSupportTicketDetailPage,
 })
@@ -22,6 +41,7 @@ export const Route = createFileRoute('/_admin/admin/support/$ticketId')({
 function AdminSupportTicketDetailPage() {
   const ticket = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.SUPPORT_MANAGE)
   const canInternalNote = useStaffPermission(PERMISSIONS.SUPPORT_INTERNAL_NOTES)
 
@@ -40,10 +60,10 @@ function AdminSupportTicketDetailPage() {
           assignedTo: assigneeId || null,
         },
       })
-      toast.success('Ticket assignment updated.')
+      toast.success(t('admin.support.toastAssigned'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to assign ticket.')
+      toast.error(err instanceof Error ? err.message : t('admin.support.toastAssignError'))
     } finally {
       setBusy(false)
     }
@@ -61,11 +81,13 @@ function AdminSupportTicketDetailPage() {
           nextStatus,
         },
       })
-      toast.success(isInternalNote ? 'Internal note saved.' : 'Reply sent to requester.')
+      toast.success(
+        isInternalNote ? t('admin.support.toastInternalSaved') : t('admin.support.toastReplySent'),
+      )
       setReplyBody('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to send reply.')
+      toast.error(err instanceof Error ? err.message : t('admin.support.toastReplyError'))
     } finally {
       setBusy(false)
     }
@@ -79,21 +101,29 @@ function AdminSupportTicketDetailPage() {
             to="/admin/support"
             className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="me-1 size-3.5" aria-hidden="true" />
-            Back to Support Queue
+            <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
+            {t('admin.support.backToQueue')}
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-mono text-xl font-semibold">{ticket.ticketNumber}</h1>
             <StatusBadge status={ticket.status} />
             <Badge variant="outline" className="text-xs">
-              {ticket.priorityName} &middot; {ticket.categoryName}
+              {translateSupportPriority(locale, ticket.priorityCode, ticket.priorityName)} &middot;{' '}
+              {translateSupportCategory(locale, ticket.categoryName, ticket.categoryName)}
             </Badge>
-            {ticket.slaBreached ? <Badge variant="destructive">SLA Breached</Badge> : null}
+            {ticket.slaBreached ? (
+              <Badge variant="destructive">{t('admin.support.slaBreached')}</Badge>
+            ) : null}
           </div>
           <p className="text-sm font-medium">{ticket.subject}</p>
           <p className="text-xs text-muted-foreground">
-            Requester: {ticket.requesterName} ({ticket.requesterEmail}) &middot; Resolution due{' '}
-            {ticket.resolutionDueAt ? formatDateTime(ticket.resolutionDueAt) : 'N/A'}
+            {t('admin.support.requesterLine', {
+              name: ticket.requesterName,
+              email: ticket.requesterEmail,
+              due: ticket.resolutionDueAt
+                ? formatDateTime(ticket.resolutionDueAt, locale)
+                : t('common.units.na'),
+            })}
           </p>
         </div>
 
@@ -104,7 +134,7 @@ function AdminSupportTicketDetailPage() {
               onChange={(e) => setAssigneeId(e.target.value)}
               className="h-8 rounded-md border border-input bg-background px-2 text-xs"
             >
-              <option value="">Unassigned</option>
+              <option value="">{t('admin.support.unassigned')}</option>
               {ticket.staffMembers.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.fullName}
@@ -113,7 +143,7 @@ function AdminSupportTicketDetailPage() {
             </select>
             <Button size="sm" variant="outline" disabled={busy} onClick={handleAssign}>
               <UserCheck className="me-1 size-3.5" aria-hidden="true" />
-              Assign
+              {t('common.actions.assign')}
             </Button>
           </div>
         ) : null}
@@ -135,15 +165,17 @@ function AdminSupportTicketDetailPage() {
                 {m.isInternalNote ? (
                   <Badge variant="outline" className="border-amber-500/50 text-amber-600">
                     <Lock className="me-1 size-3" aria-hidden="true" />
-                    Internal Staff Note Only
+                    {t('admin.support.internalNoteBadge')}
                   </Badge>
                 ) : (
                   <Badge variant="secondary" className="text-[11px] capitalize">
-                    {m.authorType}
+                    {translateStatus(locale, m.authorType)}
                   </Badge>
                 )}
               </div>
-              <span className="text-muted-foreground tabular-nums">{formatDateTime(m.createdAt)}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {formatDateTime(m.createdAt, locale)}
+              </span>
             </div>
             <p className="whitespace-pre-wrap text-sm">{m.body}</p>
           </div>
@@ -153,7 +185,7 @@ function AdminSupportTicketDetailPage() {
       {canManage ? (
         <div className="space-y-3 rounded-lg border border-border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold">Post Reply or Internal Note</h2>
+            <h2 className="text-sm font-semibold">{t('admin.support.postReplyTitle')}</h2>
             <div className="flex items-center gap-3 text-xs">
               {canInternalNote ? (
                 <label className="flex items-center gap-1.5 font-medium">
@@ -162,7 +194,7 @@ function AdminSupportTicketDetailPage() {
                     checked={isInternalNote}
                     onChange={(e) => setIsInternalNote(e.target.checked)}
                   />
-                  Internal note (hidden from customers)
+                  {t('admin.support.internalNoteToggle')}
                 </label>
               ) : null}
               <select
@@ -170,12 +202,14 @@ function AdminSupportTicketDetailPage() {
                 onChange={(e) => setNextStatus(e.target.value as typeof nextStatus)}
                 className="h-8 rounded-md border border-input bg-background px-2 text-xs"
               >
-                <option value="open">Open</option>
-                <option value="assigned">Assigned</option>
-                <option value="in_progress">In Progress</option>
-                <option value="waiting_for_customer">Waiting for Customer</option>
-                <option value="resolved">Resolved</option>
-                <option value="closed">Closed</option>
+                <option value="open">{translateStatus(locale, 'open')}</option>
+                <option value="assigned">{translateStatus(locale, 'assigned')}</option>
+                <option value="in_progress">{translateStatus(locale, 'in_progress')}</option>
+                <option value="waiting_for_customer">
+                  {translateStatus(locale, 'waiting_for_customer')}
+                </option>
+                <option value="resolved">{translateStatus(locale, 'resolved')}</option>
+                <option value="closed">{translateStatus(locale, 'closed')}</option>
               </select>
             </div>
           </div>
@@ -186,14 +220,14 @@ function AdminSupportTicketDetailPage() {
             onChange={(e) => setReplyBody(e.target.value)}
             placeholder={
               isInternalNote
-                ? 'Write an internal staff-only note...'
-                : 'Write a customer-visible response...'
+                ? t('admin.support.internalPlaceholder')
+                : t('admin.support.publicPlaceholder')
             }
           />
           <div className="flex justify-end">
             <Button size="sm" disabled={busy || !replyBody.trim()} onClick={handleReply}>
-              <Send className="me-1.5 size-3.5" aria-hidden="true" />
-              {isInternalNote ? 'Save Internal Note' : 'Send Reply'}
+              <Send className="me-1.5 size-3.5 rtl:-scale-x-100" aria-hidden="true" />
+              {isInternalNote ? t('admin.support.saveInternalNote') : t('admin.support.sendReply')}
             </Button>
           </div>
         </div>

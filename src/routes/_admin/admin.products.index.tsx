@@ -18,15 +18,27 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateCategoryName,
+  translateProductField,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
+import { formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { listProductsAdmin, upsertProduct } from '@/server/functions/products'
 import type { AdminProductListItem } from '@/server/functions/products.server'
 import type { ProductStatus, ProductType } from '@/types/domain'
 
 export const Route = createFileRoute('/_admin/admin/products/')({
-  loader: () => listProductsAdmin(),
-  head: () => ({
-    meta: [{ title: 'Product Catalog | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listProductsAdmin()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.products.metaTitle') }],
   }),
   component: AdminProductsPage,
 })
@@ -34,6 +46,7 @@ export const Route = createFileRoute('/_admin/admin/products/')({
 function AdminProductsPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.PRODUCTS_CREATE)
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -62,7 +75,7 @@ function AdminProductsPage() {
           isPublicVisible,
         },
       })
-      toast.success(`Product ${name} saved.`)
+      toast.success(t('admin.products.toastSaved', { name }))
       setCreateOpen(false)
       setCode('')
       setName('')
@@ -71,7 +84,7 @@ function AdminProductsPage() {
       await router.invalidate()
       void created
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to create product.')
+      toast.error(err instanceof Error ? err.message : t('admin.products.toastCreateError'))
     } finally {
       setSaving(false)
     }
@@ -80,10 +93,12 @@ function AdminProductsPage() {
   const columns: ColumnDef<AdminProductListItem>[] = [
     {
       accessorKey: 'name',
-      header: 'Product',
+      header: t('admin.products.colProduct'),
       cell: ({ row }) => (
         <div>
-          <p className="text-sm font-medium text-foreground">{row.original.name}</p>
+          <p className="text-sm font-medium text-foreground">
+            {translateProductField(locale, row.original.code, 'name', row.original.name)}
+          </p>
           <p className="font-mono text-xs text-muted-foreground">
             {row.original.code} &middot; /{row.original.slug}
           </p>
@@ -92,7 +107,7 @@ function AdminProductsPage() {
     },
     {
       accessorKey: 'productType',
-      header: 'Type',
+      header: t('admin.products.colType'),
       cell: ({ row }) => (
         <Badge variant="outline" className="font-mono text-xs">
           {row.original.productType}
@@ -101,27 +116,31 @@ function AdminProductsPage() {
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.products.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'isPublicVisible',
-      header: 'Public Showcase',
+      header: t('admin.products.colShowcase'),
       cell: ({ row }) =>
         row.original.isPublicVisible ? (
-          <Badge variant="secondary">Public</Badge>
+          <Badge variant="secondary">{t('common.units.public')}</Badge>
         ) : (
-          <span className="text-xs text-muted-foreground">Hidden</span>
+          <span className="text-xs text-muted-foreground">{t('common.units.hidden')}</span>
         ),
     },
     {
       accessorKey: 'moduleCount',
-      header: 'Modules',
-      cell: ({ row }) => <span className="text-xs tabular-nums">{row.original.moduleCount}</span>,
+      header: t('admin.products.colModules'),
+      cell: ({ row }) => (
+        <span className="text-xs tabular-nums">
+          {formatNumber(row.original.moduleCount, locale)}
+        </span>
+      ),
     },
     {
       accessorKey: 'currentVersionTag',
-      header: 'Version',
+      header: t('admin.products.colVersion'),
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
           {row.original.currentVersionTag ?? '—'}
@@ -130,12 +149,12 @@ function AdminProductsPage() {
     },
     {
       id: 'actions',
-      header: 'Manage',
+      header: t('admin.products.colManage'),
       cell: ({ row }) => (
         <Button size="sm" variant="outline" asChild>
           <Link to="/admin/products/$productId" params={{ productId: row.original.id }}>
-            Configure
-            <ExternalLink className="ms-1.5 size-3.5" aria-hidden="true" />
+            {t('common.actions.configure')}
+            <ExternalLink className="ms-1.5 size-3.5 rtl:-scale-x-100" aria-hidden="true" />
           </Link>
         </Button>
       ),
@@ -146,15 +165,13 @@ function AdminProductsPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Product Catalog</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Govern SaaS products, modules, release versions, media, and public showcase visibility.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.products.title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.products.subtitle')}</p>
         </div>
         {canCreate ? (
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            New Product
+            {t('admin.products.newProduct')}
           </Button>
         ) : null}
       </div>
@@ -162,7 +179,7 @@ function AdminProductsPage() {
       <DataTable
         columns={columns}
         data={data.items}
-        searchPlaceholder="Search product name, code, or slug..."
+        searchPlaceholder={t('admin.products.searchPlaceholder')}
       />
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -170,25 +187,25 @@ function AdminProductsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Package className="size-4 text-primary" aria-hidden="true" />
-              Create SaaS Product
+              {t('admin.products.createTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Draft products stay hidden from public views until explicitly published.
-            </DialogDescription>
+            <DialogDescription>{t('admin.products.createDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Code</label>
+                <label className="text-xs font-medium">{t('admin.products.code')}</label>
                 <Input
+                  dir="ltr"
                   placeholder="pos_enterprise"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Slug</label>
+                <label className="text-xs font-medium">{t('admin.products.slug')}</label>
                 <Input
+                  dir="ltr"
                   placeholder="pos-enterprise"
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
@@ -196,7 +213,7 @@ function AdminProductsPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Product Name</label>
+              <label className="text-xs font-medium">{t('admin.products.productName')}</label>
               <Input
                 placeholder="BlueWave POS Enterprise"
                 value={name}
@@ -205,22 +222,22 @@ function AdminProductsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Category</label>
+                <label className="text-xs font-medium">{t('admin.products.category')}</label>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
                 >
-                  <option value="">Uncategorized</option>
+                  <option value="">{t('admin.products.uncategorized')}</option>
                   {data.categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      {translateCategoryName(locale, c.code, c.name)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Type</label>
+                <label className="text-xs font-medium">{t('admin.products.type')}</label>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={productType}
@@ -234,7 +251,7 @@ function AdminProductsPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Short Description</label>
+              <label className="text-xs font-medium">{t('admin.products.shortDesc')}</label>
               <Textarea
                 rows={2}
                 value={shortDescription}
@@ -243,15 +260,15 @@ function AdminProductsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Initial Status</label>
+                <label className="text-xs font-medium">{t('admin.products.initialStatus')}</label>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as ProductStatus)}
                 >
-                  <option value="draft">draft</option>
-                  <option value="published">published</option>
-                  <option value="coming_soon">coming_soon</option>
+                  <option value="draft">{translateStatus(locale, 'draft')}</option>
+                  <option value="published">{translateStatus(locale, 'published')}</option>
+                  <option value="coming_soon">{translateStatus(locale, 'coming_soon')}</option>
                 </select>
               </div>
               <label className="mt-6 flex items-center gap-2 text-xs font-medium">
@@ -260,16 +277,16 @@ function AdminProductsPage() {
                   checked={isPublicVisible}
                   onChange={(e) => setIsPublicVisible(e.target.checked)}
                 />
-                <span>Publicly visible</span>
+                <span>{t('admin.products.publiclyVisible')}</span>
               </label>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={() => void handleCreateProduct()}>
-              {saving ? 'Saving...' : 'Save Product'}
+              {saving ? t('common.actions.saving') : t('admin.products.saveProduct')}
             </Button>
           </DialogFooter>
         </DialogContent>

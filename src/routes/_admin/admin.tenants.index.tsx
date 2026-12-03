@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { formatDate } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { createTenant, listTenants } from '@/server/functions/tenants'
@@ -24,9 +25,12 @@ import type { TenantListItem } from '@/server/functions/tenants.server'
 import type { DeploymentMode } from '@/types/domain'
 
 export const Route = createFileRoute('/_admin/admin/tenants/')({
-  loader: () => listTenants({ data: { page: 1, pageSize: 100 } }),
-  head: () => ({
-    meta: [{ title: 'Tenants Directory | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listTenants({ data: { page: 1, pageSize: 100 } })
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.tenants.metaTitle') }],
   }),
   component: TenantsDirectoryPage,
 })
@@ -34,6 +38,7 @@ export const Route = createFileRoute('/_admin/admin/tenants/')({
 function TenantsDirectoryPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.TENANTS_CREATE)
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -56,7 +61,7 @@ function TenantsDirectoryPage() {
           deploymentMode,
         },
       })
-      toast.success(`Tenant ${created.tenantCode} created.`)
+      toast.success(t('admin.tenants.toastCreated', { code: created.tenantCode }))
       setCreateOpen(false)
       setCompanyName('')
       setEmail('')
@@ -64,7 +69,7 @@ function TenantsDirectoryPage() {
       setOwnerEmail('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to create tenant.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.toastCreateError'))
     } finally {
       setSaving(false)
     }
@@ -73,7 +78,7 @@ function TenantsDirectoryPage() {
   const columns: ColumnDef<TenantListItem>[] = [
     {
       accessorKey: 'tenantCode',
-      header: 'Tenant Code',
+      header: t('admin.tenants.colCode'),
       cell: ({ row }) => (
         <span className="font-mono text-xs font-semibold text-foreground">
           {row.original.tenantCode}
@@ -82,7 +87,7 @@ function TenantsDirectoryPage() {
     },
     {
       accessorKey: 'companyName',
-      header: 'Organization',
+      header: t('admin.tenants.colOrg'),
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium text-foreground">{row.original.companyName}</p>
@@ -92,12 +97,12 @@ function TenantsDirectoryPage() {
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.tenants.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'deploymentMode',
-      header: 'Deployment',
+      header: t('admin.tenants.colDeployment'),
       cell: ({ row }) => (
         <Badge variant="outline" className="font-mono text-xs">
           {row.original.deploymentMode ?? 'manual_pending'}
@@ -106,33 +111,33 @@ function TenantsDirectoryPage() {
     },
     {
       accessorKey: 'isPublicReference',
-      header: 'Public Showcase',
+      header: t('admin.tenants.colShowcase'),
       cell: ({ row }) =>
         row.original.publicReferenceOptedOut ? (
-          <Badge variant="outline">Opted Out</Badge>
+          <Badge variant="outline">{t('admin.tenants.showcaseOptedOut')}</Badge>
         ) : row.original.isPublicReference ? (
-          <Badge variant="secondary">Approved Ref</Badge>
+          <Badge variant="secondary">{t('admin.tenants.showcaseApproved')}</Badge>
         ) : (
-          <span className="text-xs text-muted-foreground">Private</span>
+          <span className="text-xs text-muted-foreground">{t('admin.tenants.showcasePrivate')}</span>
         ),
     },
     {
       accessorKey: 'registeredAt',
-      header: 'Registered',
+      header: t('admin.tenants.colRegistered'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {formatDate(row.original.registeredAt)}
+          {formatDate(row.original.registeredAt, undefined, locale)}
         </span>
       ),
     },
     {
       id: 'actions',
-      header: 'Workspace',
+      header: t('admin.tenants.colWorkspace'),
       cell: ({ row }) => (
         <Button size="sm" variant="outline" asChild>
           <Link to="/admin/tenants/$tenantId" params={{ tenantId: row.original.id }}>
-            Manage
-            <ExternalLink className="ms-1.5 size-3.5" aria-hidden="true" />
+            {t('common.actions.manage')}
+            <ExternalLink className="ms-1.5 size-3.5 rtl:-scale-x-100" aria-hidden="true" />
           </Link>
         </Button>
       ),
@@ -143,16 +148,13 @@ function TenantsDirectoryPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Tenants Directory</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage tenant profiles, lifecycle states, deployment modes, onboarding checklists, and
-            public showcase privacy controls.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.tenants.title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.tenants.subtitle')}</p>
         </div>
         {canCreate ? (
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            New Tenant
+            {t('admin.tenants.newTenant')}
           </Button>
         ) : null}
       </div>
@@ -160,7 +162,7 @@ function TenantsDirectoryPage() {
       <DataTable
         columns={columns}
         data={data.items}
-        searchPlaceholder="Search tenant code, company name, or email..."
+        searchPlaceholder={t('admin.tenants.searchPlaceholder')}
       />
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -168,31 +170,29 @@ function TenantsDirectoryPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Building2 className="size-4 text-primary" aria-hidden="true" />
-              Provision New Tenant
+              {t('admin.tenants.createDialogTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Create a control-plane tenant record with default onboarding steps and deployment
-              tracking.
-            </DialogDescription>
+            <DialogDescription>{t('admin.tenants.createDialogDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="space-y-1">
-              <label className="text-xs font-medium">Company Name</label>
+              <label className="text-xs font-medium">{t('admin.tenants.companyName')}</label>
               <Input value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Organization Email</label>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label className="text-xs font-medium">{t('admin.tenants.orgEmail')}</label>
+              <Input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Primary Owner Name</label>
+                <label className="text-xs font-medium">{t('admin.tenants.ownerName')}</label>
                 <Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Primary Owner Email</label>
+                <label className="text-xs font-medium">{t('admin.tenants.ownerEmail')}</label>
                 <Input
                   type="email"
+                  dir="ltr"
                   value={ownerEmail}
                   placeholder={email}
                   onChange={(e) => setOwnerEmail(e.target.value)}
@@ -200,7 +200,7 @@ function TenantsDirectoryPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Deployment Mode</label>
+              <label className="text-xs font-medium">{t('admin.tenants.deploymentMode')}</label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={deploymentMode}
@@ -214,10 +214,10 @@ function TenantsDirectoryPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={() => void handleCreateTenant()}>
-              {saving ? 'Creating...' : 'Create Tenant'}
+              {saving ? t('common.actions.creating') : t('admin.tenants.createBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

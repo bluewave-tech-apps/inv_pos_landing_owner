@@ -15,6 +15,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translatePaymentMethod,
+  translatePaymentProvider,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
 import { formatCurrency, formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
@@ -24,9 +32,18 @@ import {
 } from '@/server/functions/payments'
 
 export const Route = createFileRoute('/_admin/admin/payments/$paymentId')({
-  loader: ({ params }) => getPaymentDetail({ data: params.paymentId }),
+  loader: async ({ context, params }) => {
+    const res = await getPaymentDetail({ data: params.paymentId })
+    return { ...res, locale: context.locale }
+  },
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.paymentNumber ?? 'Payment'} | BlueWave Control Plane` }],
+    meta: [
+      {
+        title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.payments.detailMetaTitle', {
+          number: loaderData?.paymentNumber ?? translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.payments.colNumber'),
+        }),
+      },
+    ],
   }),
   component: AdminPaymentDetailPage,
 })
@@ -34,6 +51,7 @@ export const Route = createFileRoute('/_admin/admin/payments/$paymentId')({
 function AdminPaymentDetailPage() {
   const payment = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canReconcile = useStaffPermission(PERMISSIONS.PAYMENTS_RECONCILE)
   const canRefund = useStaffPermission(PERMISSIONS.PAYMENTS_REFUND)
 
@@ -47,12 +65,12 @@ function AdminPaymentDetailPage() {
   const [refundAmount, setRefundAmount] = useState(
     String(Math.max(0, Number((payment.amount - payment.refundedAmount).toFixed(4)))),
   )
-  const [refundReason, setRefundReason] = useState('Customer refund request')
+  const [refundReason, setRefundReason] = useState(() => t('admin.payments.defaultRefundReason'))
   const [busy, setBusy] = useState(false)
 
   async function handleAllocate() {
     if (!selectedInvoiceId) {
-      toast.error('Select an open invoice to allocate.')
+      toast.error(t('admin.payments.toastSelectInvoice'))
       return
     }
     setBusy(true)
@@ -63,10 +81,10 @@ function AdminPaymentDetailPage() {
           allocations: [{ invoiceId: selectedInvoiceId, amount: Number(allocAmount) || 0 }],
         },
       })
-      toast.success('Payment allocated to invoice.')
+      toast.success(t('admin.payments.toastAllocated'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to allocate payment.')
+      toast.error(err instanceof Error ? err.message : t('admin.payments.toastAllocateError'))
     } finally {
       setBusy(false)
     }
@@ -82,11 +100,11 @@ function AdminPaymentDetailPage() {
           reason: refundReason,
         },
       })
-      toast.success(`Refund ${res.refundNumber} processed.`)
+      toast.success(t('admin.payments.toastRefunded', { number: res.refundNumber }))
       setRefundOpen(false)
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to issue refund.')
+      toast.error(err instanceof Error ? err.message : t('admin.payments.toastRefundError'))
     } finally {
       setBusy(false)
     }
@@ -100,8 +118,8 @@ function AdminPaymentDetailPage() {
             to="/admin/payments"
             className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="me-1 size-3.5" aria-hidden="true" />
-            Back to Payments
+            <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
+            {t('admin.payments.backToList')}
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-mono text-2xl font-semibold tracking-tight">
@@ -109,30 +127,34 @@ function AdminPaymentDetailPage() {
             </h1>
             <StatusBadge status={payment.status} />
             <Badge variant="outline" className="font-mono text-xs">
-              {payment.providerName} &middot; {payment.methodCode}
+              {translatePaymentProvider(locale, payment.providerCode, payment.providerName)} &middot;{' '}
+              {translatePaymentMethod(locale, payment.methodCode)}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            {payment.companyName} ({payment.tenantCode}) &middot; Amount{' '}
-            {formatCurrency(payment.amount, payment.currencyCode)} &middot; Allocated{' '}
-            {formatCurrency(payment.allocatedAmount, payment.currencyCode)} &middot; Refunded{' '}
-            {formatCurrency(payment.refundedAmount, payment.currencyCode)}
+            {t('admin.payments.summaryLine', {
+              company: payment.companyName,
+              code: payment.tenantCode,
+              amount: formatCurrency(payment.amount, payment.currencyCode, locale),
+              allocated: formatCurrency(payment.allocatedAmount, payment.currencyCode, locale),
+              refunded: formatCurrency(payment.refundedAmount, payment.currencyCode, locale),
+            })}
           </p>
         </div>
 
         {canRefund && payment.refundedAmount < payment.amount ? (
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => setRefundOpen(true)}>
             <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
-            Issue Refund
+            {t('admin.payments.issueRefund')}
           </Button>
         ) : null}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-4 rounded-lg border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold">Invoice Allocations</h2>
+          <h2 className="text-sm font-semibold">{t('admin.payments.allocationsTitle')}</h2>
           {payment.allocations.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Not allocated to any invoice yet.</p>
+            <p className="text-xs text-muted-foreground">{t('admin.payments.noAllocations')}</p>
           ) : (
             <div className="divide-y divide-border text-xs">
               {payment.allocations.map((a) => (
@@ -145,7 +167,7 @@ function AdminPaymentDetailPage() {
                     {a.invoiceNumber ?? a.invoiceId}
                   </Link>
                   <span className="font-mono tabular-nums">
-                    {formatCurrency(a.amount, payment.currencyCode)}
+                    {formatCurrency(a.amount, payment.currencyCode, locale)}
                   </span>
                 </div>
               ))}
@@ -155,7 +177,9 @@ function AdminPaymentDetailPage() {
           {canReconcile && unallocated > 0 && payment.openInvoices.length > 0 ? (
             <div className="space-y-2 border-t border-border pt-3 text-xs">
               <p className="font-medium">
-                Allocate Remaining ({formatCurrency(unallocated, payment.currencyCode)})
+                {t('admin.payments.allocateRemaining', {
+                  amount: formatCurrency(unallocated, payment.currencyCode, locale),
+                })}
               </p>
               <div className="flex flex-wrap gap-2">
                 <select
@@ -165,8 +189,10 @@ function AdminPaymentDetailPage() {
                 >
                   {payment.openInvoices.map((inv) => (
                     <option key={inv.id} value={inv.id}>
-                      {inv.invoiceNumber ?? inv.id} (Due{' '}
-                      {formatCurrency(inv.amountDue, inv.currencyCode)})
+                      {t('admin.payments.invoiceOptionDue', {
+                        number: inv.invoiceNumber ?? inv.id,
+                        amount: formatCurrency(inv.amountDue, inv.currencyCode, locale),
+                      })}
                     </option>
                   ))}
                 </select>
@@ -180,7 +206,7 @@ function AdminPaymentDetailPage() {
                 />
                 <Button size="sm" disabled={busy} onClick={handleAllocate}>
                   <CheckCircle2 className="me-1 size-3.5" aria-hidden="true" />
-                  Allocate
+                  {t('admin.payments.allocateBtn')}
                 </Button>
               </div>
             </div>
@@ -189,18 +215,18 @@ function AdminPaymentDetailPage() {
 
         <div className="space-y-4">
           <div className="space-y-2 rounded-lg border border-border bg-card p-5 text-xs">
-            <h2 className="text-sm font-semibold">Refunds</h2>
+            <h2 className="text-sm font-semibold">{t('admin.payments.refundsTitle')}</h2>
             {payment.refunds.length === 0 ? (
-              <p className="text-muted-foreground">No refunds processed.</p>
+              <p className="text-muted-foreground">{t('admin.payments.noRefunds')}</p>
             ) : (
               payment.refunds.map((rf) => (
                 <div key={rf.id} className="space-y-0.5 py-1.5">
                   <div className="flex items-center justify-between font-mono font-medium">
                     <span>{rf.refundNumber}</span>
-                    <span>{formatCurrency(rf.amount, payment.currencyCode)}</span>
+                    <span>{formatCurrency(rf.amount, payment.currencyCode, locale)}</span>
                   </div>
                   <p className="text-muted-foreground">
-                    {rf.reason} &middot; {rf.status}
+                    {rf.reason} &middot; {translateStatus(locale, rf.status)}
                   </p>
                 </div>
               ))
@@ -208,14 +234,14 @@ function AdminPaymentDetailPage() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-border bg-card p-5 text-xs">
-            <h2 className="text-sm font-semibold">Gateway Transactions</h2>
+            <h2 className="text-sm font-semibold">{t('admin.payments.gatewayTxTitle')}</h2>
             {payment.transactions.map((tx) => (
               <div key={tx.id} className="flex items-center justify-between py-1">
                 <span className="font-mono">
-                  {tx.transactionType} ({tx.status})
+                  {tx.transactionType} ({translateStatus(locale, tx.status)})
                 </span>
                 <span className="text-muted-foreground tabular-nums">
-                  {formatDateTime(tx.createdAt)}
+                  {formatDateTime(tx.createdAt, locale)}
                 </span>
               </div>
             ))}
@@ -226,14 +252,18 @@ function AdminPaymentDetailPage() {
       <Dialog open={refundOpen} onOpenChange={setRefundOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Refund Payment</DialogTitle>
+            <DialogTitle>{t('admin.payments.refundModalTitle')}</DialogTitle>
             <DialogDescription>
-              Process a full or partial refund through {payment.providerName}.
+              {t('admin.payments.refundModalDesc', {
+                provider: translatePaymentProvider(locale, payment.providerCode, payment.providerName),
+              })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Refund Amount ({payment.currencyCode})</span>
+              <span className="text-xs font-medium">
+                {t('admin.payments.refundAmountLabel', { currency: payment.currencyCode })}
+              </span>
               <Input
                 type="number"
                 min="0.01"
@@ -243,16 +273,16 @@ function AdminPaymentDetailPage() {
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Reason</span>
+              <span className="text-xs font-medium">{t('admin.payments.reason')}</span>
               <Input value={refundReason} onChange={(e) => setRefundReason(e.target.value)} />
             </label>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRefundOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button variant="destructive" disabled={busy} onClick={handleRefund}>
-              {busy ? 'Refunding...' : 'Confirm Refund'}
+              {busy ? t('admin.payments.refunding') : t('admin.payments.confirmRefund')}
             </Button>
           </DialogFooter>
         </DialogContent>

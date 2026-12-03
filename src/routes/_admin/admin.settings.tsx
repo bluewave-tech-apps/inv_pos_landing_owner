@@ -6,26 +6,40 @@ import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import {
+  DEFAULT_LOCALE,
+  SUPPORTED_LOCALES,
+  translate,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
 import { getPlatformSettings, updatePlatformSettings } from '@/server/functions/rbac'
 
 export const Route = createFileRoute('/_admin/admin/settings')({
-  loader: () => getPlatformSettings(),
-  head: () => ({
-    meta: [{ title: 'Platform Settings | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const settings = await getPlatformSettings()
+    return { settings, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.settings.metaTitle') }],
   }),
   component: AdminSettingsPage,
 })
 
 function AdminSettingsPage() {
-  const initial = Route.useLoaderData()
+  const { settings: initial } = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canUpdate = useStaffPermission(PERMISSIONS.SETTINGS_UPDATE)
 
   const [platformName, setPlatformName] = useState(initial.platform_name)
   const [defaultCurrencyCode, setDefaultCurrencyCode] = useState(initial.default_currency_code)
   const [defaultTimezone, setDefaultTimezone] = useState(initial.default_timezone)
   const [defaultLocale, setDefaultLocale] = useState(initial.default_locale)
+  const [supportedLocales, setSupportedLocales] = useState<string[]>(
+    initial.supported_locales?.length ? initial.supported_locales : ['en', 'ar'],
+  )
   const [defaultTrialDays, setDefaultTrialDays] = useState(String(initial.default_trial_days))
   const [gracePeriodDays, setGracePeriodDays] = useState(String(initial.grace_period_days))
   const [paymentRetryMaxAttempts, setPaymentRetryMaxAttempts] = useState(
@@ -46,6 +60,15 @@ function AdminSettingsPage() {
   const [usageOveragePolicy, setUsageOveragePolicy] = useState(initial.usage_overage_policy)
   const [saving, setSaving] = useState(false)
 
+  function toggleSupportedLocale(code: string) {
+    setSupportedLocales((prev) => {
+      if (prev.includes(code)) {
+        return prev.length > 1 ? prev.filter((item) => item !== code) : prev
+      }
+      return [...prev, code]
+    })
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
@@ -56,7 +79,7 @@ function AdminSettingsPage() {
           defaultCurrencyCode,
           defaultTimezone,
           defaultLocale,
-          supportedLocales: initial.supported_locales,
+          supportedLocales,
           defaultTrialDays: Number(defaultTrialDays),
           gracePeriodDays: Number(gracePeriodDays),
           paymentRetryMaxAttempts: Number(paymentRetryMaxAttempts),
@@ -71,10 +94,10 @@ function AdminSettingsPage() {
           usageOveragePolicy,
         },
       })
-      toast.success('Platform settings saved and audited.')
+      toast.success(t('admin.settings.toastSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save settings.')
+      toast.error(err instanceof Error ? err.message : t('admin.settings.toastError'))
     } finally {
       setSaving(false)
     }
@@ -84,16 +107,13 @@ function AdminSettingsPage() {
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Platform Settings</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Typed global defaults governing currency, locale, trials, grace periods, retries,
-            invoicing, and shipping overage policies.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.settings.title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.settings.subtitle')}</p>
         </div>
         {canUpdate ? (
           <Button type="submit" disabled={saving}>
             <Save className="me-1.5 size-4" aria-hidden="true" />
-            {saving ? 'Saving...' : 'Save Settings'}
+            {saving ? t('common.actions.saving') : t('admin.settings.saveBtn')}
           </Button>
         ) : null}
       </div>
@@ -101,12 +121,12 @@ function AdminSettingsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Brand, Locale &amp; Support</CardTitle>
-            <CardDescription>Default commercial and support routing settings.</CardDescription>
+            <CardTitle className="text-base">{t('admin.settings.brandCardTitle')}</CardTitle>
+            <CardDescription>{t('admin.settings.brandCardDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Platform Name</label>
+              <label className="text-sm font-medium">{t('admin.settings.platformName')}</label>
               <Input
                 disabled={!canUpdate}
                 value={platformName}
@@ -115,8 +135,9 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Default Currency</label>
+                <label className="text-sm font-medium">{t('admin.settings.defaultCurrency')}</label>
                 <Input
+                  dir="ltr"
                   disabled={!canUpdate}
                   maxLength={3}
                   value={defaultCurrencyCode}
@@ -124,34 +145,72 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Default Locale</label>
-                <Input
+                <label className="text-sm font-medium">{t('admin.settings.defaultLocale')}</label>
+                <select
                   disabled={!canUpdate}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={defaultLocale}
                   onChange={(e) => setDefaultLocale(e.target.value)}
-                />
+                >
+                  {SUPPORTED_LOCALES.map((code) => (
+                    <option key={code} value={code}>
+                      {code === 'ar'
+                        ? `${t('common.language.switchToAr')} (${code})`
+                        : `${t('common.language.switchToEn')} (${code})`}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Timezone</label>
+                <label className="text-sm font-medium">{t('admin.settings.timezone')}</label>
                 <Input
+                  dir="ltr"
                   disabled={!canUpdate}
                   value={defaultTimezone}
                   onChange={(e) => setDefaultTimezone(e.target.value)}
                 />
               </div>
             </div>
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">{t('admin.settings.supportedLocales')}</span>
+              <div className="flex flex-wrap gap-3">
+                {SUPPORTED_LOCALES.map((code) => (
+                  <label
+                    key={code}
+                    className="flex items-center gap-2 rounded-md border border-input px-3 py-1.5 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={!canUpdate}
+                      checked={supportedLocales.includes(code)}
+                      onChange={() => toggleSupportedLocale(code)}
+                    />
+                    <span>
+                      {code === 'ar'
+                        ? t('common.language.switchToAr')
+                        : t('common.language.switchToEn')}
+                    </span>
+                    <span dir="ltr" className="font-mono text-xs text-muted-foreground">
+                      ({code})
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Support Email</label>
+                <label className="text-sm font-medium">{t('admin.settings.supportEmail')}</label>
                 <Input
+                  dir="ltr"
                   disabled={!canUpdate}
                   value={supportEmail}
                   onChange={(e) => setSupportEmail(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Support Phone</label>
+                <label className="text-sm font-medium">{t('admin.settings.supportPhone')}</label>
                 <Input
+                  dir="ltr"
                   disabled={!canUpdate}
                   value={supportPhone}
                   onChange={(e) => setSupportPhone(e.target.value)}
@@ -160,7 +219,7 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Email From Name</label>
+                <label className="text-sm font-medium">{t('admin.settings.emailFromName')}</label>
                 <Input
                   disabled={!canUpdate}
                   value={emailFromName}
@@ -168,8 +227,9 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Email From Address</label>
+                <label className="text-sm font-medium">{t('admin.settings.emailFromAddress')}</label>
                 <Input
+                  dir="ltr"
                   disabled={!canUpdate}
                   value={emailFromAddress}
                   onChange={(e) => setEmailFromAddress(e.target.value)}
@@ -181,13 +241,13 @@ function AdminSettingsPage() {
 
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Subscriptions, Billing &amp; Usage Policies</CardTitle>
-            <CardDescription>Lifecycle timers and invoicing defaults.</CardDescription>
+            <CardTitle className="text-base">{t('admin.settings.billingCardTitle')}</CardTitle>
+            <CardDescription>{t('admin.settings.billingCardDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Default Trial Days</label>
+                <label className="text-sm font-medium">{t('admin.settings.defaultTrialDays')}</label>
                 <Input
                   type="number"
                   disabled={!canUpdate}
@@ -196,7 +256,7 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Grace Period Days</label>
+                <label className="text-sm font-medium">{t('admin.settings.gracePeriodDays')}</label>
                 <Input
                   type="number"
                   disabled={!canUpdate}
@@ -207,7 +267,9 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Payment Retry Max Attempts</label>
+                <label className="text-sm font-medium">
+                  {t('admin.settings.retryMaxAttempts')}
+                </label>
                 <Input
                   type="number"
                   disabled={!canUpdate}
@@ -216,7 +278,9 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Retry Interval (hours)</label>
+                <label className="text-sm font-medium">
+                  {t('admin.settings.retryIntervalHours')}
+                </label>
                 <Input
                   type="number"
                   disabled={!canUpdate}
@@ -227,7 +291,9 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Default Invoice Due Days</label>
+                <label className="text-sm font-medium">
+                  {t('admin.settings.defaultInvoiceDueDays')}
+                </label>
                 <Input
                   type="number"
                   disabled={!canUpdate}
@@ -236,8 +302,9 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Invoice Number Prefix</label>
+                <label className="text-sm font-medium">{t('admin.settings.invoicePrefix')}</label>
                 <Input
+                  dir="ltr"
                   disabled={!canUpdate}
                   value={invoiceNumberPrefix}
                   onChange={(e) => setInvoiceNumberPrefix(e.target.value)}
@@ -246,29 +313,33 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Cancellation Policy</label>
+                <label className="text-sm font-medium">
+                  {t('admin.settings.cancellationPolicy')}
+                </label>
                 <select
                   disabled={!canUpdate}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={cancellationPolicy}
                   onChange={(e) => setCancellationPolicy(e.target.value)}
                 >
-                  <option value="end_of_period">end_of_period</option>
-                  <option value="immediate">immediate</option>
-                  <option value="configurable">configurable</option>
+                  <option value="end_of_period">{translateStatus(locale, 'end_of_period')}</option>
+                  <option value="immediate">{translateStatus(locale, 'immediate')}</option>
+                  <option value="configurable">{translateStatus(locale, 'configurable')}</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Usage Overage Policy</label>
+                <label className="text-sm font-medium">
+                  {t('admin.settings.usageOveragePolicy')}
+                </label>
                 <select
                   disabled={!canUpdate}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={usageOveragePolicy}
                   onChange={(e) => setUsageOveragePolicy(e.target.value)}
                 >
-                  <option value="bill_overage">bill_overage</option>
-                  <option value="block">block</option>
-                  <option value="notify_only">notify_only</option>
+                  <option value="bill_overage">{translateStatus(locale, 'bill_overage')}</option>
+                  <option value="block">{translateStatus(locale, 'block')}</option>
+                  <option value="notify_only">{translateStatus(locale, 'notify_only')}</option>
                 </select>
               </div>
             </div>

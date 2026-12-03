@@ -15,9 +15,24 @@ import type {
   PublicSiteConfigDTO,
   PublicUsagePreviewItem,
 } from '@/features/public/types'
+import {
+  getCatalogMessages,
+  normalizeLocale,
+  resolveLocalizedStringArray,
+  resolveLocalizedText,
+  translateAddonField,
+  translateCategoryName,
+  translateFeatureField,
+  translateInterval,
+  translatePlanField,
+  translateProductField,
+  translateProductModuleField,
+} from '@/i18n'
+import { resolveServerLocale } from '@/i18n/server'
 import { AppError } from '@/server/middleware/error'
 import { requestContextMiddleware } from '@/server/middleware/request-context'
 import { createSupabaseAdminClient, type BluewaveSupabaseClient } from '@/server/supabase'
+import type { UiLocale } from '@/stores/ui-store'
 import type {
   Json,
   PublicCustomerViewRow,
@@ -68,6 +83,174 @@ const DEFAULT_SITE_CONFIG: PublicSiteConfigDTO = {
   showPublicCustomers: true,
 }
 
+const DEFAULT_SHIPPING_HIGHLIGHT_AR: PublicShippingHighlightDTO = {
+  title: 'محرك الشحن والتوصيل المدمج',
+  subtitle:
+    'توزيع أوردرات، ربط مع شركات الشحن، تتبع لايف، ومحاسبة شحنات واضحة مدمجة جوا نظامك.',
+  highlights: [
+    'توزيع أوتوماتيك للمناديب وتوجيه خطوط السير',
+    'متابعة لحظية لطلبات التتبع وحالة التوصيل',
+    'رصيد شحنات مشمول في باقتك + حساب شفاف لأي زيادة',
+  ],
+}
+
+const DEFAULT_SITE_CONFIG_AR: PublicSiteConfigDTO = {
+  brandName: 'BlueWave Tech',
+  heroBadge: 'تشغيل متكامل للمؤسسات وشحن مدمج',
+  heroTitle: 'شغّل كل فروعك، مخازنك، عياداتك، وأسطول التوصيل من مكان واحد.',
+  heroSubtitle:
+    'BlueWave Tech بتجمعلك إدارة المخزون والكاشير POS والـ ERP والشحن والتوصيل المدمج مع حساب لحظي للاستهلاك وفوترة أوتوماتيك على قد حجم شغلك.',
+  heroPrimaryCtaLabel: 'اطلب مساحتك دلوقتي',
+  heroSecondaryCtaLabel: 'استكشف المنتجات',
+  shippingHighlight: DEFAULT_SHIPPING_HIGHLIGHT_AR,
+  aboutTitle: 'مبنية مخصوص لأصحاب البيزنس متعدد الفروع.',
+  aboutSummary:
+    'BlueWave Tech بتشغّل شركات التجزئة والمطاعم والعيادات والأندية والعقارات واللوجستيات في المنطقة ببرامج SaaS مرنة ومترابطة.',
+  contactEmail: 'hello@bluewavetech.io',
+  contactPhone: null,
+  officeAddress: null,
+  socialLinks: {},
+  seoTitle: 'BlueWave Tech | منصة SaaS متكاملة للمخزون والبيع والشحن المدمج',
+  seoDescription:
+    'منصة متكاملة لإدارة المخزون ونقاط البيع POS والـ ERP والعيادات والجيم والعقارات مع نظام شحن وتوصيل مدمج.',
+  showPublicCustomers: true,
+}
+
+function getDefaultSiteConfig(locale: UiLocale): PublicSiteConfigDTO {
+  return locale === 'ar' ? DEFAULT_SITE_CONFIG_AR : DEFAULT_SITE_CONFIG
+}
+
+const SERVICE_AR_FALLBACKS: Record<
+  string,
+  {
+    title: string
+    shortDescription: string
+    detailedDescription: string
+    deliverables: string[]
+  }
+> = {
+  implementation_onboarding: {
+    title: 'تأسيس مساحة العمل وترحيل البيانات',
+    shortDescription: 'نقل منظم للأصناف، أرصدة أول المدة، شجرة الحسابات، وإعدادات الفروع.',
+    detailedDescription:
+      'مهندسين التنفيذ عندنا بيراجعوا شيتات الإكسيل وملفات الأنظمة القديمة، وينضفوا أكواد الأصناف، ويرفعوا أرصدة المخازن والمحاسبة بدقة قبل التشغيل الفعلي.',
+    deliverables: [
+      'استيراد الأصناف والعملاء من الأنظمة القديمة',
+      'مطابقة أرصدة المخزون الافتتاحية',
+      'إعداد ضرائب الفروع وشكل الفواتير',
+      'قائمة مراجعة ومتابعة لحظية يوم الانطلاق',
+    ],
+  },
+  managed_logistics_setup: {
+    title: 'تجهيز الشحن المدمج وأسطول المناديب',
+    shortDescription:
+      'ربط شركات الشحن، جداول تسعير المناطق، تشغيل تطبيق السواقين، وتنبيهات التتبع.',
+    detailedDescription:
+      'اضبط مناطق التوصيل، قواعد التوزيع والتسليم، طباعة البوالص أوتوماتيك، وإشعارات التتبع اللحظية على مقاس شبكة التوزيع بتاعتك.',
+    deliverables: [
+      'تخطيط مناطق التوصيل ومراكز التوزيع',
+      'اختبار الربط مع API شركات الشحن',
+      'تجهيز دورة عمل المناديب',
+      'ضبط حصص الشحنات وتنبيهات الاستهلاك',
+    ],
+  },
+  custom_erp_integrations: {
+    title: 'ربط مخصص مع الـ ERP والمحاسبة',
+    shortDescription:
+      'وصّل بوابات الدفع والمتاجر الإلكترونية وهيئة الضرائب عبر APIs محكومة.',
+    detailedDescription:
+      'وسّع منظومة BlueWave Tech واربُطها بالأنظمة اللي بتستخدمها حالياً عن طريق webhooks آمنة ومزامنة دورية للمخزون والقيود.',
+    deliverables: [
+      'مزامنة المخزون لحظياً مع المتجر الإلكتروني',
+      'مطابقة بوابات الدفع والحسابات البنكية',
+      'استقبال أحداث Webhooks موقّعة ومؤمنة',
+      'بيئة اختبار API مخصصة قبل الإطلاق',
+    ],
+  },
+  dedicated_training: {
+    title: 'تدريب وتأهيل فرق الفروع',
+    shortDescription: 'ورش عمل عملية للكاشير وأمناء المخازن ومنسقي الشحن ومديري الحسابات.',
+    detailedDescription:
+      'سرّع اعتماد الفريق للنظام في كل الفروع والمحافظات بجلسات تدريب لايف أو في مقر شركتك مع أدلة تشغيل واضحة.',
+    deliverables: [
+      'تدريب الكاشير وتقفيل الورديات',
+      'تدريب استلام وجرد المخازن بالباركود',
+      'شرح تفصيلي لمديري المالية والضرائب',
+      'مكتبة فيديوهات وأدلة تشغيل للفريق',
+    ],
+  },
+}
+
+const PRODUCT_FEATURE_AR_FALLBACKS: Record<string, { title: string; description: string }> = {
+  '10000000-0000-4000-8000-000000000101': {
+    title: 'مزامنة لحظية للمخازن',
+    description: 'تحديث فوري للأرصدة بين المحلات والمخازن والمتاجر الإلكترونية.',
+  },
+  '10000000-0000-4000-8000-000000000102': {
+    title: 'تنبيهات إعادة الطلب التلقائية',
+    description: 'إشعارات ذكية لنقص المخزون وإنشاء مسودات أوامر شراء أوتوماتيك.',
+  },
+  '10000000-0000-4000-8000-000000000201': {
+    title: 'بيع فائق السرعة بالباركود',
+    description: 'شاشة كاشير سريعة بتدعم الكيبورد وتقسيم الدفع وطباعة الفواتير.',
+  },
+  '10000000-0000-4000-8000-000000000202': {
+    title: 'استمرارية الشغل أوفلاين',
+    description: 'كمّل بيع عادي وقت انقطاع النت والنظام هيزامن الفواتير أوتوماتيك.',
+  },
+  '10000000-0000-4000-8000-000000000301': {
+    title: 'توحيد مالي متعدد العملات',
+    description: 'تقييم فوري لفروق العملة وقوائم مالية موحدة على مستوى كل شركة.',
+  },
+  '10000000-0000-4000-8000-000000000302': {
+    title: 'موافقات محكومة بالصلاحيات',
+    description: 'حدود صرف مرنة ودورات اعتماد متعددة المراحل للمشتريات.',
+  },
+  '10000000-0000-4000-8000-000000000401': {
+    title: 'تحويل مباشر من الأوردر للشحنة',
+    description: 'حوّل أي أمر بيع مؤكد لشحنة قابلة للتتبع بضغطة واحدة.',
+  },
+  '10000000-0000-4000-8000-000000000402': {
+    title: 'تتبع لايف للمناديب وشركات الشحن',
+    description: 'تحديثات لحظية للعميل وتوثيق الاستلام عند التسليم.',
+  },
+  '10000000-0000-4000-8000-000000000403': {
+    title: 'رصيد مشمول وباقات مسبقة الدفع',
+    description: 'حصص شحن شهرية واضحة مع تنبيهات استهلاك عند 80% و100%.',
+  },
+  '10000000-0000-4000-8000-000000000501': {
+    title: 'حجوزات وملف طبي EMR موحد',
+    description: 'جداول الأطباء مربوطة مباشرة بملاحظات الكشف ومخزون الصيدلية.',
+  },
+  '10000000-0000-4000-8000-000000000601': {
+    title: 'تجديد تلقائي لعضويات الجيم',
+    description: 'تحصيل الاشتراكات المتكرر، قواعد التجميد، وبوابات الدخول.',
+  },
+  '10000000-0000-4000-8000-000000000701': {
+    title: 'أتمتة العقود وأوامر الصيانة',
+    description: 'بوابات للمستأجرين، صيانة وقائية، وإصدار فواتير الإيجار دورياً.',
+  },
+  '10000000-0000-4000-8000-000000000801': {
+    title: 'متابعة الوساطة وجداول الأقساط',
+    description: 'مخزون الوحدات، حجوزات الشراء، وتسوية عمولات السماسرة.',
+  },
+}
+
+const PLAN_DISPLAY_LABEL_AR: Record<string, string> = {
+  Included: 'مشمولة',
+  'Add-on / Growth+': 'إضافة / Growth+',
+  'Built-in Dispatch': 'توزيع شحن مدمج',
+  'Growth+': 'Growth+',
+  Enterprise: 'Enterprise',
+  'Fleet + Carrier Sync': 'أسطول + شركات الشحن',
+  'REST & Webhooks': 'REST و Webhooks',
+  'Dedicated Orchestration': 'إدارة شحن متكاملة',
+  'Dedicated Rate Limits': 'حدود طلبات مخصصة',
+  'Multi-Domain SSL': 'دومينات متعددة SSL',
+  'Live FX Consolidation': 'تحويل عملات لحظي',
+  'Dedicated CSM + SLA': 'مدير حساب مخصص + SLA',
+}
+
 function asArray<T>(value: Json | null | undefined): T[] {
   return Array.isArray(value) ? (value as unknown as T[]) : []
 }
@@ -116,7 +299,10 @@ function parseStringArray(value: Json | null | undefined): string[] {
   return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
 }
 
-function mapProductSummary(row: PublicProductViewRow): PublicProductSummaryDTO {
+function mapProductSummary(
+  row: PublicProductViewRow,
+  locale: UiLocale = 'en',
+): PublicProductSummaryDTO {
   const rawCategory =
     row.category && typeof row.category === 'object' && !Array.isArray(row.category)
       ? (row.category as unknown as PublicProductCategoryJson)
@@ -129,12 +315,28 @@ function mapProductSummary(row: PublicProductViewRow): PublicProductSummaryDTO {
       ? (row.current_version as unknown as PublicProductVersionJson)
       : null
 
+  const fallbackName = translateProductField(locale, row.code, 'name', row.name)
+  const fallbackShortDesc = translateProductField(
+    locale,
+    row.code,
+    'shortDescription',
+    row.short_description,
+  )
+  const name =
+    locale === 'ar'
+      ? resolveLocalizedText(locale, fallbackName, row.translations, 'name')
+      : row.name
+  const shortDescription =
+    locale === 'ar'
+      ? resolveLocalizedText(locale, fallbackShortDesc, row.translations, 'short_description')
+      : row.short_description
+
   return {
     id: row.id,
     code: row.code,
-    name: row.name,
+    name,
     slug: row.slug,
-    shortDescription: row.short_description,
+    shortDescription,
     logoUrl: row.logo_url,
     coverImageUrl: row.cover_image_url,
     productType: row.product_type,
@@ -145,49 +347,74 @@ function mapProductSummary(row: PublicProductViewRow): PublicProductSummaryDTO {
       ? {
           id: rawCategory.id,
           code: rawCategory.code,
-          name: rawCategory.name,
+          name: translateCategoryName(locale, rawCategory.code, rawCategory.name),
           slug: rawCategory.slug,
         }
       : null,
     highlightedFeatures: rawFeatures
       .filter((f) => f.is_highlighted)
       .slice(0, 4)
-      .map((f) => ({
-        id: f.id,
-        title: f.title,
-        description: f.description ?? null,
-        iconName: f.icon_name ?? null,
-        isHighlighted: Boolean(f.is_highlighted),
-      })),
+      .map((f) => {
+        const arFeat = locale === 'ar' ? PRODUCT_FEATURE_AR_FALLBACKS[f.id] : undefined
+        return {
+          id: f.id,
+          title: arFeat?.title ?? f.title,
+          description: arFeat?.description ?? f.description ?? null,
+          iconName: f.icon_name ?? null,
+          isHighlighted: Boolean(f.is_highlighted),
+        }
+      }),
     currentVersionTag: rawCurrentVersion?.version_tag ?? null,
   }
 }
 
-function mapProductDetail(row: PublicProductViewRow): PublicProductDetailDTO {
-  const summary = mapProductSummary(row)
+function mapProductDetail(
+  row: PublicProductViewRow,
+  locale: UiLocale = 'en',
+): PublicProductDetailDTO {
+  const summary = mapProductSummary(row, locale)
   const rawFeatures = asArray<PublicProductFeatureJson>(row.features)
   const rawModules = asArray<PublicProductModuleJson>(row.modules)
   const rawScreenshots = asArray<PublicProductScreenshotJson>(row.screenshots)
   const rawMedia = asArray<PublicProductMediaJson>(row.media)
   const rawVersions = asArray<PublicProductVersionJson>(row.versions)
 
+  const baseDetailed = row.detailed_description ?? ''
+  const fallbackDetailed = translateProductField(
+    locale,
+    row.code,
+    'detailedDescription',
+    baseDetailed,
+  )
+  const detailedDescription =
+    locale === 'ar'
+      ? resolveLocalizedText(locale, fallbackDetailed, row.translations, 'detailed_description') ||
+        null
+      : row.detailed_description
+
   return {
     ...summary,
-    detailedDescription: row.detailed_description,
+    detailedDescription,
     docsUrl: row.docs_url,
     demoUrl: row.demo_url,
-    features: rawFeatures.map((f) => ({
-      id: f.id,
-      title: f.title,
-      description: f.description ?? null,
-      iconName: f.icon_name ?? null,
-      isHighlighted: Boolean(f.is_highlighted),
-    })),
+    features: rawFeatures.map((f) => {
+      const arFeat = locale === 'ar' ? PRODUCT_FEATURE_AR_FALLBACKS[f.id] : undefined
+      return {
+        id: f.id,
+        title: arFeat?.title ?? f.title,
+        description: arFeat?.description ?? f.description ?? null,
+        iconName: f.icon_name ?? null,
+        isHighlighted: Boolean(f.is_highlighted),
+      }
+    }),
     modules: rawModules.map((m) => ({
       id: m.id,
       code: m.code,
-      name: m.name,
-      description: m.description ?? null,
+      name: translateProductModuleField(locale, m.code, 'name', m.name),
+      description:
+        m.description !== null && m.description !== undefined
+          ? translateProductModuleField(locale, m.code, 'description', m.description)
+          : null,
       isCore: Boolean(m.is_core),
     })),
     screenshots: rawScreenshots.map((s) => ({
@@ -205,14 +432,20 @@ function mapProductDetail(row: PublicProductViewRow): PublicProductDetailDTO {
     versions: rawVersions.map((v) => ({
       id: v.id,
       versionTag: v.version_tag,
-      releaseNotes: v.release_notes ?? null,
+      releaseNotes:
+        v.is_current && v.release_notes
+          ? translateProductField(locale, row.code, 'versionNotes', v.release_notes)
+          : (v.release_notes ?? null),
       isCurrent: Boolean(v.is_current),
       releasedAt: v.released_at,
     })),
   }
 }
 
-function mapPlanRow(row: PublicPlanViewRow): {
+function mapPlanRow(
+  row: PublicPlanViewRow,
+  locale: UiLocale = 'en',
+): {
   plan: PublicPlanDTO
   addons: PublicPlanAddonDTO[]
 } {
@@ -221,12 +454,23 @@ function mapPlanRow(row: PublicPlanViewRow): {
   const rawLimits = asArray<PublicPlanLimitJson>(row.limits)
   const rawAddons = asArray<PublicPlanAddonJson>(row.addons)
 
+  const fallbackPlanName = translatePlanField(locale, row.code, 'name', row.name)
+  const fallbackPlanDesc = translatePlanField(locale, row.code, 'description', row.description ?? '')
+  const planName =
+    locale === 'ar'
+      ? resolveLocalizedText(locale, fallbackPlanName, row.translations, 'name')
+      : row.name
+  const planDescription =
+    locale === 'ar'
+      ? resolveLocalizedText(locale, fallbackPlanDesc, row.translations, 'description') || null
+      : row.description
+
   const plan: PublicPlanDTO = {
     id: row.id,
     code: row.code,
-    name: row.name,
+    name: planName,
     slug: row.slug,
-    description: row.description,
+    description: planDescription,
     pricingModel: row.pricing_model,
     isFeatured: row.is_featured,
     trialDays: row.trial_days,
@@ -235,7 +479,11 @@ function mapPlanRow(row: PublicPlanViewRow): {
     versionNumber: row.version_number,
     prices: rawPrices.map((p) => ({
       billingIntervalCode: p.billing_interval_code,
-      billingIntervalName: p.billing_interval_name,
+      billingIntervalName: translateInterval(
+        locale,
+        p.billing_interval_code,
+        p.billing_interval_name,
+      ),
       monthsCount: Number(p.months_count),
       currencyCode: p.currency_code,
       unitAmount: Number(p.unit_amount),
@@ -243,20 +491,25 @@ function mapPlanRow(row: PublicPlanViewRow): {
     features: rawFeatures.map((f) => ({
       featureId: f.feature_id,
       code: f.code,
-      name: f.name,
+      name: translateFeatureField(locale, f.code, 'name', f.name),
       valueType: f.value_type,
       isEnabled: Boolean(f.is_enabled),
       tierValue: f.tier_value ?? null,
-      displayLabel: f.display_label ?? null,
+      displayLabel:
+        locale === 'ar' && f.display_label
+          ? (PLAN_DISPLAY_LABEL_AR[f.display_label] ?? f.display_label)
+          : (f.display_label ?? null),
       categoryName: f.category_name ?? null,
     })),
     limits: rawLimits.map((l) => ({
       featureId: l.feature_id,
       code: l.code,
-      name: l.name,
+      name: translateFeatureField(locale, l.code, 'name', l.name),
       limitValue: l.limit_value === null ? null : Number(l.limit_value),
       isUnlimited: Boolean(l.is_unlimited),
-      defaultUnit: l.default_unit ?? null,
+      defaultUnit: l.default_unit
+        ? translateFeatureField(locale, l.code, 'unit', l.default_unit)
+        : null,
     })),
   }
 
@@ -264,8 +517,11 @@ function mapPlanRow(row: PublicPlanViewRow): {
     id: a.id,
     planId: a.plan_id ?? null,
     code: a.code,
-    name: a.name,
-    description: a.description ?? null,
+    name: translateAddonField(locale, a.code, 'name', a.name),
+    description:
+      a.description !== null && a.description !== undefined
+        ? translateAddonField(locale, a.code, 'description', a.description)
+        : null,
     quantityIncrement: a.quantity_increment === null ? null : Number(a.quantity_increment),
     prices: Array.isArray(a.prices)
       ? a.prices.map((ap) => ({
@@ -289,62 +545,160 @@ function mapCustomerRow(row: PublicCustomerViewRow): PublicCustomerRefDTO {
   }
 }
 
-async function fetchPublicSiteConfig(): Promise<PublicSiteConfigDTO> {
+async function fetchPublicSiteConfig(locale: UiLocale = 'en'): Promise<PublicSiteConfigDTO> {
   const admin = createSupabaseAdminClient()
   const { data } = await admin
     .from('public_site_settings')
     .select(
-      'brand_name, hero_badge, hero_title, hero_subtitle, hero_primary_cta_label, hero_secondary_cta_label, shipping_highlight, about_title, about_summary, contact_email, contact_phone, office_address, social_links, seo_title, seo_description, show_public_customers',
+      'brand_name, hero_badge, hero_title, hero_subtitle, hero_primary_cta_label, hero_secondary_cta_label, shipping_highlight, about_title, about_summary, contact_email, contact_phone, office_address, social_links, seo_title, seo_description, show_public_customers, translations',
     )
     .eq('setting_key', 'default')
     .maybeSingle()
 
+  const fallback = getDefaultSiteConfig(locale)
   if (!data) {
-    return DEFAULT_SITE_CONFIG
+    return fallback
   }
 
+  const arTranslations =
+    locale === 'ar' && data.translations && typeof data.translations === 'object' && !Array.isArray(data.translations)
+      ? (data.translations as Record<string, unknown>).ar
+      : null
+  const shippingRaw =
+    locale === 'ar' &&
+    arTranslations &&
+    typeof arTranslations === 'object' &&
+    !Array.isArray(arTranslations) &&
+    'shipping_highlight' in arTranslations
+      ? ((arTranslations as Record<string, unknown>).shipping_highlight as Json)
+      : data.shipping_highlight
+
+  const baseShipping = parseShippingHighlight(shippingRaw)
+  const localizedShipping =
+    locale === 'ar' && shippingRaw === data.shipping_highlight
+      ? DEFAULT_SHIPPING_HIGHLIGHT_AR
+      : baseShipping
+
   return {
-    brandName: data.brand_name,
-    heroBadge: data.hero_badge,
-    heroTitle: data.hero_title,
-    heroSubtitle: data.hero_subtitle,
-    heroPrimaryCtaLabel: data.hero_primary_cta_label,
-    heroSecondaryCtaLabel: data.hero_secondary_cta_label,
-    shippingHighlight: parseShippingHighlight(data.shipping_highlight),
-    aboutTitle: data.about_title,
-    aboutSummary: data.about_summary,
+    brandName:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.brandName, data.translations, 'brand_name')
+        : data.brand_name,
+    heroBadge:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.heroBadge, data.translations, 'hero_badge')
+        : data.hero_badge,
+    heroTitle:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.heroTitle, data.translations, 'hero_title')
+        : data.hero_title,
+    heroSubtitle:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.heroSubtitle, data.translations, 'hero_subtitle')
+        : data.hero_subtitle,
+    heroPrimaryCtaLabel:
+      locale === 'ar'
+        ? resolveLocalizedText(
+            locale,
+            fallback.heroPrimaryCtaLabel,
+            data.translations,
+            'hero_primary_cta_label',
+          )
+        : data.hero_primary_cta_label,
+    heroSecondaryCtaLabel:
+      locale === 'ar'
+        ? resolveLocalizedText(
+            locale,
+            fallback.heroSecondaryCtaLabel,
+            data.translations,
+            'hero_secondary_cta_label',
+          )
+        : data.hero_secondary_cta_label,
+    shippingHighlight: localizedShipping,
+    aboutTitle:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.aboutTitle, data.translations, 'about_title')
+        : data.about_title,
+    aboutSummary:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.aboutSummary, data.translations, 'about_summary')
+        : data.about_summary,
     contactEmail: data.contact_email,
     contactPhone: data.contact_phone,
     officeAddress: data.office_address,
     socialLinks: parseStringRecord(data.social_links),
-    seoTitle: data.seo_title,
-    seoDescription: data.seo_description,
+    seoTitle:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.seoTitle, data.translations, 'seo_title')
+        : data.seo_title,
+    seoDescription:
+      locale === 'ar'
+        ? resolveLocalizedText(locale, fallback.seoDescription, data.translations, 'seo_description')
+        : data.seo_description,
     showPublicCustomers: data.show_public_customers,
   }
 }
 
-async function fetchPublicServices(): Promise<PublicServiceDTO[]> {
+async function fetchPublicServices(locale: UiLocale = 'en'): Promise<PublicServiceDTO[]> {
   const admin = createSupabaseAdminClient()
   const { data } = await admin
     .from('public_services')
     .select(
-      'id, code, title, slug, short_description, detailed_description, icon_name, deliverables, is_featured, display_order',
+      'id, code, title, slug, short_description, detailed_description, icon_name, deliverables, is_featured, display_order, translations',
     )
     .eq('is_public_visible', true)
     .order('display_order', { ascending: true })
 
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    code: row.code,
-    title: row.title,
-    slug: row.slug,
-    shortDescription: row.short_description,
-    detailedDescription: row.detailed_description,
-    iconName: row.icon_name,
-    deliverables: parseStringArray(row.deliverables),
-    isFeatured: row.is_featured,
-    displayOrder: row.display_order,
-  }))
+  return (data ?? []).map((row) => {
+    const arFallback = locale === 'ar' ? SERVICE_AR_FALLBACKS[row.code] : undefined
+    const baseDeliverables = parseStringArray(row.deliverables)
+    const deliverables =
+      locale === 'ar'
+        ? resolveLocalizedStringArray(
+            locale,
+            arFallback?.deliverables ?? baseDeliverables,
+            row.translations,
+            'deliverables',
+          )
+        : baseDeliverables
+
+    return {
+      id: row.id,
+      code: row.code,
+      title:
+        locale === 'ar'
+          ? resolveLocalizedText(
+              locale,
+              arFallback?.title ?? row.title,
+              row.translations,
+              'title',
+            )
+          : row.title,
+      slug: row.slug,
+      shortDescription:
+        locale === 'ar'
+          ? resolveLocalizedText(
+              locale,
+              arFallback?.shortDescription ?? row.short_description,
+              row.translations,
+              'short_description',
+            )
+          : row.short_description,
+      detailedDescription:
+        locale === 'ar'
+          ? resolveLocalizedText(
+              locale,
+              arFallback?.detailedDescription ?? row.detailed_description ?? '',
+              row.translations,
+              'detailed_description',
+            ) || null
+          : row.detailed_description,
+      iconName: row.icon_name,
+      deliverables,
+      isFeatured: row.is_featured,
+      displayOrder: row.display_order,
+    }
+  })
 }
 
 async function fetchPublicCustomers(
@@ -372,9 +726,10 @@ const landingInputSchema = z
 export const getPublicLandingData = createServerFn({ method: 'GET' })
   .middleware([requestContextMiddleware])
   .validator(landingInputSchema)
-  .handler(async ({ context }): Promise<PublicLandingData> => {
+  .handler(async ({ context, data }): Promise<PublicLandingData> => {
+    const locale = data?.locale ? normalizeLocale(data.locale) : await resolveServerLocale()
     const [siteSettings, productsRes, plansRes, services] = await Promise.all([
-      fetchPublicSiteConfig(),
+      fetchPublicSiteConfig(locale),
       context.supabase
         .from('v_public_products')
         .select('*')
@@ -383,7 +738,7 @@ export const getPublicLandingData = createServerFn({ method: 'GET' })
         .from('v_public_plans')
         .select('*')
         .order('display_order', { ascending: true }),
-      fetchPublicServices(),
+      fetchPublicServices(locale),
     ])
 
     const publicCustomers = await fetchPublicCustomers(
@@ -391,14 +746,14 @@ export const getPublicLandingData = createServerFn({ method: 'GET' })
       siteSettings.showPublicCustomers,
     )
 
-    const allProducts = (productsRes.data ?? []).map(mapProductSummary)
+    const allProducts = (productsRes.data ?? []).map((row) => mapProductSummary(row, locale))
     const featuredProducts = allProducts.filter((p) => p.isFeatured)
     const otherProducts = allProducts.filter((p) => !p.isFeatured)
     const shippingProduct =
       allProducts.find((p) => p.productType === 'shipping_platform') ??
       allProducts.find((p) => p.code.includes('shipping')) ??
       null
-    const plans = (plansRes.data ?? []).map((row) => mapPlanRow(row).plan)
+    const plans = (plansRes.data ?? []).map((row) => mapPlanRow(row, locale).plan)
 
     return {
       siteSettings,
@@ -415,12 +770,14 @@ export const getPublicLandingData = createServerFn({ method: 'GET' })
 
 const productSlugSchema = z.object({
   slug: z.string().trim().min(1),
+  locale: z.string().min(2).max(10).optional(),
 })
 
 export const getPublicProductBySlug = createServerFn({ method: 'GET' })
   .middleware([requestContextMiddleware])
   .validator(productSlugSchema)
   .handler(async ({ context, data }): Promise<PublicProductDetailDTO> => {
+    const locale = data.locale ? normalizeLocale(data.locale) : await resolveServerLocale()
     const { data: row, error } = await context.supabase
       .from('v_public_products')
       .select('*')
@@ -439,13 +796,14 @@ export const getPublicProductBySlug = createServerFn({ method: 'GET' })
       throw notFound()
     }
 
-    return mapProductDetail(row)
+    return mapProductDetail(row, locale)
   })
 
 const pricingCatalogSchema = z
   .object({
     currency: z.string().trim().length(3).optional(),
     interval: z.string().trim().min(1).optional(),
+    locale: z.string().min(2).max(10).optional(),
   })
   .optional()
 
@@ -453,8 +811,9 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' })
   .middleware([requestContextMiddleware])
   .validator(pricingCatalogSchema)
   .handler(async ({ context, data }): Promise<PublicPricingCatalogData> => {
+    const locale = data?.locale ? normalizeLocale(data.locale) : await resolveServerLocale()
     const [siteSettings, plansRes] = await Promise.all([
-      fetchPublicSiteConfig(),
+      fetchPublicSiteConfig(locale),
       context.supabase
         .from('v_public_plans')
         .select('*')
@@ -468,7 +827,7 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' })
     const currencySet = new Set<string>()
 
     for (const row of plansRes.data ?? []) {
-      const mapped = mapPlanRow(row)
+      const mapped = mapPlanRow(row, locale)
       plans.push(mapped.plan)
       for (const price of mapped.plan.prices) {
         intervalSet.add(price.billingIntervalCode)
@@ -506,30 +865,31 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' })
           ? 'USD'
           : (availableCurrencies[0] ?? 'USD')
 
+    const catalogMessages = getCatalogMessages(locale)
     const usagePreview: PublicUsagePreviewItem[] = [
       {
         code: 'shipment_created',
-        title: 'Built-In Shipment Dispatches',
-        unit: 'shipments / month',
+        title: catalogMessages.usagePreview.shipment_created.title,
+        unit: catalogMessages.usagePreview.shipment_created.unit,
         summary:
           siteSettings.shippingHighlight.highlights[0] ??
-          'Included monthly shipment allowance per plan tier with prepaid top-up packs.',
+          catalogMessages.usagePreview.shipment_created.summary,
       },
       {
         code: 'tracking_request',
-        title: 'Live Tracking & Carrier Webhooks',
-        unit: 'tracking events',
+        title: catalogMessages.usagePreview.tracking_request.title,
+        unit: catalogMessages.usagePreview.tracking_request.unit,
         summary:
           siteSettings.shippingHighlight.highlights[1] ??
-          'Real-time status synchronization across fleet drivers and external carriers.',
+          catalogMessages.usagePreview.tracking_request.summary,
       },
       {
         code: 'overage_metering',
-        title: 'Transparent Allowance Alerts',
-        unit: '80% & 100% thresholds',
+        title: catalogMessages.usagePreview.overage_metering.title,
+        unit: catalogMessages.usagePreview.overage_metering.unit,
         summary:
           siteSettings.shippingHighlight.highlights[2] ??
-          'Automated alerts at 80% and 100% consumption with optional prepaid shipment bundles.',
+          catalogMessages.usagePreview.overage_metering.summary,
       },
     ]
 
@@ -555,10 +915,11 @@ const servicesAboutSchema = z
 export const getPublicServicesAndAbout = createServerFn({ method: 'GET' })
   .middleware([requestContextMiddleware])
   .validator(servicesAboutSchema)
-  .handler(async ({ context }): Promise<PublicServicesAndAboutData> => {
+  .handler(async ({ context, data }): Promise<PublicServicesAndAboutData> => {
+    const locale = data?.locale ? normalizeLocale(data.locale) : await resolveServerLocale()
     const [siteSettings, services] = await Promise.all([
-      fetchPublicSiteConfig(),
-      fetchPublicServices(),
+      fetchPublicSiteConfig(locale),
+      fetchPublicServices(locale),
     ])
     const publicCustomers = await fetchPublicCustomers(
       context.supabase,

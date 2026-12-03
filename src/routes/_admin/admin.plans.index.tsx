@@ -17,15 +17,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { DEFAULT_LOCALE, translate, translatePlanField, translateStatus, useI18n } from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
 import { createPlan, listPlansAdmin } from '@/server/functions/plans'
 import type { AdminPlanListItem } from '@/server/functions/plans.server'
 import type { PlanStatus } from '@/types/domain'
 
 export const Route = createFileRoute('/_admin/admin/plans/')({
-  loader: () => listPlansAdmin(),
-  head: () => ({
-    meta: [{ title: 'Subscription Plans | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listPlansAdmin()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.plans.metaTitle') }],
   }),
   component: AdminPlansListPage,
 })
@@ -33,6 +37,7 @@ export const Route = createFileRoute('/_admin/admin/plans/')({
 function AdminPlansListPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.PLANS_CREATE)
 
   const [open, setOpen] = useState(false)
@@ -73,14 +78,14 @@ function AdminPlansListPage() {
           ],
         },
       })
-      toast.success(`Plan ${name} created with version v1.`)
+      toast.success(t('admin.plans.toastCreated', { name }))
       setOpen(false)
       setCode('')
       setName('')
       setSlug('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to create plan.')
+      toast.error(err instanceof Error ? err.message : t('admin.plans.toastCreateError'))
     } finally {
       setSaving(false)
     }
@@ -89,45 +94,50 @@ function AdminPlansListPage() {
   const columns: ColumnDef<AdminPlanListItem>[] = [
     {
       accessorKey: 'name',
-      header: 'Plan',
+      header: t('admin.plans.colPlan'),
       cell: ({ row }) => (
         <div>
-          <p className="text-sm font-medium">{row.original.name}</p>
+          <p className="text-sm font-medium">
+            {translatePlanField(locale, row.original.code, 'name', row.original.name)}
+          </p>
           <p className="font-mono text-xs text-muted-foreground">
-            {row.original.code} &middot; v{row.original.activeVersionNumber ?? 1} (
-            {row.original.versionCount} versions)
+            {row.original.code} &middot;{' '}
+            {t('admin.plans.versionsCount', {
+              version: row.original.activeVersionNumber ?? 1,
+              count: row.original.versionCount,
+            })}
           </p>
         </div>
       ),
     },
     {
       accessorKey: 'pricingModel',
-      header: 'Model',
+      header: t('admin.plans.colModel'),
       cell: ({ row }) => <Badge variant="outline">{row.original.pricingModel}</Badge>,
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.plans.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'isPublic',
-      header: 'Visibility',
+      header: t('admin.plans.colVisibility'),
       cell: ({ row }) =>
         row.original.isPublic ? (
-          <Badge variant="secondary">Public</Badge>
+          <Badge variant="secondary">{t('common.units.public')}</Badge>
         ) : (
-          <span className="text-xs text-muted-foreground">Internal</span>
+          <span className="text-xs text-muted-foreground">{t('common.units.internal')}</span>
         ),
     },
     {
       id: 'actions',
-      header: 'Versions & Matrix',
+      header: t('admin.plans.colActions'),
       cell: ({ row }) => (
         <Button size="sm" variant="outline" asChild>
           <Link to="/admin/plans/$planId" params={{ planId: row.original.id }}>
-            Manage Versions
-            <ExternalLink className="ms-1.5 size-3.5" aria-hidden="true" />
+            {t('admin.plans.manageVersions')}
+            <ExternalLink className="ms-1.5 size-3.5 rtl:-scale-x-100" aria-hidden="true" />
           </Link>
         </Button>
       ),
@@ -138,46 +148,47 @@ function AdminPlansListPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Versioned Subscription Plans</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Create and version commercial plans without retroactively breaking grandfathered
-            subscribers.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.plans.title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.plans.subtitle')}</p>
         </div>
         {canCreate ? (
           <Button onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            New Plan
+            {t('admin.plans.newPlan')}
           </Button>
         ) : null}
       </div>
 
-      <DataTable columns={columns} data={data.items} searchPlaceholder="Search plans..." />
+      <DataTable
+        columns={columns}
+        data={data.items}
+        searchPlaceholder={t('admin.plans.searchPlaceholder')}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Layers className="size-4 text-primary" aria-hidden="true" />
-              Create Versioned Plan
+              {t('admin.plans.createTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Initializes version v1 with USD monthly and annual pricing.
-            </DialogDescription>
+            <DialogDescription>{t('admin.plans.createDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Code</label>
+                <label className="text-xs font-medium">{t('admin.plans.code')}</label>
                 <Input
+                  dir="ltr"
                   placeholder="scale"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Slug</label>
+                <label className="text-xs font-medium">{t('admin.plans.slug')}</label>
                 <Input
+                  dir="ltr"
                   placeholder="scale"
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
@@ -185,7 +196,7 @@ function AdminPlansListPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Plan Name</label>
+              <label className="text-xs font-medium">{t('admin.plans.planName')}</label>
               <Input
                 placeholder="Scale Suite"
                 value={name}
@@ -194,7 +205,7 @@ function AdminPlansListPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Pricing Model</label>
+                <label className="text-xs font-medium">{t('admin.plans.pricingModel')}</label>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={pricingModel}
@@ -219,21 +230,21 @@ function AdminPlansListPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Status</label>
+                <label className="text-xs font-medium">{t('admin.plans.status')}</label>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as PlanStatus)}
                 >
-                  <option value="draft">draft</option>
-                  <option value="published">published</option>
-                  <option value="archived">archived</option>
+                  <option value="draft">{translateStatus(locale, 'draft')}</option>
+                  <option value="published">{translateStatus(locale, 'published')}</option>
+                  <option value="archived">{translateStatus(locale, 'archived')}</option>
                 </select>
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Monthly (USD)</label>
+                <label className="text-xs font-medium">{t('admin.plans.monthlyUsd')}</label>
                 <Input
                   type="number"
                   value={monthlyPriceUsd}
@@ -241,7 +252,7 @@ function AdminPlansListPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Annual (USD)</label>
+                <label className="text-xs font-medium">{t('admin.plans.annualUsd')}</label>
                 <Input
                   type="number"
                   value={annualPriceUsd}
@@ -252,10 +263,10 @@ function AdminPlansListPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={() => void handleCreate()}>
-              {saving ? 'Creating...' : 'Create Plan'}
+              {saving ? t('common.actions.creating') : t('admin.plans.createPlan')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { useT } from '@/i18n'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -27,13 +28,17 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   variant = 'default',
   isSubmitting = false,
   onConfirm,
   children,
 }: ConfirmDialogProps) {
+  const t = useT()
+  const resolvedConfirm = confirmLabel ?? t('common.actions.confirm')
+  const resolvedCancel = cancelLabel ?? t('common.actions.cancel')
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -49,7 +54,7 @@ export function ConfirmDialog({
             disabled={isSubmitting}
             onClick={() => onOpenChange(false)}
           >
-            {cancelLabel}
+            {resolvedCancel}
           </Button>
           <Button
             type="button"
@@ -57,7 +62,7 @@ export function ConfirmDialog({
             disabled={isSubmitting}
             onClick={() => void onConfirm()}
           >
-            {isSubmitting ? 'Processing...' : confirmLabel}
+            {isSubmitting ? t('common.actions.processing') : resolvedConfirm}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { KeyRound, Loader2 } from 'lucide-react'
@@ -7,28 +8,40 @@ import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { completePlatformPasswordReset } from '@/server/functions/auth'
 
-const resetSchema = z
-  .object({
-    password: z.string().min(8, 'Password must be at least 8 characters.'),
-    confirmPassword: z.string().min(8, 'Please confirm your new password.'),
-  })
-  .refine((val) => val.password === val.confirmPassword, {
-    message: 'Passwords do not match.',
-    path: ['confirmPassword'],
-  })
-
 export const Route = createFileRoute('/_auth/auth/reset-password')({
-  head: () => ({
-    meta: [{ title: 'Set New Password | BlueWave Tech Control Plane' }],
+  loader: ({ context }) => ({ locale: context.locale }),
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'auth.resetPassword.metaTitle') },
+    ],
   }),
   component: ResetPasswordPage,
 })
 
 function ResetPasswordPage() {
   const navigate = useNavigate()
-  const form = useForm<z.infer<typeof resetSchema>>({
+  const { locale, t } = useI18n()
+
+  const resetSchema = useMemo(
+    () =>
+      z
+        .object({
+          password: z.string().min(8, translate(locale, 'auth.resetPassword.passwordMin')),
+          confirmPassword: z
+            .string()
+            .min(8, translate(locale, 'auth.resetPassword.confirmRequired')),
+        })
+        .refine((val) => val.password === val.confirmPassword, {
+          message: translate(locale, 'auth.resetPassword.mismatch'),
+          path: ['confirmPassword'],
+        }),
+    [locale],
+  )
+
+  const form = useForm<{ password: string; confirmPassword: string }>({
     resolver: zodResolver(resetSchema),
     defaultValues: { password: '', confirmPassword: '' },
   })
@@ -36,13 +49,13 @@ function ResetPasswordPage() {
   const onSubmit = form.handleSubmit(async (values) => {
     try {
       await completePlatformPasswordReset({ data: { password: values.password } })
-      toast.success('Password updated. Please sign in with your new credentials.')
+      toast.success(t('auth.resetPassword.toastSuccess'))
       await navigate({
         to: '/auth/login',
         search: { redirect: undefined, reason: undefined },
       })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to update password.')
+      toast.error(err instanceof Error ? err.message : t('auth.resetPassword.toastError'))
     }
   })
 
@@ -52,27 +65,30 @@ function ResetPasswordPage() {
         <div className="flex size-10 items-center justify-center rounded-lg bg-accent text-primary">
           <KeyRound className="size-5" aria-hidden="true" />
         </div>
-        <CardTitle className="text-xl">Choose a new password</CardTitle>
-        <CardDescription>
-          Update your BlueWave Tech staff password using a strong 8+ character passphrase.
-        </CardDescription>
+        <CardTitle className="text-xl">{t('auth.resetPassword.title')}</CardTitle>
+        <CardDescription>{t('auth.resetPassword.subtitle')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={onSubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="new-password" className="text-sm font-medium text-foreground">
-              New Password
+              {t('auth.resetPassword.newPasswordLabel')}
             </label>
-            <Input id="new-password" type="password" {...form.register('password')} />
+            <Input id="new-password" type="password" dir="ltr" {...form.register('password')} />
             {form.formState.errors.password ? (
               <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
             ) : null}
           </div>
           <div className="space-y-1.5">
             <label htmlFor="confirm-password" className="text-sm font-medium text-foreground">
-              Confirm Password
+              {t('auth.resetPassword.confirmPasswordLabel')}
             </label>
-            <Input id="confirm-password" type="password" {...form.register('confirmPassword')} />
+            <Input
+              id="confirm-password"
+              type="password"
+              dir="ltr"
+              {...form.register('confirmPassword')}
+            />
             {form.formState.errors.confirmPassword ? (
               <p className="text-xs text-destructive">
                 {form.formState.errors.confirmPassword.message}
@@ -83,10 +99,10 @@ function ResetPasswordPage() {
             {form.formState.isSubmitting ? (
               <>
                 <Loader2 className="me-2 size-4 animate-spin" aria-hidden="true" />
-                Saving...
+                {t('auth.resetPassword.submitting')}
               </>
             ) : (
-              'Update Password'
+              t('auth.resetPassword.submit')
             )}
           </Button>
           <div className="text-center">
@@ -95,7 +111,7 @@ function ResetPasswordPage() {
               search={{ redirect: undefined, reason: undefined }}
               className="text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              Back to Sign In
+              {t('auth.resetPassword.backToSignIn')}
             </Link>
           </div>
         </form>

@@ -6,6 +6,7 @@ import { DataTable } from '@/components/blocks/data-table'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DEFAULT_LOCALE, translate, translateStatus, useI18n } from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { listRegistrationRequests } from '@/server/functions/registrations'
 import type { RegistrationRequestListItem } from '@/server/functions/registrations.server'
@@ -13,9 +14,14 @@ import type { RegistrationRequestListItem } from '@/server/functions/registratio
 const STATUS_FILTERS = ['all', 'pending', 'under_review', 'approved', 'rejected'] as const
 
 export const Route = createFileRoute('/_admin/admin/registrations/')({
-  loader: () => listRegistrationRequests({ data: { page: 1, pageSize: 100 } }),
-  head: () => ({
-    meta: [{ title: 'Registration Queue | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listRegistrationRequests({ data: { page: 1, pageSize: 100 } })
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.registrations.metaTitle') },
+    ],
   }),
   component: RegistrationsQueuePage,
 })
@@ -23,6 +29,7 @@ export const Route = createFileRoute('/_admin/admin/registrations/')({
 function RegistrationsQueuePage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('all')
 
   const filteredItems =
@@ -33,7 +40,7 @@ function RegistrationsQueuePage() {
   const columns: ColumnDef<RegistrationRequestListItem>[] = [
     {
       accessorKey: 'requestCode',
-      header: 'Request Code',
+      header: t('admin.registrations.colCode'),
       cell: ({ row }) => (
         <span className="font-mono text-xs font-semibold text-foreground">
           {row.original.requestCode}
@@ -42,7 +49,7 @@ function RegistrationsQueuePage() {
     },
     {
       accessorKey: 'companyName',
-      header: 'Organization',
+      header: t('admin.registrations.colOrg'),
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium text-foreground">{row.original.companyName}</p>
@@ -54,33 +61,33 @@ function RegistrationsQueuePage() {
     },
     {
       accessorKey: 'countryName',
-      header: 'Country',
+      header: t('admin.registrations.colCountry'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">{row.original.countryName ?? '—'}</span>
       ),
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.registrations.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'createdAt',
-      header: 'Submitted',
+      header: t('admin.registrations.colSubmitted'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {formatDateTime(row.original.createdAt)}
+          {formatDateTime(row.original.createdAt, undefined, locale)}
         </span>
       ),
     },
     {
       id: 'actions',
-      header: 'Review',
+      header: t('admin.registrations.colReview'),
       cell: ({ row }) => (
         <Button size="sm" variant="outline" asChild>
           <Link to="/admin/registrations/$requestId" params={{ requestId: row.original.id }}>
             <Eye className="me-1.5 size-3.5" aria-hidden="true" />
-            Inspect
+            {t('common.actions.inspect')}
           </Link>
         </Button>
       ),
@@ -91,14 +98,16 @@ function RegistrationsQueuePage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Workspace Registration Queue</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.registrations.title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Review incoming workspace applications. Approval and rejection are restricted to{' '}
-            <code>sys_admin</code> or <code>app_owner</code>.
+            {t('admin.registrations.subtitlePrefix')}
+            <code>sys_admin</code>
+            {t('admin.registrations.subtitleOr')}
+            <code>app_owner</code>.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void router.invalidate()}>
-          Refresh Queue
+          {t('admin.registrations.refreshQueue')}
         </Button>
       </div>
 
@@ -108,8 +117,8 @@ function RegistrationsQueuePage() {
       >
         <TabsList>
           {STATUS_FILTERS.map((st) => (
-            <TabsTrigger key={st} value={st} className="capitalize">
-              {st.replaceAll('_', ' ')}
+            <TabsTrigger key={st} value={st}>
+              {st === 'all' ? t('common.units.all') : translateStatus(locale, st)}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -118,7 +127,7 @@ function RegistrationsQueuePage() {
       <DataTable
         columns={columns}
         data={filteredItems}
-        searchPlaceholder="Search company, request code, or contact..."
+        searchPlaceholder={t('admin.registrations.searchPlaceholder')}
       />
     </div>
   )

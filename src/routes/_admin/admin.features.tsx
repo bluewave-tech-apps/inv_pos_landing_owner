@@ -17,14 +17,24 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateFeatureField,
+  translateProductField,
+  useI18n,
+} from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
 import { listFeatures, upsertFeature } from '@/server/functions/plans'
 import type { AdminFeatureItem } from '@/server/functions/plans.server'
 
 export const Route = createFileRoute('/_admin/admin/features')({
-  loader: () => listFeatures(),
-  head: () => ({
-    meta: [{ title: 'Feature Catalog | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listFeatures()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.features.metaTitle') }],
   }),
   component: AdminFeaturesPage,
 })
@@ -32,6 +42,7 @@ export const Route = createFileRoute('/_admin/admin/features')({
 function AdminFeaturesPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.FEATURES_MANAGE)
 
   const [open, setOpen] = useState(false)
@@ -57,14 +68,14 @@ function AdminFeaturesPage() {
           isActive: true,
         },
       })
-      toast.success(`Feature ${code} created.`)
+      toast.success(t('admin.features.toastSaved', { code }))
       setOpen(false)
       setCode('')
       setName('')
       setDefaultUnit('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save feature.')
+      toast.error(err instanceof Error ? err.message : t('admin.features.toastError'))
     } finally {
       setSaving(false)
     }
@@ -73,37 +84,46 @@ function AdminFeaturesPage() {
   const columns: ColumnDef<AdminFeatureItem>[] = [
     {
       accessorKey: 'code',
-      header: 'Code',
+      header: t('admin.features.colCode'),
       cell: ({ row }) => (
         <span className="font-mono text-xs font-semibold">{row.original.code}</span>
       ),
     },
     {
       accessorKey: 'name',
-      header: 'Feature Name',
+      header: t('admin.features.colName'),
+      cell: ({ row }) => (
+        <span>{translateFeatureField(locale, row.original.code, 'name', row.original.name)}</span>
+      ),
     },
     {
       accessorKey: 'valueType',
-      header: 'Type',
+      header: t('admin.features.colType'),
       cell: ({ row }) => <Badge variant="outline">{row.original.valueType}</Badge>,
     },
     {
       accessorKey: 'defaultUnit',
-      header: 'Unit',
+      header: t('admin.features.colUnit'),
       cell: ({ row }) => (
-        <span className="text-xs text-muted-foreground">{row.original.defaultUnit ?? '—'}</span>
+        <span className="text-xs text-muted-foreground">
+          {row.original.defaultUnit
+            ? translateFeatureField(locale, row.original.code, 'unit', row.original.defaultUnit)
+            : '—'}
+        </span>
       ),
     },
     {
       accessorKey: 'productName',
-      header: 'Linked Product',
+      header: t('admin.features.colProduct'),
       cell: ({ row }) => (
-        <span className="text-xs text-muted-foreground">{row.original.productName ?? 'Global'}</span>
+        <span className="text-xs text-muted-foreground">
+          {row.original.productName ?? t('common.units.global')}
+        </span>
       ),
     },
     {
       accessorKey: 'isActive',
-      header: 'State',
+      header: t('admin.features.colState'),
       cell: ({ row }) => <StatusBadge status={row.original.isActive ? 'active' : 'inactive'} />,
     },
   ]
@@ -112,16 +132,13 @@ function AdminFeaturesPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Dynamic Feature Catalog</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Define boolean, numeric limit, tier, and metered capabilities evaluated by{' '}
-            <code>resolveTenantEntitlements</code>.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.features.title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.features.subtitle')}</p>
         </div>
         {canManage ? (
           <Button onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            New Feature
+            {t('admin.features.newFeature')}
           </Button>
         ) : null}
       </div>
@@ -129,7 +146,7 @@ function AdminFeaturesPage() {
       <DataTable
         columns={columns}
         data={data.items}
-        searchPlaceholder="Search feature code or name..."
+        searchPlaceholder={t('admin.features.searchPlaceholder')}
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -137,23 +154,22 @@ function AdminFeaturesPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Sliders className="size-4 text-primary" aria-hidden="true" />
-              Add Dynamic Feature
+              {t('admin.features.createTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Features can be assigned to plan versions, add-ons, and tenant overrides.
-            </DialogDescription>
+            <DialogDescription>{t('admin.features.createDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="space-y-1">
-              <label className="text-xs font-medium">Feature Code</label>
+              <label className="text-xs font-medium">{t('admin.features.featureCode')}</label>
               <Input
+                dir="ltr"
                 placeholder="max_warehouses"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Display Name</label>
+              <label className="text-xs font-medium">{t('admin.features.displayName')}</label>
               <Input
                 placeholder="Maximum Warehouses"
                 value={name}
@@ -162,7 +178,7 @@ function AdminFeaturesPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Value Type</label>
+                <label className="text-xs font-medium">{t('admin.features.valueType')}</label>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={valueType}
@@ -179,7 +195,7 @@ function AdminFeaturesPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Default Unit</label>
+                <label className="text-xs font-medium">{t('admin.features.defaultUnit')}</label>
                 <Input
                   placeholder="warehouses"
                   value={defaultUnit}
@@ -188,16 +204,18 @@ function AdminFeaturesPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Linked Product (Optional)</label>
+              <label className="text-xs font-medium">
+                {t('admin.features.linkedProductOptional')}
+              </label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={productId}
                 onChange={(e) => setProductId(e.target.value)}
               >
-                <option value="">Platform-wide</option>
+                <option value="">{t('common.units.platformWide')}</option>
                 {data.products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {translateProductField(locale, p.code, 'name', p.name)}
                   </option>
                 ))}
               </select>
@@ -205,10 +223,10 @@ function AdminFeaturesPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={() => void handleSave()}>
-              {saving ? 'Saving...' : 'Create Feature'}
+              {saving ? t('common.actions.saving') : t('admin.features.createBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

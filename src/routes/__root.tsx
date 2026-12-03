@@ -11,22 +11,47 @@ import {
 import { ErrorState } from '@/components/blocks/error-state'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
+import { DEFAULT_LOCALE, getDirection, translate } from '@/i18n'
+import { I18nProvider, useT } from '@/i18n/context'
+import { getRequestLocale } from '@/i18n/server'
 import appCss from '@/styles/app.css?url'
+import type { UiDirection, UiLocale } from '@/stores/ui-store'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'BlueWave Tech | Modular SaaS Platform & Built-In Shipping' },
-      {
-        name: 'description',
-        content:
-          'Enterprise Inventory, POS, ERP, Clinic, Gym, Property, and Built-In Shipping & Delivery SaaS platform.',
-      },
-    ],
-    links: [{ rel: 'stylesheet', href: appCss }],
+  beforeLoad: async (): Promise<{ locale: UiLocale; dir: UiDirection }> => {
+    try {
+      return await getRequestLocale()
+    } catch {
+      return { locale: DEFAULT_LOCALE, dir: getDirection(DEFAULT_LOCALE) }
+    }
+  },
+  loader: ({ context }) => ({
+    locale: context.locale,
+    dir: context.dir,
   }),
+  head: ({ loaderData }) => {
+    const locale = loaderData?.locale ?? DEFAULT_LOCALE
+    return {
+      meta: [
+        { charSet: 'utf-8' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { title: translate(locale, 'public.seo.homeTitle') },
+        {
+          name: 'description',
+          content: translate(locale, 'public.seo.homeDescription'),
+        },
+      ],
+      links: [
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
+        {
+          rel: 'stylesheet',
+          href: 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap',
+        },
+        { rel: 'stylesheet', href: appCss },
+      ],
+    }
+  },
   component: RootComponent,
   errorComponent: RootErrorComponent,
   notFoundComponent: RootNotFoundComponent,
@@ -34,14 +59,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 })
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+  const loaderData = Route.useLoaderData()
+  const router = useRouter()
+  const locale: UiLocale = loaderData?.locale ?? DEFAULT_LOCALE
+  const dir: UiDirection = loaderData?.dir ?? getDirection(locale)
+
   return (
-    <html lang="en" dir="ltr">
+    <html lang={locale} dir={dir}>
       <head>
         <HeadContent />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
-        {children}
-        <Toaster position="top-right" richColors />
+        <I18nProvider
+          initialLocale={locale}
+          onLocaleChanged={async () => {
+            await router.invalidate()
+          }}
+        >
+          {children}
+          <Toaster position={dir === 'rtl' ? 'top-left' : 'top-right'} dir={dir} richColors />
+        </I18nProvider>
         <Scripts />
       </body>
     </html>
@@ -54,15 +91,16 @@ function RootComponent() {
 
 function RootErrorComponent({ error }: { error: unknown }) {
   const router = useRouter()
+  const t = useT()
   const message =
     error instanceof Error && process.env.NODE_ENV !== 'production'
       ? error.message
-      : 'An unexpected error occurred while rendering this page.'
+      : t('common.errors.unexpectedRenderError')
 
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center p-6">
       <ErrorState
-        title="Application Error"
+        title={t('common.errors.applicationError')}
         description={message}
         onRetry={() => void router.invalidate()}
       />
@@ -71,15 +109,20 @@ function RootErrorComponent({ error }: { error: unknown }) {
 }
 
 function RootNotFoundComponent() {
+  const t = useT()
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center p-6 text-center">
-      <p className="text-xs font-semibold tracking-wider text-primary uppercase">404</p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">Page not found</h1>
+      <p className="text-xs font-semibold tracking-wider text-primary uppercase">
+        {t('common.errors.notFoundCode')}
+      </p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+        {t('common.errors.notFoundTitle')}
+      </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        The requested route does not exist or has been moved.
+        {t('common.errors.notFoundDescription')}
       </p>
       <Button asChild className="mt-6" size="sm">
-        <a href="/">Return home</a>
+        <a href="/">{t('common.actions.returnHome')}</a>
       </Button>
     </main>
   )

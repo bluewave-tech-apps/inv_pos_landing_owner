@@ -17,15 +17,25 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateRoleName,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { inviteOrUpdatePlatformUser, listPlatformUsers } from '@/server/functions/rbac'
 import type { PlatformUserListItem } from '@/server/functions/rbac.server'
 
 export const Route = createFileRoute('/_admin/admin/platform-users')({
-  loader: () => listPlatformUsers(),
-  head: () => ({
-    meta: [{ title: 'Platform Staff | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listPlatformUsers()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.platformUsers.metaTitle') }],
   }),
   component: PlatformUsersPage,
 })
@@ -33,6 +43,7 @@ export const Route = createFileRoute('/_admin/admin/platform-users')({
 function PlatformUsersPage() {
   const { users, availableRoles } = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.PLATFORM_USERS_MANAGE)
 
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -85,11 +96,13 @@ function PlatformUsersPage() {
           ...(tempPassword.trim().length >= 8 ? { temporaryPassword: tempPassword.trim() } : {}),
         },
       })
-      toast.success(editing ? 'Staff profile updated.' : 'Staff member provisioned.')
+      toast.success(
+        editing ? t('admin.platformUsers.toastUpdated') : t('admin.platformUsers.toastProvisioned'),
+      )
       setDialogOpen(false)
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save staff user.')
+      toast.error(err instanceof Error ? err.message : t('admin.platformUsers.toastError'))
     } finally {
       setSaving(false)
     }
@@ -98,22 +111,24 @@ function PlatformUsersPage() {
   const columns: ColumnDef<PlatformUserListItem>[] = [
     {
       accessorKey: 'fullName',
-      header: 'Staff Member',
+      header: t('admin.platformUsers.colStaff'),
       cell: ({ row }) => (
         <div className="text-start">
           <p className="font-medium text-foreground">{row.original.fullName}</p>
-          <p className="text-xs text-muted-foreground">{row.original.email}</p>
+          <p dir="ltr" className="text-xs text-muted-foreground">
+            {row.original.email}
+          </p>
         </div>
       ),
     },
     {
       id: 'roles',
-      header: 'Roles',
+      header: t('admin.platformUsers.colRoles'),
       cell: ({ row }) => (
         <div className="flex flex-wrap gap-1">
           {row.original.roles.map((r) => (
             <Badge key={r.id} variant="secondary" className="text-xs">
-              {r.name}
+              {translateRoleName(locale, r.code, r.name)}
             </Badge>
           ))}
         </div>
@@ -121,26 +136,28 @@ function PlatformUsersPage() {
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.platformUsers.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'lastLoginAt',
-      header: 'Last Login',
+      header: t('admin.platformUsers.colLastLogin'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {row.original.lastLoginAt ? formatDateTime(row.original.lastLoginAt) : 'Never'}
+          {row.original.lastLoginAt
+            ? formatDateTime(row.original.lastLoginAt, locale)
+            : t('common.units.never')}
         </span>
       ),
     },
     {
       id: 'actions',
-      header: 'Actions',
+      header: t('admin.platformUsers.colActions'),
       cell: ({ row }) =>
         canManage ? (
           <Button variant="outline" size="sm" onClick={() => openEdit(row.original)}>
             <UserCog className="me-1.5 size-3.5" aria-hidden="true" />
-            Manage
+            {t('common.actions.manage')}
           </Button>
         ) : null,
     },
@@ -150,15 +167,18 @@ function PlatformUsersPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Platform Staff Directory</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('admin.platformUsers.title')}
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Internal BlueWave operators authorized in <code>bluewave_core.platform_users</code>.
+            {t('admin.platformUsers.subtitlePrefix')}
+            <code dir="ltr">bluewave_core.platform_users</code>.
           </p>
         </div>
         {canManage ? (
           <Button onClick={openCreate}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            Add Platform Staff
+            {t('admin.platformUsers.addStaffBtn')}
           </Button>
         ) : null}
       </div>
@@ -167,26 +187,27 @@ function PlatformUsersPage() {
         columns={columns}
         data={users}
         searchKey="fullName"
-        searchPlaceholder="Search staff by name..."
+        searchPlaceholder={t('admin.platformUsers.searchPlaceholder')}
       />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editing ? 'Edit Platform Staff' : 'Add Platform Staff'}</DialogTitle>
-            <DialogDescription>
-              Assign internal platform roles and control account activation status.
-            </DialogDescription>
+            <DialogTitle>
+              {editing ? t('admin.platformUsers.editTitle') : t('admin.platformUsers.addTitle')}
+            </DialogTitle>
+            <DialogDescription>{t('admin.platformUsers.dialogDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Full Name</label>
+              <label className="text-sm font-medium">{t('admin.platformUsers.fullName')}</label>
               <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Staff Email</label>
+              <label className="text-sm font-medium">{t('admin.platformUsers.staffEmail')}</label>
               <Input
                 type="email"
+                dir="ltr"
                 disabled={Boolean(editing)}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -195,10 +216,11 @@ function PlatformUsersPage() {
             {!editing ? (
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">
-                  Initial Password (optional; leave blank to email invite)
+                  {t('admin.platformUsers.initialPassword')}
                 </label>
                 <Input
                   type="password"
+                  dir="ltr"
                   value={tempPassword}
                   onChange={(e) => setTempPassword(e.target.value)}
                 />
@@ -206,16 +228,16 @@ function PlatformUsersPage() {
             ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Status</label>
+                <label className="text-sm font-medium">{t('admin.platformUsers.status')}</label>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as typeof status)}
                 >
-                  <option value="active">active</option>
-                  <option value="invited">invited</option>
-                  <option value="suspended">suspended</option>
-                  <option value="deactivated">deactivated</option>
+                  <option value="active">{translateStatus(locale, 'active')}</option>
+                  <option value="invited">{translateStatus(locale, 'invited')}</option>
+                  <option value="suspended">{translateStatus(locale, 'suspended')}</option>
+                  <option value="deactivated">{translateStatus(locale, 'deactivated')}</option>
                 </select>
               </div>
               <label className="flex items-center gap-2 pt-6 text-sm font-medium">
@@ -224,11 +246,11 @@ function PlatformUsersPage() {
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
                 />
-                Account Active
+                {t('admin.platformUsers.accountActive')}
               </label>
             </div>
             <div className="space-y-2">
-              <p className="text-sm font-medium">Assigned Roles</p>
+              <p className="text-sm font-medium">{t('admin.platformUsers.assignedRoles')}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {availableRoles.map((role) => (
                   <label
@@ -240,7 +262,7 @@ function PlatformUsersPage() {
                       checked={roleIds.includes(role.id)}
                       onChange={() => toggleRole(role.id)}
                     />
-                    <span>{role.name}</span>
+                    <span>{translateRoleName(locale, role.code, role.name)}</span>
                   </label>
                 ))}
               </div>
@@ -248,10 +270,10 @@ function PlatformUsersPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={() => void handleSave()}>
-              {saving ? 'Saving...' : 'Save Staff Member'}
+              {saving ? t('common.actions.saving') : t('admin.platformUsers.saveBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

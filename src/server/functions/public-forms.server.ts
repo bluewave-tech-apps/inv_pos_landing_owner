@@ -6,7 +6,15 @@ import {
   type PublicInquiryInput,
   type WorkspaceRegistrationInput,
 } from '@/features/public/schemas'
+import {
+  resolveLocalizedText,
+  translateActivityField,
+  translateCountryName,
+  translatePlanField,
+  translateProductField,
+} from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
+import type { UiLocale } from '@/stores/ui-store'
 import { writeAuditLog } from '@/server/audit'
 import { AppError, ConflictError, RateLimitError, ValidationError } from '@/server/middleware/error'
 import {
@@ -144,7 +152,9 @@ async function dispatchPublicFormNotificationBestEffort(params: {
   }
 }
 
-export async function loadWorkspaceFormCatalog(): Promise<WorkspaceFormCatalog> {
+export async function loadWorkspaceFormCatalog(
+  locale: UiLocale = 'en',
+): Promise<WorkspaceFormCatalog> {
   const admin = createSupabaseAdminClient()
 
   const [countriesRes, activitiesRes, productsRes, plansRes] = await Promise.all([
@@ -160,11 +170,11 @@ export async function loadWorkspaceFormCatalog(): Promise<WorkspaceFormCatalog> 
       .order('display_order', { ascending: true }),
     admin
       .from('v_public_products')
-      .select('id, code, name, slug, short_description, product_type, status')
+      .select('id, code, name, slug, short_description, product_type, status, translations')
       .order('display_order', { ascending: true }),
     admin
       .from('v_public_plans')
-      .select('id, code, name, slug, trial_days')
+      .select('id, code, name, slug, trial_days, translations')
       .order('display_order', { ascending: true }),
   ])
 
@@ -179,39 +189,63 @@ export async function loadWorkspaceFormCatalog(): Promise<WorkspaceFormCatalog> 
     countries: (countriesRes.data ?? []).map((c) => ({
       id: c.id,
       iso2: c.iso2,
-      name: c.name,
+      name: translateCountryName(locale, c.iso2, c.name),
       phoneCode: c.phone_code,
     })),
     businessActivities: (activitiesRes.data ?? []).map((a) => ({
       id: a.id,
       code: a.code,
-      name: a.name,
-      description: a.description,
+      name: translateActivityField(locale, a.code, 'name', a.name),
+      description:
+        a.description !== null && a.description !== undefined
+          ? translateActivityField(locale, a.code, 'description', a.description)
+          : null,
     })),
     products: (productsRes.data ?? [])
       .filter((p): p is typeof p & { id: string; code: string; name: string; slug: string } =>
         Boolean(p.id && p.code && p.name && p.slug),
       )
-      .map((p) => ({
-        id: p.id,
-        code: p.code,
-        name: p.name,
-        slug: p.slug,
-        shortDescription: p.short_description ?? '',
-        productType: p.product_type ?? 'core_app',
-        status: p.status ?? 'published',
-      })),
+      .map((p) => {
+        const fallbackName = translateProductField(locale, p.code, 'name', p.name)
+        const fallbackShort = translateProductField(
+          locale,
+          p.code,
+          'shortDescription',
+          p.short_description ?? '',
+        )
+        return {
+          id: p.id,
+          code: p.code,
+          name:
+            locale === 'ar'
+              ? resolveLocalizedText(locale, fallbackName, p.translations, 'name')
+              : p.name,
+          slug: p.slug,
+          shortDescription:
+            locale === 'ar'
+              ? resolveLocalizedText(locale, fallbackShort, p.translations, 'short_description')
+              : (p.short_description ?? ''),
+          productType: p.product_type ?? 'core_app',
+          status: p.status ?? 'published',
+        }
+      }),
     plans: (plansRes.data ?? [])
       .filter((pl): pl is typeof pl & { id: string; code: string; name: string; slug: string } =>
         Boolean(pl.id && pl.code && pl.name && pl.slug),
       )
-      .map((pl) => ({
-        id: pl.id,
-        code: pl.code,
-        name: pl.name,
-        slug: pl.slug,
-        trialDays: pl.trial_days ?? 0,
-      })),
+      .map((pl) => {
+        const fallbackPlanName = translatePlanField(locale, pl.code, 'name', pl.name)
+        return {
+          id: pl.id,
+          code: pl.code,
+          name:
+            locale === 'ar'
+              ? resolveLocalizedText(locale, fallbackPlanName, pl.translations, 'name')
+              : pl.name,
+          slug: pl.slug,
+          trialDays: pl.trial_days ?? 0,
+        }
+      }),
   }
 }
 

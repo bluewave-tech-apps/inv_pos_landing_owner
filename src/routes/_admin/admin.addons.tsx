@@ -17,15 +17,26 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateAddonField,
+  translateFeatureField,
+  translateInterval,
+  useI18n,
+} from '@/i18n'
 import { formatCurrency } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { listPlanAddonsAdmin, upsertPlanAddon } from '@/server/functions/plans'
 import type { AdminPlanAddonItem } from '@/server/functions/plans.server'
 
 export const Route = createFileRoute('/_admin/admin/addons')({
-  loader: () => listPlanAddonsAdmin(),
-  head: () => ({
-    meta: [{ title: 'Plan Add-ons | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listPlanAddonsAdmin()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.addons.metaTitle') }],
   }),
   component: AdminAddonsPage,
 })
@@ -33,6 +44,7 @@ export const Route = createFileRoute('/_admin/admin/addons')({
 function AdminAddonsPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canUpdate = useStaffPermission(PERMISSIONS.PLANS_UPDATE)
 
   const [open, setOpen] = useState(false)
@@ -63,13 +75,13 @@ function AdminAddonsPage() {
           ],
         },
       })
-      toast.success(`Add-on ${name} saved.`)
+      toast.success(t('admin.addons.toastSaved', { name }))
       setOpen(false)
       setCode('')
       setName('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save add-on.')
+      toast.error(err instanceof Error ? err.message : t('admin.addons.toastError'))
     } finally {
       setSaving(false)
     }
@@ -78,18 +90,21 @@ function AdminAddonsPage() {
   const columns: ColumnDef<AdminPlanAddonItem>[] = [
     {
       accessorKey: 'code',
-      header: 'Code',
+      header: t('admin.addons.colCode'),
       cell: ({ row }) => (
         <span className="font-mono text-xs font-semibold">{row.original.code}</span>
       ),
     },
     {
       accessorKey: 'name',
-      header: 'Add-on',
+      header: t('admin.addons.colName'),
+      cell: ({ row }) => (
+        <span>{translateAddonField(locale, row.original.code, 'name', row.original.name)}</span>
+      ),
     },
     {
       accessorKey: 'featureCode',
-      header: 'Expands Feature',
+      header: t('admin.addons.colExpands'),
       cell: ({ row }) =>
         row.original.featureCode ? (
           <Badge variant="outline" className="font-mono text-xs">
@@ -101,19 +116,21 @@ function AdminAddonsPage() {
     },
     {
       id: 'price',
-      header: 'USD Pricing',
+      header: t('admin.addons.colPricing'),
       cell: ({ row }) => {
         const usd = row.original.prices.find((p) => p.currencyCode === 'USD')
         return (
           <span className="text-xs font-medium tabular-nums">
-            {usd ? `${formatCurrency(usd.unitAmount, 'USD')} / ${usd.billingIntervalCode}` : '—'}
+            {usd
+              ? `${formatCurrency(usd.unitAmount, 'USD', locale)} / ${translateInterval(locale, usd.billingIntervalCode)}`
+              : '—'}
           </span>
         )
       },
     },
     {
       accessorKey: 'isActive',
-      header: 'Status',
+      header: t('admin.addons.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.isActive ? 'active' : 'inactive'} />,
     },
   ]
@@ -122,42 +139,42 @@ function AdminAddonsPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Commercial Plan Add-ons</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Additive capacity packs and optional feature expansions merged into{' '}
-            <code>resolveTenantEntitlements</code>.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.addons.title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.addons.subtitle')}</p>
         </div>
         {canUpdate ? (
           <Button onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            New Add-on
+            {t('admin.addons.newAddon')}
           </Button>
         ) : null}
       </div>
 
-      <DataTable columns={columns} data={data.items} searchPlaceholder="Search add-ons..." />
+      <DataTable
+        columns={columns}
+        data={data.items}
+        searchPlaceholder={t('admin.addons.searchPlaceholder')}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create Plan Add-on</DialogTitle>
-            <DialogDescription>
-              Add-ons expand numeric limits or enable optional features for subscribing tenants.
-            </DialogDescription>
+            <DialogTitle>{t('admin.addons.createTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.addons.createDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Code</label>
+                <label className="text-xs font-medium">{t('admin.addons.code')}</label>
                 <Input
+                  dir="ltr"
                   placeholder="extra_5_users"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Display Name</label>
+                <label className="text-xs font-medium">{t('admin.addons.displayName')}</label>
                 <Input
                   placeholder="Extra 5 Staff Seats"
                   value={name}
@@ -166,23 +183,23 @@ function AdminAddonsPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Expanded Feature</label>
+              <label className="text-xs font-medium">{t('admin.addons.expandedFeature')}</label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={featureId}
                 onChange={(e) => setFeatureId(e.target.value)}
               >
-                <option value="">Select feature...</option>
+                <option value="">{t('admin.addons.selectFeature')}</option>
                 {data.features.map((f) => (
                   <option key={f.id} value={f.id}>
-                    {f.code} — {f.name}
+                    {f.code} — {translateFeatureField(locale, f.code, 'name', f.name)}
                   </option>
                 ))}
               </select>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Quantity Increment</label>
+                <label className="text-xs font-medium">{t('admin.addons.quantityIncrement')}</label>
                 <Input
                   type="number"
                   value={quantityIncrement}
@@ -190,7 +207,7 @@ function AdminAddonsPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Monthly Price (USD)</label>
+                <label className="text-xs font-medium">{t('admin.addons.monthlyPriceUsd')}</label>
                 <Input
                   type="number"
                   value={monthlyPriceUsd}
@@ -201,10 +218,10 @@ function AdminAddonsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={() => void handleSave()}>
-              {saving ? 'Saving...' : 'Create Add-on'}
+              {saving ? t('common.actions.saving') : t('admin.addons.createBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

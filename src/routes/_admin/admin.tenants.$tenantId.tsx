@@ -2,35 +2,50 @@ import { createFileRoute, Link, Outlet, useRouterState } from '@tanstack/react-r
 import { ArrowLeft } from 'lucide-react'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { getTenantDetail } from '@/server/functions/tenants'
 
 export const Route = createFileRoute('/_admin/admin/tenants/$tenantId')({
-  loader: ({ params }) => getTenantDetail({ data: params.tenantId }),
+  loader: async ({ params, context }) => {
+    const tenant = await getTenantDetail({ data: params.tenantId })
+    return { tenant, locale: context.locale }
+  },
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.companyName ?? 'Tenant'} | BlueWave Control Plane` }],
+    meta: [
+      {
+        title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.tenants.detail.metaTitle', {
+          name: loaderData?.tenant.companyName ?? 'Tenant',
+        }),
+      },
+    ],
   }),
   component: TenantDetailLayout,
 })
 
 function TenantDetailLayout() {
-  const tenant = Route.useLoaderData()
+  const { tenant } = Route.useLoaderData()
+  const { t } = useI18n()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   const base = `/admin/tenants/${tenant.id}`
   const navItems = [
-    { label: 'Overview & Entitlements', to: '/admin/tenants/$tenantId' as const, active: pathname === base },
     {
-      label: 'Subscription',
+      label: t('admin.tenants.detail.tabOverview'),
+      to: '/admin/tenants/$tenantId' as const,
+      active: pathname === base,
+    },
+    {
+      label: t('admin.tenants.detail.tabSubscription'),
       to: '/admin/tenants/$tenantId/subscription' as const,
       active: pathname.startsWith(`${base}/subscription`),
     },
     {
-      label: 'Billing & Invoices',
+      label: t('admin.tenants.detail.tabBilling'),
       to: '/admin/tenants/$tenantId/billing' as const,
       active: pathname.startsWith(`${base}/billing`),
     },
     {
-      label: 'Usage & Quotas',
+      label: t('admin.tenants.detail.tabUsage'),
       to: '/admin/tenants/$tenantId/usage' as const,
       active: pathname.startsWith(`${base}/usage`),
     },
@@ -43,8 +58,8 @@ function TenantDetailLayout() {
           to="/admin/tenants"
           className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="me-1 size-3.5" aria-hidden="true" />
-          Back to Tenants Directory
+          <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
+          {t('admin.tenants.detail.backToDirectory')}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{tenant.companyName}</h1>
@@ -59,10 +74,13 @@ function TenantDetailLayout() {
           ) : null}
         </div>
         <p className="text-xs text-muted-foreground">
-          {tenant.email} &middot; Default currency {tenant.defaultCurrencyCode}
+          {t('admin.tenants.detail.defaultCurrencyLabel', {
+            email: tenant.email,
+            currency: tenant.defaultCurrencyCode,
+          })}
         </p>
 
-        <nav className="flex flex-wrap gap-2 pt-2" aria-label="Tenant sections">
+        <nav className="flex flex-wrap gap-2 pt-2" aria-label={t('admin.tenants.detail.navAria')}>
           {navItems.map((item) => (
             <Link
               key={item.to}

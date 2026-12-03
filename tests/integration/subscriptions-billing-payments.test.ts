@@ -327,7 +327,7 @@ describe('T068: Subscriptions, Immutable Billing, Payments & Webhooks Integratio
 
     // Generate PDF bytes cleanly
     const pdf = await generateAndCacheInvoicePdf(sysAdminCtx, invoiceId, false)
-    expect(Buffer.from(pdf.bytes).toString('utf8', 0, 8)).toContain('%PDF-1.4')
+    expect(Buffer.from(pdf.bytes).toString('utf8', 0, 8)).toContain('%PDF-1.7')
   })
 
   it('records manual payment, allocates partially then fully to invoice, and processes a refund', async () => {

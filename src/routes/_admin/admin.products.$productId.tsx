@@ -9,6 +9,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateProductField,
+  translateProductModuleField,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
@@ -21,16 +29,26 @@ import {
 import type { ProductStatus, ProductType } from '@/types/domain'
 
 export const Route = createFileRoute('/_admin/admin/products/$productId')({
-  loader: ({ params }) => getProductAdmin({ data: params.productId }),
+  loader: async ({ params, context }) => {
+    const product = await getProductAdmin({ data: params.productId })
+    return { product, locale: context.locale }
+  },
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.name ?? 'Product'} | BlueWave Control Plane` }],
+    meta: [
+      {
+        title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.products.detailMetaTitle', {
+          name: loaderData?.product.name ?? 'Product',
+        }),
+      },
+    ],
   }),
   component: ProductDetailPage,
 })
 
 function ProductDetailPage() {
-  const product = Route.useLoaderData()
+  const { product } = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canUpdate = useStaffPermission(PERMISSIONS.PRODUCTS_UPDATE)
 
   const [name, setName] = useState(product.name)
@@ -71,10 +89,10 @@ function ProductDetailPage() {
           displayOrder: product.displayOrder,
         },
       })
-      toast.success('Product details saved.')
+      toast.success(t('admin.products.toastDetailSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save product.')
+      toast.error(err instanceof Error ? err.message : t('admin.products.toastDetailError'))
     } finally {
       setSaving(false)
     }
@@ -91,11 +109,13 @@ function ProductDetailPage() {
           reason: statusReason,
         },
       })
-      toast.success(`Product status changed to ${nextStatus}.`)
+      toast.success(
+        t('admin.products.toastStatusChanged', { status: translateStatus(locale, nextStatus) }),
+      )
       setStatusReason('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.')
+      toast.error(err instanceof Error ? err.message : t('admin.products.toastStatusError'))
     } finally {
       setSaving(false)
     }
@@ -114,13 +134,13 @@ function ProductDetailPage() {
           isCore: modCore,
         },
       })
-      toast.success('Module saved.')
+      toast.success(t('admin.products.toastModuleSaved'))
       setModCode('')
       setModName('')
       setModDesc('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add module.')
+      toast.error(err instanceof Error ? err.message : t('admin.products.toastModuleError'))
     } finally {
       setSaving(false)
     }
@@ -139,12 +159,12 @@ function ProductDetailPage() {
           isCurrent: true,
         },
       })
-      toast.success(`Release ${versionTag} published.`)
+      toast.success(t('admin.products.toastVersionAdded', { tag: versionTag }))
       setVersionTag('')
       setReleaseNotes('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add version.')
+      toast.error(err instanceof Error ? err.message : t('admin.products.toastVersionError'))
     } finally {
       setSaving(false)
     }
@@ -157,11 +177,13 @@ function ProductDetailPage() {
           to="/admin/products"
           className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="me-1 size-3.5" aria-hidden="true" />
-          Back to Product Catalog
+          <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
+          {t('admin.products.backToCatalog')}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{product.name}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {translateProductField(locale, product.code, 'name', product.name)}
+          </h1>
           <StatusBadge status={product.status} />
           <Badge variant="outline" className="font-mono text-xs">
             {product.code}
@@ -172,13 +194,13 @@ function ProductDetailPage() {
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="surface-hairline lg:col-span-7">
           <CardHeader>
-            <CardTitle className="text-base">Catalog Configuration</CardTitle>
+            <CardTitle className="text-base">{t('admin.products.catalogConfigTitle')}</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={(e) => void handleSaveProduct(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Product Name</label>
+                  <label className="text-xs font-medium">{t('admin.products.productName')}</label>
                   <Input
                     value={name}
                     disabled={!canUpdate}
@@ -186,7 +208,9 @@ function ProductDetailPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Classification</label>
+                  <label className="text-xs font-medium">
+                    {t('admin.products.classification')}
+                  </label>
                   <select
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                     value={productType}
@@ -201,7 +225,7 @@ function ProductDetailPage() {
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Short Description</label>
+                <label className="text-xs font-medium">{t('admin.products.shortDesc')}</label>
                 <Input
                   value={shortDescription}
                   disabled={!canUpdate}
@@ -209,7 +233,9 @@ function ProductDetailPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Detailed Overview</label>
+                <label className="text-xs font-medium">
+                  {t('admin.products.detailedOverview')}
+                </label>
                 <Textarea
                   rows={3}
                   value={detailedDescription}
@@ -225,7 +251,7 @@ function ProductDetailPage() {
                     disabled={!canUpdate}
                     onChange={(e) => setIsPublicVisible(e.target.checked)}
                   />
-                  <span>Publicly visible</span>
+                  <span>{t('admin.products.publiclyVisible')}</span>
                 </label>
                 <label className="flex items-center gap-2 text-xs font-medium">
                   <input
@@ -234,13 +260,13 @@ function ProductDetailPage() {
                     disabled={!canUpdate}
                     onChange={(e) => setIsFeatured(e.target.checked)}
                   />
-                  <span>Featured on homepage</span>
+                  <span>{t('admin.products.featuredHomepage')}</span>
                 </label>
               </div>
               {canUpdate ? (
                 <Button type="submit" disabled={saving}>
                   <Save className="me-1.5 size-4" aria-hidden="true" />
-                  Save Changes
+                  {t('common.actions.saveChanges')}
                 </Button>
               ) : null}
             </form>
@@ -249,8 +275,8 @@ function ProductDetailPage() {
 
         <Card className="surface-hairline lg:col-span-5">
           <CardHeader>
-            <CardTitle className="text-base">Lifecycle Status</CardTitle>
-            <CardDescription>Audited product status transitions.</CardDescription>
+            <CardTitle className="text-base">{t('admin.products.lifecycleTitle')}</CardTitle>
+            <CardDescription>{t('admin.products.lifecycleDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <select
@@ -259,14 +285,14 @@ function ProductDetailPage() {
               disabled={!canUpdate}
               onChange={(e) => setNextStatus(e.target.value as ProductStatus)}
             >
-              <option value="draft">draft</option>
-              <option value="published">published</option>
-              <option value="coming_soon">coming_soon</option>
-              <option value="maintenance">maintenance</option>
-              <option value="discontinued">discontinued</option>
+              <option value="draft">{translateStatus(locale, 'draft')}</option>
+              <option value="published">{translateStatus(locale, 'published')}</option>
+              <option value="coming_soon">{translateStatus(locale, 'coming_soon')}</option>
+              <option value="maintenance">{translateStatus(locale, 'maintenance')}</option>
+              <option value="discontinued">{translateStatus(locale, 'discontinued')}</option>
             </select>
             <Input
-              placeholder="Reason for status transition..."
+              placeholder={t('admin.products.statusReasonPlaceholder')}
               value={statusReason}
               disabled={!canUpdate}
               onChange={(e) => setStatusReason(e.target.value)}
@@ -277,18 +303,18 @@ function ProductDetailPage() {
                 disabled={saving || statusReason.trim().length < 2}
                 onClick={() => void handleStatusChange()}
               >
-                Update Status
+                {t('admin.products.updateStatus')}
               </Button>
             ) : null}
 
             <div className="space-y-2 border-t pt-3">
               {product.statusHistory.slice(0, 5).map((h) => (
                 <div key={h.id} className="text-xs text-muted-foreground">
-                  <span className="font-semibold text-foreground uppercase">
-                    {h.fromStatus ? `${h.fromStatus} → ` : ''}
-                    {h.toStatus}
+                  <span className="font-semibold text-foreground">
+                    {h.fromStatus ? `${translateStatus(locale, h.fromStatus)} → ` : ''}
+                    {translateStatus(locale, h.toStatus)}
                   </span>{' '}
-                  &middot; {formatDateTime(h.createdAt)}
+                  &middot; {formatDateTime(h.createdAt, undefined, locale)}
                 </div>
               ))}
             </div>
@@ -299,23 +325,26 @@ function ProductDetailPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Product Modules ({product.modules.length})</CardTitle>
+            <CardTitle className="text-base">
+              {t('admin.products.modulesTitle', { count: product.modules.length })}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {canUpdate ? (
               <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2">
                 <Input
-                  placeholder="Module code (e.g. dispatch)"
+                  dir="ltr"
+                  placeholder={t('admin.products.modCodePlaceholder')}
                   value={modCode}
                   onChange={(e) => setModCode(e.target.value)}
                 />
                 <Input
-                  placeholder="Module name"
+                  placeholder={t('admin.products.modNamePlaceholder')}
                   value={modName}
                   onChange={(e) => setModName(e.target.value)}
                 />
                 <Input
-                  placeholder="Description"
+                  placeholder={t('admin.products.modDescPlaceholder')}
                   value={modDesc}
                   onChange={(e) => setModDesc(e.target.value)}
                 />
@@ -326,11 +355,11 @@ function ProductDetailPage() {
                       checked={modCore}
                       onChange={(e) => setModCore(e.target.checked)}
                     />
-                    <span>Core module</span>
+                    <span>{t('admin.products.coreModule')}</span>
                   </label>
                   <Button size="sm" disabled={saving} onClick={() => void handleAddModule()}>
                     <Plus className="me-1 size-3.5" aria-hidden="true" />
-                    Save
+                    {t('common.actions.save')}
                   </Button>
                 </div>
               </div>
@@ -339,11 +368,13 @@ function ProductDetailPage() {
               {product.modules.map((m) => (
                 <div key={m.id} className="flex items-center justify-between rounded-md border p-3">
                   <div>
-                    <p className="text-sm font-medium">{m.name}</p>
+                    <p className="text-sm font-medium">
+                      {translateProductModuleField(locale, m.code, 'name', m.name)}
+                    </p>
                     <p className="font-mono text-xs text-muted-foreground">{m.code}</p>
                   </div>
                   <Badge variant={m.isCore ? 'secondary' : 'outline'}>
-                    {m.isCore ? 'Core' : 'Optional'}
+                    {m.isCore ? t('admin.products.core') : t('admin.products.optional')}
                   </Badge>
                 </div>
               ))}
@@ -354,7 +385,7 @@ function ProductDetailPage() {
         <Card className="surface-hairline">
           <CardHeader>
             <CardTitle className="text-base">
-              Release Versions ({product.versions.length})
+              {t('admin.products.versionsTitle', { count: product.versions.length })}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -362,16 +393,17 @@ function ProductDetailPage() {
               <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
                 <div className="flex gap-2">
                   <Input
+                    dir="ltr"
                     placeholder="v2.4.0"
                     value={versionTag}
                     onChange={(e) => setVersionTag(e.target.value)}
                   />
                   <Button size="sm" disabled={saving} onClick={() => void handleAddVersion()}>
-                    Publish Release
+                    {t('admin.products.publishRelease')}
                   </Button>
                 </div>
                 <Input
-                  placeholder="Release notes summary..."
+                  placeholder={t('admin.products.releaseNotesPlaceholder')}
                   value={releaseNotes}
                   onChange={(e) => setReleaseNotes(e.target.value)}
                 />
@@ -386,7 +418,9 @@ function ProductDetailPage() {
                       <p className="text-xs text-muted-foreground">{v.releaseNotes}</p>
                     ) : null}
                   </div>
-                  {v.isCurrent ? <Badge variant="secondary">Current</Badge> : null}
+                  {v.isCurrent ? (
+                    <Badge variant="secondary">{t('admin.products.current')}</Badge>
+                  ) : null}
                 </div>
               ))}
             </div>

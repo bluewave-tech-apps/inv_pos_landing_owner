@@ -8,7 +8,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { formatDateTime } from '@/lib/format'
+import { translateFeatureField, useI18n } from '@/i18n'
+import { formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
   getTenantEntitlements,
@@ -17,6 +18,7 @@ import {
 } from '@/server/functions/entitlements'
 
 export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
+  const { locale, t } = useI18n()
   const canOverride = useStaffPermission(PERMISSIONS.FEATURES_OVERRIDE)
   const queryClient = useQueryClient()
 
@@ -48,12 +50,12 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
           reason,
         },
       })
-      toast.success('Entitlement override granted and snapshot re-resolved.')
+      toast.success(t('admin.tenants.entitlements.toastGranted'))
       setReason('')
       setOverrideLimit('')
       await queryClient.invalidateQueries({ queryKey: ['tenant-entitlements', tenantId] })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to grant override.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.entitlements.toastGrantFailed'))
     } finally {
       setBusy(false)
     }
@@ -63,10 +65,10 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
     setBusy(true)
     try {
       await revokeEntitlementOverride({ data: { tenantId, overrideId } })
-      toast.success('Override revoked and entitlements re-resolved.')
+      toast.success(t('admin.tenants.entitlements.toastRevoked'))
       await queryClient.invalidateQueries({ queryKey: ['tenant-entitlements', tenantId] })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to revoke override.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.entitlements.toastRevokeFailed'))
     } finally {
       setBusy(false)
     }
@@ -76,7 +78,7 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
     return (
       <Card className="surface-hairline">
         <CardContent className="py-8 text-sm text-muted-foreground">
-          Resolving centralized tenant entitlements...
+          {t('admin.tenants.entitlements.loading')}
         </CardContent>
       </Card>
     )
@@ -95,15 +97,16 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-                Resolved Entitlements ({featuresList.length})
+                {t('admin.tenants.entitlements.resolvedTitle', { count: featuresList.length })}
               </CardTitle>
               <CardDescription>
-                Single source of truth via <code>resolveTenantEntitlements</code> (last resolved{' '}
-                {formatDateTime(data.resolved.resolvedAt)}).
+                {t('admin.tenants.entitlements.resolvedDesc', {
+                  date: formatDateTime(data.resolved.resolvedAt, undefined, locale),
+                })}
               </CardDescription>
             </div>
             <Button size="sm" variant="outline" onClick={() => void refetch()}>
-              Refresh
+              {t('common.actions.refresh')}
             </Button>
           </div>
         </CardHeader>
@@ -116,16 +119,20 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
               <div>
                 <p className="font-mono font-semibold text-foreground">{feat.featureCode}</p>
                 <p className="text-muted-foreground">
-                  Source: <span className="font-medium">{feat.source}</span>
+                  {t('admin.tenants.entitlements.source', { source: feat.source })}
                   {feat.overrideExpiresAt
-                    ? ` · expires ${formatDateTime(feat.overrideExpiresAt)}`
+                    ? t('admin.tenants.entitlements.expires', {
+                        date: formatDateTime(feat.overrideExpiresAt, undefined, locale),
+                      })
                     : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 {feat.valueType === 'numeric_limit' ? (
                   <span className="font-mono tabular-nums">
-                    {feat.isUnlimited ? 'Unlimited' : (feat.limitValue ?? 0)}
+                    {feat.isUnlimited
+                      ? t('common.units.unlimited')
+                      : formatNumber(feat.limitValue ?? 0, locale)}
                   </span>
                 ) : null}
                 <StatusBadge status={feat.isEnabled ? 'enabled' : 'disabled'} />
@@ -141,11 +148,9 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Sliders className="size-4 text-primary" aria-hidden="true" />
-                Grant Temporary Override
+                {t('admin.tenants.entitlements.grantTitle')}
               </CardTitle>
-              <CardDescription>
-                Overrides automatically expire at <code>expiresAt</code>.
-              </CardDescription>
+              <CardDescription>{t('admin.tenants.entitlements.grantDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <select
@@ -155,7 +160,7 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
               >
                 {data.availableFeatures.map((f) => (
                   <option key={f.id} value={f.id}>
-                    {f.code} — {f.name}
+                    {f.code} — {translateFeatureField(locale, f.code, 'name', f.name)}
                   </option>
                 ))}
               </select>
@@ -167,13 +172,13 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
                     setOverrideEnabled(e.target.value as 'inherit' | 'true' | 'false')
                   }
                 >
-                  <option value="true">Enable feature</option>
-                  <option value="false">Disable feature</option>
-                  <option value="inherit">Inherit enabled</option>
+                  <option value="true">{t('admin.tenants.entitlements.enableFeature')}</option>
+                  <option value="false">{t('admin.tenants.entitlements.disableFeature')}</option>
+                  <option value="inherit">{t('admin.tenants.entitlements.inheritEnabled')}</option>
                 </select>
                 <Input
                   type="number"
-                  placeholder="Limit override (optional)"
+                  placeholder={t('admin.tenants.entitlements.limitOverridePlaceholder')}
                   value={overrideLimit}
                   onChange={(e) => setOverrideLimit(e.target.value)}
                 />
@@ -184,7 +189,7 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
                 onChange={(e) => setExpiresAt(e.target.value)}
               />
               <Input
-                placeholder="Audit reason (mandatory)..."
+                placeholder={t('admin.tenants.entitlements.reasonPlaceholder')}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -193,7 +198,7 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
                 disabled={busy || reason.trim().length < 3}
                 onClick={() => void handleGrantOverride()}
               >
-                Grant Override
+                {t('admin.tenants.entitlements.grantBtn')}
               </Button>
             </CardContent>
           </Card>
@@ -202,7 +207,7 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
         <Card className="surface-hairline">
           <CardHeader>
             <CardTitle className="text-base">
-              Override Ledger ({data.overrides.length})
+              {t('admin.tenants.entitlements.ledgerTitle', { count: data.overrides.length })}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -216,11 +221,11 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-semibold">{ov.featureCode}</span>
                     {isRevoked ? (
-                      <Badge variant="outline">Revoked</Badge>
+                      <Badge variant="outline">{t('common.statuses.revoked')}</Badge>
                     ) : isExpired ? (
-                      <Badge variant="outline">Expired</Badge>
+                      <Badge variant="outline">{t('common.statuses.expired')}</Badge>
                     ) : (
-                      <Badge variant="secondary">Active</Badge>
+                      <Badge variant="secondary">{t('common.statuses.active')}</Badge>
                     )}
                   </div>
                   <p className="mt-1 text-muted-foreground">{ov.reason}</p>
@@ -233,7 +238,7 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
                       onClick={() => void handleRevoke(ov.id)}
                     >
                       <XCircle className="me-1 size-3.5" aria-hidden="true" />
-                      Revoke
+                      {t('common.actions.revoke')}
                     </Button>
                   ) : null}
                 </div>

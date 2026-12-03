@@ -13,6 +13,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { resolvePublicIcon } from '@/features/public/types'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
+import { formatNumber } from '@/lib/format'
 import { getPublicLandingData } from '@/server/functions/public'
 
 export const Route = createFileRoute('/_public/products/')({
@@ -22,30 +24,35 @@ export const Route = createFileRoute('/_public/products/')({
         ? search.category.trim()
         : undefined,
   }),
-  loader: () => getPublicLandingData(),
-  head: () => ({
-    meta: [
-      { title: 'Products | BlueWave Tech' },
-      {
-        name: 'description',
-        content:
-          'Explore BlueWave Tech modular SaaS applications: Inventory, POS, Enterprise ERP, Built-In Shipping & Delivery, Clinic, Gym, Property, and Real Estate.',
-      },
-      { property: 'og:title', content: 'Products | BlueWave Tech' },
-      {
-        property: 'og:description',
-        content:
-          'Modular business software and built-in shipping & logistics orchestrated from one control plane.',
-      },
-      { property: 'og:type', content: 'website' },
-    ],
-  }),
+  loader: async ({ context }) => {
+    const data = await getPublicLandingData({ data: { locale: context.locale } })
+    return { allProducts: data.allProducts, locale: context.locale }
+  },
+  head: ({ loaderData }) => {
+    const locale = loaderData?.locale ?? DEFAULT_LOCALE
+    return {
+      meta: [
+        { title: translate(locale, 'public.seo.productsTitle') },
+        {
+          name: 'description',
+          content: translate(locale, 'public.seo.productsDescription'),
+        },
+        { property: 'og:title', content: translate(locale, 'public.seo.productsTitle') },
+        {
+          property: 'og:description',
+          content: translate(locale, 'public.seo.productsOgDescription'),
+        },
+        { property: 'og:type', content: 'website' },
+      ],
+    }
+  },
   component: ProductsCatalogPage,
 })
 
 function ProductsCatalogPage() {
   const { allProducts } = Route.useLoaderData()
   const { category } = Route.useSearch()
+  const { locale, t } = useI18n()
 
   const categoryMap = new Map<string, { slug: string; name: string }>()
   for (const p of allProducts) {
@@ -64,21 +71,20 @@ function ProductsCatalogPage() {
       <div className="max-w-3xl space-y-3 text-start">
         <Badge variant="outline" className="border-primary/30 bg-accent text-accent-foreground">
           <Layers className="me-1.5 size-3.5" aria-hidden="true" />
-          Product Catalog
+          {t('public.products.badge')}
         </Badge>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          Modular SaaS applications for every operation
+          {t('public.products.title')}
         </h1>
         <p className="text-base leading-relaxed text-muted-foreground">
-          Deploy individual products or combine Inventory, POS, ERP, and Built-In Shipping &amp;
-          Delivery under unified governance and metered billing.
+          {t('public.products.subtitle')}
         </p>
       </div>
 
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <Button size="sm" variant={!category ? 'default' : 'outline'} asChild>
           <Link to="/products" search={{ category: undefined }}>
-            All Products ({allProducts.length})
+            {t('public.products.allProducts', { count: formatNumber(allProducts.length, locale) })}
           </Link>
         </Button>
         {categories.map((cat) => (
@@ -98,12 +104,12 @@ function ProductsCatalogPage() {
       {filteredProducts.length === 0 ? (
         <div className="mt-10">
           <EmptyState
-            title="No matching products found"
-            description="No publicly available products match the selected category filter."
+            title={t('public.products.emptyTitle')}
+            description={t('public.products.emptyDescription')}
             action={
               <Button size="sm" variant="outline" asChild>
                 <Link to="/products" search={{ category: undefined }}>
-                  Show all products
+                  {t('public.products.showAll')}
                 </Link>
               </Button>
             }
@@ -164,8 +170,8 @@ function ProductsCatalogPage() {
                 <CardFooter className="flex items-center justify-between gap-2 border-t pt-4">
                   <Button variant="ghost" size="sm" className="w-full justify-between" asChild>
                     <Link to="/products/$slug" params={{ slug: product.slug }}>
-                      <span>View product specifications</span>
-                      <ArrowRight className="size-4" aria-hidden="true" />
+                      <span>{t('public.products.viewSpecs')}</span>
+                      <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
                     </Link>
                   </Button>
                 </CardFooter>

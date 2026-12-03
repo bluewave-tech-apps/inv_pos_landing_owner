@@ -417,7 +417,7 @@ VALUES (
   'USD',
   'UTC',
   'en',
-  ARRAY['en']::text[],
+  ARRAY['en', 'ar']::text[],
   14,
   7,
   3,
@@ -435,12 +435,36 @@ ON CONFLICT (setting_key) DO NOTHING;
 INSERT INTO bluewave_core.public_site_settings (
   setting_key,
   brand_name,
-  show_public_customers
+  show_public_customers,
+  translations
 )
 VALUES (
   'default',
   'BlueWave Tech',
-  true
+  true,
+  jsonb_build_object(
+    'ar', jsonb_build_object(
+      'brand_name', 'BlueWave Tech',
+      'hero_badge', 'تشغيل متكامل للمؤسسات وشحن مدمج',
+      'hero_title', 'شغّل كل فروعك، مخازنك، عياداتك، وأسطول التوصيل من مكان واحد.',
+      'hero_subtitle', 'BlueWave Tech بتجمعلك إدارة المخزون والكاشير POS والـ ERP والشحن والتوصيل المدمج مع حساب لحظي للاستهلاك وفوترة أوتوماتيك على قد حجم شغلك.',
+      'hero_primary_cta_label', 'اطلب مساحتك دلوقتي',
+      'hero_secondary_cta_label', 'استكشف المنتجات',
+      'shipping_highlight', jsonb_build_object(
+        'title', 'محرك الشحن والتوصيل المدمج',
+        'subtitle', 'توزيع أوردرات، ربط مع شركات الشحن، تتبع لايف، ومحاسبة شحنات واضحة مدمجة جوا نظامك.',
+        'highlights', jsonb_build_array(
+          'توزيع أوتوماتيك للمناديب وتوجيه خطوط السير',
+          'متابعة لحظية لطلبات التتبع وحالة التوصيل',
+          'رصيد شحنات مشمول في باقتك + حساب شفاف لأي زيادة'
+        )
+      ),
+      'about_title', 'مبنية مخصوص لأصحاب البيزنس متعدد الفروع.',
+      'about_summary', 'BlueWave Tech بتشغّل شركات التجزئة والمطاعم والعيادات والأندية والعقارات واللوجستيات في المنطقة ببرامج SaaS مرنة ومترابطة.',
+      'seo_title', 'BlueWave Tech | منصة SaaS متكاملة للمخزون والبيع والشحن المدمج',
+      'seo_description', 'منصة متكاملة لإدارة المخزون ونقاط البيع POS والـ ERP والعيادات والجيم والعقارات مع نظام شحن وتوصيل مدمج.'
+    )
+  )
 )
 ON CONFLICT (setting_key) DO NOTHING;
 

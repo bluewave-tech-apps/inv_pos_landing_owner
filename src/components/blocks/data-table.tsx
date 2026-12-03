@@ -29,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useT } from '@/i18n'
 import { EmptyState } from './empty-state'
 
 export interface DataTableProps<TData, TValue> {
@@ -47,13 +48,17 @@ export function DataTable<TData, TValue>({
   columns,
   data,
   searchKey,
-  searchPlaceholder = 'Filter records...',
+  searchPlaceholder,
   isLoading = false,
-  emptyTitle = 'No records found',
-  emptyDescription = 'Adjust your filters or create a new record to get started.',
+  emptyTitle,
+  emptyDescription,
   pageSize = 10,
   toolbarExtra,
 }: DataTableProps<TData, TValue>) {
+  const t = useT()
+  const resolvedSearchPlaceholder = searchPlaceholder ?? t('common.table.filterPlaceholder')
+  const resolvedEmptyTitle = emptyTitle ?? t('common.table.emptyTitle')
+  const resolvedEmptyDescription = emptyDescription ?? t('common.table.emptyDescription')
   const [sorting, setSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
@@ -106,7 +111,7 @@ export function DataTable<TData, TValue>({
                 setGlobalFilter(value)
               }
             }}
-            placeholder={searchPlaceholder}
+            placeholder={resolvedSearchPlaceholder}
             className="ps-9"
           />
         </div>
@@ -116,7 +121,7 @@ export function DataTable<TData, TValue>({
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline" size="sm">
                 <Columns3 className="size-4" aria-hidden="true" />
-                Columns
+                {t('common.actions.columns')}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -194,8 +199,8 @@ export function DataTable<TData, TValue>({
               <TableRow>
                 <TableCell colSpan={columns.length} className="p-6">
                   <EmptyState
-                    title={emptyTitle}
-                    description={emptyDescription}
+                    title={resolvedEmptyTitle}
+                    description={resolvedEmptyDescription}
                     className="border-0 bg-transparent py-8"
                   />
                 </TableCell>
@@ -207,8 +212,11 @@ export function DataTable<TData, TValue>({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <div className="tabular-nums">
-          Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())} (
-          {table.getFilteredRowModel().rows.length} records)
+          {t('common.table.pageOf', {
+            page: table.getState().pagination.pageIndex + 1,
+            totalPages: Math.max(1, table.getPageCount()),
+          })}{' '}
+          ({table.getFilteredRowModel().rows.length})
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -219,7 +227,7 @@ export function DataTable<TData, TValue>({
             disabled={!table.getCanPreviousPage()}
           >
             <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
-            Previous
+            {t('common.actions.previous')}
           </Button>
           <Button
             type="button"
@@ -228,7 +236,7 @@ export function DataTable<TData, TValue>({
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
-            Next
+            {t('common.actions.next')}
             <ChevronRight className="size-4 rtl:rotate-180" aria-hidden="true" />
           </Button>
         </div>

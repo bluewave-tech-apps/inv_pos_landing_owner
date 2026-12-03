@@ -2,34 +2,37 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { MailCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { DEFAULT_LOCALE, translate, useT } from '@/i18n'
 
 export const Route = createFileRoute('/_auth/auth/verify-email')({
-  head: () => ({
-    meta: [{ title: 'Verify Email | BlueWave Tech Control Plane' }],
+  loader: ({ context }) => ({ locale: context.locale }),
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'auth.verifyEmail.metaTitle') },
+    ],
   }),
   component: VerifyEmailPage,
 })
 
 function VerifyEmailPage() {
+  const t = useT()
+
   return (
     <Card className="surface-hairline text-start">
       <CardHeader className="space-y-2">
         <div className="flex size-10 items-center justify-center rounded-lg bg-accent text-primary">
           <MailCheck className="size-5" aria-hidden="true" />
         </div>
-        <CardTitle className="text-xl">Verify your staff email</CardTitle>
-        <CardDescription>
-          Confirm your BlueWave Tech invitation or email verification link before signing in.
-        </CardDescription>
+        <CardTitle className="text-xl">{t('auth.verifyEmail.title')}</CardTitle>
+        <CardDescription>{t('auth.verifyEmail.subtitle')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Once you click the verification link in your email, your staff profile can access the
-          Control Plane according to your assigned role permissions.
+          {t('auth.verifyEmail.body')}
         </p>
         <Button className="w-full" asChild>
           <Link to="/auth/login" search={{ redirect: undefined, reason: undefined }}>
-            Continue to Sign In
+            {t('auth.verifyEmail.continue')}
           </Link>
         </Button>
       </CardContent>

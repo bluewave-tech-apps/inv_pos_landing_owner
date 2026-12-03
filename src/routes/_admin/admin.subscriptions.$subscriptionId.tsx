@@ -6,7 +6,14 @@ import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateInterval,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
+import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
   cancelSubscription,
@@ -16,11 +23,20 @@ import {
 } from '@/server/functions/subscriptions'
 
 export const Route = createFileRoute('/_admin/admin/subscriptions/$subscriptionId')({
-  loader: ({ params }) => getSubscriptionDetail({ data: params.subscriptionId }),
+  loader: async ({ params, context }) => {
+    const sub = await getSubscriptionDetail({ data: params.subscriptionId })
+    return { sub, locale: context.locale }
+  },
   head: ({ loaderData }) => ({
     meta: [
       {
-        title: `${loaderData?.companyName ?? 'Subscription'} | BlueWave Control Plane`,
+        title: translate(
+          loaderData?.locale ?? DEFAULT_LOCALE,
+          'admin.subscriptions.detailMetaTitle',
+          {
+            company: loaderData?.sub.companyName ?? 'Subscription',
+          },
+        ),
       },
     ],
   }),
@@ -28,8 +44,9 @@ export const Route = createFileRoute('/_admin/admin/subscriptions/$subscriptionI
 })
 
 function AdminSubscriptionDetailPage() {
-  const sub = Route.useLoaderData()
+  const { sub } = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.SUBSCRIPTIONS_MANAGE)
 
   const [targetPlanId, setTargetPlanId] = useState(
@@ -60,12 +77,14 @@ function AdminSubscriptionDetailPage() {
       })
       toast.success(
         timing === 'immediate'
-          ? `Plan updated (proration ${formatCurrency(result.prorationAmount, sub.currencyCode)}).`
-          : 'Plan change scheduled for period end.',
+          ? t('admin.subscriptions.toastPlanUpdatedImmediate', {
+              amount: formatCurrency(result.prorationAmount, sub.currencyCode, locale),
+            })
+          : t('admin.subscriptions.toastPlanScheduled'),
       )
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to change plan.')
+      toast.error(err instanceof Error ? err.message : t('admin.subscriptions.toastPlanError'))
     } finally {
       setBusy(false)
     }
@@ -81,10 +100,14 @@ function AdminSubscriptionDetailPage() {
           reason: action === 'pause' ? 'Paused from control plane' : 'Resumed from control plane',
         },
       })
-      toast.success(action === 'pause' ? 'Subscription paused.' : 'Subscription resumed.')
+      toast.success(
+        action === 'pause'
+          ? t('admin.subscriptions.toastPaused')
+          : t('admin.subscriptions.toastResumed'),
+      )
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to update subscription state.')
+      toast.error(err instanceof Error ? err.message : t('admin.subscriptions.toastPauseError'))
     } finally {
       setBusy(false)
     }
@@ -103,12 +126,12 @@ function AdminSubscriptionDetailPage() {
       })
       toast.success(
         cancelMode === 'immediate'
-          ? 'Subscription cancelled immediately.'
-          : 'Subscription scheduled to cancel at period end.',
+          ? t('admin.subscriptions.toastCancelledNow')
+          : t('admin.subscriptions.toastCancelledPeriodEnd'),
       )
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to cancel subscription.')
+      toast.error(err instanceof Error ? err.message : t('admin.subscriptions.toastCancelError'))
     } finally {
       setBusy(false)
     }
@@ -122,8 +145,8 @@ function AdminSubscriptionDetailPage() {
             to="/admin/subscriptions"
             className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="me-1 size-3.5" aria-hidden="true" />
-            Back to Subscriptions
+            <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
+            {t('admin.subscriptions.backToList')}
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{sub.companyName}</h1>
@@ -133,12 +156,16 @@ function AdminSubscriptionDetailPage() {
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            Tenant{' '}
+            {t('admin.subscriptions.tenantMetaPrefix')}
             <Link to="/admin/tenants/$tenantId" params={{ tenantId: sub.tenantId }} className="underline">
               {sub.tenantCode}
-            </Link>{' '}
-            &middot; {sub.billingIntervalCode} ({sub.currencyCode}) &middot; Period{' '}
-            {formatDate(sub.currentPeriodStart)} &ndash; {formatDate(sub.currentPeriodEnd)}
+            </Link>
+            {t('admin.subscriptions.tenantMetaPeriod', {
+              interval: translateInterval(locale, sub.billingIntervalCode),
+              currency: sub.currencyCode,
+              start: formatDate(sub.currentPeriodStart, undefined, locale),
+              end: formatDate(sub.currentPeriodEnd, undefined, locale),
+            })}
           </p>
         </div>
 
@@ -147,12 +174,12 @@ function AdminSubscriptionDetailPage() {
             {sub.status === 'paused' ? (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseResume('resume')}>
                 <Play className="me-1.5 size-3.5" aria-hidden="true" />
-                Resume
+                {t('admin.subscriptions.resume')}
               </Button>
             ) : (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseResume('pause')}>
                 <Pause className="me-1.5 size-3.5" aria-hidden="true" />
-                Pause
+                {t('admin.subscriptions.pause')}
               </Button>
             )}
             <Button
@@ -161,11 +188,11 @@ function AdminSubscriptionDetailPage() {
               disabled={busy || sub.cancelAtPeriodEnd}
               onClick={() => handleCancel('period_end')}
             >
-              Cancel at Period End
+              {t('admin.subscriptions.cancelAtPeriodEnd')}
             </Button>
             <Button size="sm" variant="destructive" disabled={busy} onClick={() => handleCancel('immediate')}>
               <XCircle className="me-1.5 size-3.5" aria-hidden="true" />
-              Cancel Now
+              {t('admin.subscriptions.cancelNow')}
             </Button>
           </div>
         ) : null}
@@ -173,18 +200,23 @@ function AdminSubscriptionDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-4 rounded-lg border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold">Subscription Line Items</h2>
+          <h2 className="text-sm font-semibold">{t('admin.subscriptions.lineItemsTitle')}</h2>
           <div className="divide-y divide-border text-sm">
             {sub.items.map((item) => (
               <div key={item.id} className="flex items-center justify-between py-2.5">
                 <div>
                   <p className="font-medium capitalize">{item.itemType.replaceAll('_', ' ')}</p>
                   <p className="text-xs text-muted-foreground">
-                    Qty {item.quantity} &middot; {item.isActive ? 'Active' : 'Inactive'}
+                    {t('admin.subscriptions.qtyLabel', {
+                      qty: formatNumber(item.quantity, locale),
+                      state: item.isActive
+                        ? t('common.statuses.active')
+                        : t('common.statuses.inactive'),
+                    })}
                   </p>
                 </div>
                 <span className="font-mono text-xs font-medium tabular-nums">
-                  {formatCurrency(item.unitAmount, sub.currencyCode)}
+                  {formatCurrency(item.unitAmount, sub.currencyCode, locale)}
                 </span>
               </div>
             ))}
@@ -193,10 +225,10 @@ function AdminSubscriptionDetailPage() {
 
         {canManage ? (
           <div className="space-y-4 rounded-lg border border-border bg-card p-5">
-            <h2 className="text-sm font-semibold">Upgrade / Downgrade Plan</h2>
+            <h2 className="text-sm font-semibold">{t('admin.subscriptions.upgradeTitle')}</h2>
             <div className="grid gap-3 text-sm sm:grid-cols-3">
               <label className="space-y-1 sm:col-span-2">
-                <span className="text-xs font-medium">Target Plan</span>
+                <span className="text-xs font-medium">{t('admin.subscriptions.targetPlan')}</span>
                 <select
                   value={targetPlanId}
                   onChange={(e) => setTargetPlanId(e.target.value)}
@@ -211,19 +243,25 @@ function AdminSubscriptionDetailPage() {
               </label>
 
               <label className="space-y-1">
-                <span className="text-xs font-medium">Interval</span>
+                <span className="text-xs font-medium">{t('admin.subscriptions.interval')}</span>
                 <select
                   value={targetInterval}
                   onChange={(e) =>
                     setTargetInterval(
-                      e.target.value as 'free' | 'trial' | 'monthly' | 'quarterly' | 'annual' | 'custom',
+                      e.target.value as
+                        | 'free'
+                        | 'trial'
+                        | 'monthly'
+                        | 'quarterly'
+                        | 'annual'
+                        | 'custom',
                     )
                   }
                   className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                 >
-                  <option value="monthly">Monthly</option>
-                  <option value="quarterly">Quarterly</option>
-                  <option value="annual">Annual</option>
+                  <option value="monthly">{translateInterval(locale, 'monthly')}</option>
+                  <option value="quarterly">{translateInterval(locale, 'quarterly')}</option>
+                  <option value="annual">{translateInterval(locale, 'annual')}</option>
                 </select>
               </label>
             </div>
@@ -234,22 +272,25 @@ function AdminSubscriptionDetailPage() {
                 onChange={(e) => setTiming(e.target.value as 'immediate' | 'period_end')}
                 className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
               >
-                <option value="immediate">Immediate with Proration</option>
-                <option value="period_end">Schedule at Period End</option>
+                <option value="immediate">{t('admin.subscriptions.immediateProration')}</option>
+                <option value="period_end">{t('admin.subscriptions.schedulePeriodEnd')}</option>
               </select>
               <Button size="sm" disabled={busy} onClick={handlePlanChange}>
                 <RefreshCw className="me-1.5 size-3.5" aria-hidden="true" />
-                Apply Plan Change
+                {t('admin.subscriptions.applyPlanChange')}
               </Button>
             </div>
 
             {sub.schedules.length > 0 ? (
               <div className="rounded-md border border-border bg-muted/30 p-3 text-xs">
-                <p className="font-medium">Scheduled Changes</p>
+                <p className="font-medium">{t('admin.subscriptions.scheduledChanges')}</p>
                 {sub.schedules.map((sch) => (
                   <p key={sch.id} className="mt-1 text-muted-foreground">
-                    Effective {formatDate(sch.scheduledEffectiveAt)} &middot; {sch.targetBillingIntervalCode} &middot;{' '}
-                    {sch.status}
+                    {t('admin.subscriptions.scheduledItem', {
+                      date: formatDate(sch.scheduledEffectiveAt, undefined, locale),
+                      interval: translateInterval(locale, sch.targetBillingIntervalCode),
+                      status: translateStatus(locale, sch.status),
+                    })}
                   </p>
                 ))}
               </div>
@@ -260,19 +301,21 @@ function AdminSubscriptionDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3 rounded-lg border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold">Plan Change &amp; Proration Log</h2>
+          <h2 className="text-sm font-semibold">{t('admin.subscriptions.prorationLogTitle')}</h2>
           {sub.changes.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No plan changes recorded yet.</p>
+            <p className="text-xs text-muted-foreground">{t('admin.subscriptions.noChangesYet')}</p>
           ) : (
             <div className="divide-y divide-border text-xs">
               {sub.changes.map((c) => (
                 <div key={c.id} className="flex items-center justify-between py-2">
                   <div>
                     <span className="font-medium capitalize">{c.changeType}</span>
-                    <p className="text-muted-foreground">{formatDateTime(c.effectiveAt)}</p>
+                    <p className="text-muted-foreground">
+                      {formatDateTime(c.effectiveAt, undefined, locale)}
+                    </p>
                   </div>
                   <span className="font-mono tabular-nums">
-                    {formatCurrency(c.prorationAmount, sub.currencyCode)}
+                    {formatCurrency(c.prorationAmount, sub.currencyCode, locale)}
                   </span>
                 </div>
               ))}
@@ -281,15 +324,18 @@ function AdminSubscriptionDetailPage() {
         </div>
 
         <div className="space-y-3 rounded-lg border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold">Lifecycle History</h2>
+          <h2 className="text-sm font-semibold">{t('admin.subscriptions.lifecycleTitle')}</h2>
           <div className="divide-y divide-border text-xs">
             {sub.history.map((h) => (
               <div key={h.id} className="py-2">
                 <div className="flex items-center justify-between">
                   <span className="font-mono">
-                    {h.fromStatus ?? 'none'} &rarr; {h.toStatus}
+                    {h.fromStatus ? translateStatus(locale, h.fromStatus) : t('common.units.none')}{' '}
+                    &rarr; {translateStatus(locale, h.toStatus)}
                   </span>
-                  <span className="text-muted-foreground tabular-nums">{formatDateTime(h.createdAt)}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {formatDateTime(h.createdAt, undefined, locale)}
+                  </span>
                 </div>
                 {h.note ? <p className="mt-0.5 text-muted-foreground">{h.note}</p> : null}
               </div>

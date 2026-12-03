@@ -1,4 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { isSupportedLocale } from '@/i18n/config'
+import { resolveServerLocale } from '@/i18n/server'
 import { PERMISSIONS } from '@/lib/permissions'
 import { requireStaffPermission, resolveAuthenticatedPlatformContext } from '@/server/functions/auth.server'
 import { generateAndCacheInvoicePdf } from '@/server/functions/invoices.server'
@@ -16,10 +18,13 @@ export const Route = createFileRoute('/api/invoices/$invoiceId/pdf')({
 
           const url = new URL(request.url)
           const preview = url.searchParams.get('preview') === 'true'
+          const queryLang = url.searchParams.get('lang')
+          const locale = isSupportedLocale(queryLang) ? queryLang : await resolveServerLocale()
           const { filename, bytes } = await generateAndCacheInvoicePdf(
             ctx,
             params.invoiceId,
             preview,
+            locale,
           )
 
           return new Response(new Uint8Array(bytes), {

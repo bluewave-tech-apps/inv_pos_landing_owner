@@ -15,7 +15,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { formatCurrency, formatDateTime } from '@/lib/format'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
+import { formatCurrency, formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
   finalizeInvoice,
@@ -25,26 +26,36 @@ import {
 } from '@/server/functions/invoices'
 
 export const Route = createFileRoute('/_admin/admin/invoices/$invoiceId')({
-  loader: ({ params }) => getInvoiceDetail({ data: params.invoiceId }),
-  head: ({ loaderData }) => ({
-    meta: [
-      {
-        title: `${loaderData?.invoiceNumber ?? 'Draft Invoice'} | BlueWave Control Plane`,
-      },
-    ],
-  }),
+  loader: async ({ params, context }) => {
+    const inv = await getInvoiceDetail({ data: params.invoiceId })
+    return { inv, locale: context.locale }
+  },
+  head: ({ loaderData }) => {
+    const locale = loaderData?.locale ?? DEFAULT_LOCALE
+    return {
+      meta: [
+        {
+          title: translate(locale, 'admin.invoices.detailMetaTitle', {
+            number:
+              loaderData?.inv.invoiceNumber ?? translate(locale, 'admin.invoices.draftInvoiceLabel'),
+          }),
+        },
+      ],
+    }
+  },
   component: AdminInvoiceDetailPage,
 })
 
 function AdminInvoiceDetailPage() {
-  const inv = Route.useLoaderData()
+  const { inv } = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canFinalize = useStaffPermission(PERMISSIONS.INVOICES_FINALIZE)
   const canVoid = useStaffPermission(PERMISSIONS.INVOICES_VOID)
   const canCreditNote = useStaffPermission(PERMISSIONS.CREDIT_NOTES_ISSUE)
 
   const [cnOpen, setCnOpen] = useState(false)
-  const [cnReason, setCnReason] = useState('Billing adjustment')
+  const [cnReason, setCnReason] = useState(() => t('admin.invoices.cnDefaultReason'))
   const [cnAmount, setCnAmount] = useState(String(inv.amountDue > 0 ? inv.amountDue : inv.totalAmount))
   const [busy, setBusy] = useState(false)
 
@@ -52,10 +63,10 @@ function AdminInvoiceDetailPage() {
     setBusy(true)
     try {
       const res = await finalizeInvoice({ data: inv.id })
-      toast.success(`Invoice finalized as ${res.invoiceNumber}.`)
+      toast.success(t('admin.invoices.toastFinalized', { number: res.invoiceNumber }))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to finalize invoice.')
+      toast.error(err instanceof Error ? err.message : t('admin.invoices.toastFinalizeError'))
     } finally {
       setBusy(false)
     }
@@ -65,10 +76,10 @@ function AdminInvoiceDetailPage() {
     setBusy(true)
     try {
       await voidInvoice({ data: inv.id })
-      toast.success('Invoice voided.')
+      toast.success(t('admin.invoices.toastVoided'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to void invoice.')
+      toast.error(err instanceof Error ? err.message : t('admin.invoices.toastVoidError'))
     } finally {
       setBusy(false)
     }
@@ -83,7 +94,7 @@ function AdminInvoiceDetailPage() {
           reason: cnReason,
           lines: [
             {
-              description: `Credit adjustment (${cnReason})`,
+              description: t('admin.invoices.cnCreditDesc', { reason: cnReason }),
               quantity: 1,
               unitAmount: Number(cnAmount) || 0,
               taxAmount: 0,
@@ -91,11 +102,11 @@ function AdminInvoiceDetailPage() {
           ],
         },
       })
-      toast.success(`Credit note ${res.creditNoteNumber} issued.`)
+      toast.success(t('admin.invoices.toastCnIssued', { number: res.creditNoteNumber }))
       setCnOpen(false)
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to issue credit note.')
+      toast.error(err instanceof Error ? err.message : t('admin.invoices.toastCnError'))
     } finally {
       setBusy(false)
     }
@@ -109,12 +120,12 @@ function AdminInvoiceDetailPage() {
             to="/admin/invoices"
             className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="me-1 size-3.5" aria-hidden="true" />
-            Back to Invoices
+            <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
+            {t('admin.invoices.backToList')}
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-mono text-2xl font-semibold tracking-tight">
-              {inv.invoiceNumber ?? 'DRAFT INVOICE'}
+              {inv.invoiceNumber ?? t('admin.invoices.draftHeading')}
             </h1>
             <StatusBadge status={inv.status} />
             <Badge variant="outline" className="font-mono text-xs">
@@ -128,30 +139,30 @@ function AdminInvoiceDetailPage() {
 
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/invoices/${inv.id}/pdf`}
+            href={`/api/invoices/${inv.id}/pdf?lang=${locale}`}
             target="_blank"
             rel="noreferrer"
             className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-xs font-medium hover:bg-muted"
           >
             <FileDown className="me-1.5 size-3.5" aria-hidden="true" />
-            Download PDF
+            {t('admin.invoices.downloadPdf')}
           </a>
           {inv.status === 'draft' && canFinalize ? (
             <Button size="sm" disabled={busy} onClick={handleFinalize}>
               <CheckCircle2 className="me-1.5 size-3.5" aria-hidden="true" />
-              Finalize Invoice
+              {t('admin.invoices.finalizeInvoice')}
             </Button>
           ) : null}
           {inv.status !== 'draft' && inv.status !== 'void' && canCreditNote ? (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setCnOpen(true)}>
               <FileMinus2 className="me-1.5 size-3.5" aria-hidden="true" />
-              Issue Credit Note
+              {t('admin.invoices.issueCreditNote')}
             </Button>
           ) : null}
           {inv.status !== 'void' && inv.status !== 'paid' && canVoid ? (
             <Button size="sm" variant="destructive" disabled={busy} onClick={handleVoid}>
               <Ban className="me-1.5 size-3.5" aria-hidden="true" />
-              Void
+              {t('admin.invoices.voidBtn')}
             </Button>
           ) : null}
         </div>
@@ -159,19 +170,22 @@ function AdminInvoiceDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-4 rounded-lg border border-border bg-card p-5 lg:col-span-2">
-          <h2 className="text-sm font-semibold">Line Items</h2>
+          <h2 className="text-sm font-semibold">{t('admin.invoices.lineItemsTitle')}</h2>
           <div className="divide-y divide-border text-sm">
             {inv.lines.map((line) => (
               <div key={line.id} className="flex items-center justify-between py-2.5">
                 <div>
                   <p className="font-medium">{line.description}</p>
                   <p className="text-xs text-muted-foreground">
-                    {line.lineType} &middot; Qty {line.quantity} &times;{' '}
-                    {formatCurrency(line.unitAmount, inv.currencyCode)}
+                    {t('admin.invoices.lineItemMeta', {
+                      type: line.lineType,
+                      qty: formatNumber(line.quantity, locale),
+                      unit: formatCurrency(line.unitAmount, inv.currencyCode, locale),
+                    })}
                   </p>
                 </div>
                 <span className="font-mono text-xs font-medium tabular-nums">
-                  {formatCurrency(line.lineTotal, inv.currencyCode)}
+                  {formatCurrency(line.lineTotal, inv.currencyCode, locale)}
                 </span>
               </div>
             ))}
@@ -179,39 +193,39 @@ function AdminInvoiceDetailPage() {
 
           <div className="space-y-1.5 border-t border-border pt-3 text-xs">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Subtotal</span>
+              <span className="text-muted-foreground">{t('admin.invoices.subtotal')}</span>
               <span className="font-mono tabular-nums">
-                {formatCurrency(inv.subtotalAmount, inv.currencyCode)}
+                {formatCurrency(inv.subtotalAmount, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Discounts</span>
+              <span className="text-muted-foreground">{t('admin.invoices.discounts')}</span>
               <span className="font-mono tabular-nums">
-                -{formatCurrency(inv.discountAmount, inv.currencyCode)}
+                -{formatCurrency(inv.discountAmount, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Tax</span>
+              <span className="text-muted-foreground">{t('admin.invoices.tax')}</span>
               <span className="font-mono tabular-nums">
-                {formatCurrency(inv.taxAmount, inv.currencyCode)}
+                {formatCurrency(inv.taxAmount, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold">
-              <span>Total</span>
+              <span>{t('admin.invoices.total')}</span>
               <span className="font-mono tabular-nums">
-                {formatCurrency(inv.totalAmount, inv.currencyCode)}
+                {formatCurrency(inv.totalAmount, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between text-muted-foreground">
-              <span>Paid</span>
+              <span>{t('admin.invoices.paid')}</span>
               <span className="font-mono tabular-nums">
-                {formatCurrency(inv.amountPaid, inv.currencyCode)}
+                {formatCurrency(inv.amountPaid, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between font-medium">
-              <span>Balance Due</span>
+              <span>{t('admin.invoices.balanceDue')}</span>
               <span className="font-mono tabular-nums">
-                {formatCurrency(inv.amountDue, inv.currencyCode)}
+                {formatCurrency(inv.amountDue, inv.currencyCode, locale)}
               </span>
             </div>
           </div>
@@ -219,9 +233,9 @@ function AdminInvoiceDetailPage() {
 
         <div className="space-y-4">
           <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
-            <h2 className="text-sm font-semibold">Payment Allocations</h2>
+            <h2 className="text-sm font-semibold">{t('admin.invoices.paymentAllocationsTitle')}</h2>
             {inv.allocations.length === 0 ? (
-              <p className="text-muted-foreground">No payments allocated yet.</p>
+              <p className="text-muted-foreground">{t('admin.invoices.noAllocations')}</p>
             ) : (
               inv.allocations.map((a) => (
                 <div key={a.id} className="flex items-center justify-between py-1">
@@ -233,7 +247,7 @@ function AdminInvoiceDetailPage() {
                     {a.paymentNumber}
                   </Link>
                   <span className="font-mono tabular-nums">
-                    {formatCurrency(a.amount, inv.currencyCode)}
+                    {formatCurrency(a.amount, inv.currencyCode, locale)}
                   </span>
                 </div>
               ))
@@ -241,15 +255,15 @@ function AdminInvoiceDetailPage() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
-            <h2 className="text-sm font-semibold">Credit Notes</h2>
+            <h2 className="text-sm font-semibold">{t('admin.invoices.creditNotesTitle')}</h2>
             {inv.creditNotes.length === 0 ? (
-              <p className="text-muted-foreground">No credit notes issued.</p>
+              <p className="text-muted-foreground">{t('admin.invoices.noCreditNotes')}</p>
             ) : (
               inv.creditNotes.map((cn) => (
                 <div key={cn.id} className="space-y-0.5 py-1">
                   <div className="flex items-center justify-between font-mono font-medium">
                     <span>{cn.creditNoteNumber}</span>
-                    <span>-{formatCurrency(cn.totalAmount, inv.currencyCode)}</span>
+                    <span>-{formatCurrency(cn.totalAmount, inv.currencyCode, locale)}</span>
                   </div>
                   <p className="text-muted-foreground">{cn.reason}</p>
                 </div>
@@ -258,11 +272,13 @@ function AdminInvoiceDetailPage() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
-            <h2 className="text-sm font-semibold">Invoice Audit Events</h2>
+            <h2 className="text-sm font-semibold">{t('admin.invoices.auditEventsTitle')}</h2>
             {inv.events.map((ev) => (
               <div key={ev.id} className="flex items-center justify-between py-1">
                 <span className="font-mono">{ev.eventType}</span>
-                <span className="text-muted-foreground tabular-nums">{formatDateTime(ev.createdAt)}</span>
+                <span className="text-muted-foreground tabular-nums">
+                  {formatDateTime(ev.createdAt, undefined, locale)}
+                </span>
               </div>
             ))}
           </div>
@@ -272,18 +288,18 @@ function AdminInvoiceDetailPage() {
       <Dialog open={cnOpen} onOpenChange={setCnOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Issue Credit Note</DialogTitle>
-            <DialogDescription>
-              Credit notes are immutable once issued and reduce the remaining balance due.
-            </DialogDescription>
+            <DialogTitle>{t('admin.invoices.cnModalTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.invoices.cnModalDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Reason</span>
+              <span className="text-xs font-medium">{t('admin.invoices.cnReason')}</span>
               <Input value={cnReason} onChange={(e) => setCnReason(e.target.value)} />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Credit Amount ({inv.currencyCode})</span>
+              <span className="text-xs font-medium">
+                {t('admin.invoices.cnAmount', { currency: inv.currencyCode })}
+              </span>
               <Input
                 type="number"
                 min="0.01"
@@ -295,10 +311,10 @@ function AdminInvoiceDetailPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCnOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={busy} onClick={handleCreditNote}>
-              {busy ? 'Issuing...' : 'Issue Credit Note'}
+              {busy ? t('admin.invoices.issuing') : t('admin.invoices.issueCreditNote')}
             </Button>
           </DialogFooter>
         </DialogContent>

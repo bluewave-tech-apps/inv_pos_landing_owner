@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Button } from '@/components/ui/button'
+import { translateInterval, useI18n } from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { listSubscriptions } from '@/server/functions/subscriptions'
 
@@ -12,24 +13,23 @@ export const Route = createFileRoute('/_admin/admin/tenants/$tenantId/subscripti
 
 function TenantSubscriptionPage() {
   const data = Route.useLoaderData()
+  const { locale, t } = useI18n()
 
   return (
     <div className="space-y-4 text-start">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold">Tenant Subscriptions</h2>
-          <p className="text-xs text-muted-foreground">
-            Active and historical subscription contracts for this workspace.
-          </p>
+          <h2 className="text-base font-semibold">{t('admin.tenants.subView.title')}</h2>
+          <p className="text-xs text-muted-foreground">{t('admin.tenants.subView.subtitle')}</p>
         </div>
         <Button asChild size="sm" variant="outline">
-          <Link to="/admin/subscriptions">Manage All Subscriptions</Link>
+          <Link to="/admin/subscriptions">{t('admin.tenants.subView.manageAll')}</Link>
         </Button>
       </div>
 
       {data.items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          No subscriptions attached to this tenant yet.
+          {t('admin.tenants.subView.empty')}
         </div>
       ) : (
         <div className="space-y-3">
@@ -46,17 +46,22 @@ function TenantSubscriptionPage() {
                   <StatusBadge status={sub.status} />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {sub.billingIntervalCode} &middot; {formatDate(sub.currentPeriodStart)} &ndash;{' '}
-                  {formatDate(sub.currentPeriodEnd)}
+                  {translateInterval(locale, sub.billingIntervalCode)} &middot;{' '}
+                  {formatDate(sub.currentPeriodStart, undefined, locale)} &ndash;{' '}
+                  {formatDate(sub.currentPeriodEnd, undefined, locale)}
                 </p>
               </div>
               <div className="flex items-center gap-3">
                 <span className="font-mono text-sm font-medium tabular-nums">
-                  {formatCurrency(sub.unitAmount, sub.currencyCode)}
+                  {formatCurrency(sub.unitAmount, sub.currencyCode, locale)}
                 </span>
                 <Button asChild size="sm" variant="outline">
-                  <Link to="/admin/subscriptions/$subscriptionId" params={{ subscriptionId: sub.id }}>
-                    Inspect <ExternalLink className="ms-1 size-3" aria-hidden="true" />
+                  <Link
+                    to="/admin/subscriptions/$subscriptionId"
+                    params={{ subscriptionId: sub.id }}
+                  >
+                    {t('common.actions.inspect')}{' '}
+                    <ExternalLink className="ms-1 size-3 rtl:-scale-x-100" aria-hidden="true" />
                   </Link>
                 </Button>
               </div>

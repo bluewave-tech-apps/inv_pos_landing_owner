@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge'
+import { translateStatus, useLocale } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 type StatusTone =
@@ -58,17 +59,16 @@ export interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, label, className }: StatusBadgeProps) {
+  const locale = useLocale()
   const normalized = status.trim().toLowerCase()
   const variant = STATUS_TONE_MAP[normalized] ?? 'outline'
-  const displayLabel =
-    label ??
-    normalized
-      .split('_')
-      .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1) : ''))
-      .join(' ')
+  const displayLabel = translateStatus(locale, status, label)
 
   return (
-    <Badge variant={variant} className={cn('capitalize', className)}>
+    <Badge
+      variant={variant}
+      className={cn(locale === 'en' ? 'capitalize' : undefined, className)}
+    >
       {displayLabel}
     </Badge>
   )

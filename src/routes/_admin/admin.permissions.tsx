@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
@@ -24,12 +25,12 @@ import {
 } from '@/server/functions/rbac'
 
 export const Route = createFileRoute('/_admin/admin/permissions')({
-  loader: async () => {
+  loader: async ({ context }) => {
     const [matrix, staff] = await Promise.all([listRolesAndPermissions(), listPlatformUsers()])
-    return { matrix, staff }
+    return { matrix, staff, locale: context.locale }
   },
-  head: () => ({
-    meta: [{ title: 'Permissions & Overrides | BlueWave Control Plane' }],
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.permissions.metaTitle') }],
   }),
   component: AdminPermissionsPage,
 })
@@ -37,6 +38,7 @@ export const Route = createFileRoute('/_admin/admin/permissions')({
 function AdminPermissionsPage() {
   const { matrix, staff } = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canOverride = useStaffPermission(PERMISSIONS.PERMISSIONS_OVERRIDE)
 
   const [open, setOpen] = useState(false)
@@ -58,12 +60,12 @@ function AdminPermissionsPage() {
           expiresAt: null,
         },
       })
-      toast.success('Permission override saved.')
+      toast.success(t('admin.permissions.toastSaved'))
       setOpen(false)
       setReason('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save permission override.')
+      toast.error(err instanceof Error ? err.message : t('admin.permissions.toastSaveError'))
     } finally {
       setSaving(false)
     }
@@ -79,10 +81,10 @@ function AdminPermissionsPage() {
           reason: 'Revoked via Control Plane',
         },
       })
-      toast.success('Permission override removed.')
+      toast.success(t('admin.permissions.toastRemoved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to remove override.')
+      toast.error(err instanceof Error ? err.message : t('admin.permissions.toastRemoveError'))
     }
   }
 
@@ -91,33 +93,26 @@ function AdminPermissionsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Permissions &amp; User Overrides
+            {t('admin.permissions.title')}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Per-user explicit allow/deny overrides evaluated ahead of role baselines (deny takes
-            precedence).
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.permissions.subtitle')}</p>
         </div>
         {canOverride ? (
           <Button onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            Grant / Deny Override
+            {t('admin.permissions.addBtn')}
           </Button>
         ) : null}
       </div>
 
       <Card className="surface-hairline">
         <CardHeader>
-          <CardTitle className="text-base">Active &amp; Historical User Overrides</CardTitle>
-          <CardDescription>
-            Audited overrides scoped to individual staff members.
-          </CardDescription>
+          <CardTitle className="text-base">{t('admin.permissions.cardTitle')}</CardTitle>
+          <CardDescription>{t('admin.permissions.cardDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           {matrix.overrides.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No per-user permission overrides are currently configured.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('admin.permissions.empty')}</p>
           ) : (
             <div className="divide-y">
               {matrix.overrides.map((ov) => (
@@ -128,14 +123,21 @@ function AdminPermissionsPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-foreground">{ov.userFullName}</span>
-                      <span className="text-xs text-muted-foreground">({ov.userEmail})</span>
+                      <span dir="ltr" className="text-xs text-muted-foreground">
+                        ({ov.userEmail})
+                      </span>
                       <Badge variant={ov.effect === 'allow' ? 'default' : 'destructive'}>
-                        {ov.effect}
+                        {ov.effect === 'allow'
+                          ? t('admin.permissions.effectAllow')
+                          : t('admin.permissions.effectDeny')}
                       </Badge>
                       <span className="font-mono text-xs text-foreground">{ov.permissionCode}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Reason: {ov.reason} &middot; Created {formatDateTime(ov.createdAt)}
+                      {t('admin.permissions.reasonLine', {
+                        reason: ov.reason,
+                        date: formatDateTime(ov.createdAt, locale),
+                      })}
                     </p>
                   </div>
                   {canOverride ? (
@@ -145,7 +147,7 @@ function AdminPermissionsPage() {
                       onClick={() => void handleRemove(ov.platformUserId, ov.permissionId)}
                     >
                       <Trash2 className="me-1 size-3.5 text-destructive" aria-hidden="true" />
-                      Remove
+                      {t('common.actions.remove')}
                     </Button>
                   ) : null}
                 </div>
@@ -158,14 +160,12 @@ function AdminPermissionsPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Set User Permission Override</DialogTitle>
-            <DialogDescription>
-              Grant or explicitly deny a specific capability for one staff account.
-            </DialogDescription>
+            <DialogTitle>{t('admin.permissions.modalTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.permissions.modalDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Staff Member</label>
+              <label className="text-sm font-medium">{t('admin.permissions.staffMember')}</label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 value={platformUserId}
@@ -179,7 +179,7 @@ function AdminPermissionsPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Permission</label>
+              <label className="text-sm font-medium">{t('admin.permissions.permission')}</label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 value={permissionId}
@@ -193,20 +193,20 @@ function AdminPermissionsPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Effect</label>
+              <label className="text-sm font-medium">{t('admin.permissions.effect')}</label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 value={effect}
                 onChange={(e) => setEffect(e.target.value as 'allow' | 'deny')}
               >
-                <option value="allow">allow</option>
-                <option value="deny">deny</option>
+                <option value="allow">{t('admin.permissions.effectAllow')}</option>
+                <option value="deny">{t('admin.permissions.effectDeny')}</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Audit Reason</label>
+              <label className="text-sm font-medium">{t('admin.permissions.auditReason')}</label>
               <Input
-                placeholder="Temporary escalation for quarterly reconciliation"
+                placeholder={t('admin.permissions.reasonPlaceholder')}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -214,10 +214,10 @@ function AdminPermissionsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving || reason.trim().length < 2} onClick={() => void handleGrant()}>
-              {saving ? 'Saving...' : 'Save Override'}
+              {saving ? t('common.actions.saving') : t('admin.permissions.saveBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

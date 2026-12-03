@@ -16,15 +16,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { DEFAULT_LOCALE, translate, translateInterval, useI18n } from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { createSubscription, listSubscriptions } from '@/server/functions/subscriptions'
 import type { SubscriptionListItem } from '@/server/functions/subscriptions.server'
 
 export const Route = createFileRoute('/_admin/admin/subscriptions/')({
-  loader: () => listSubscriptions(),
-  head: () => ({
-    meta: [{ title: 'Subscriptions | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listSubscriptions()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.subscriptions.metaTitle') },
+    ],
   }),
   component: AdminSubscriptionsPage,
 })
@@ -32,6 +38,7 @@ export const Route = createFileRoute('/_admin/admin/subscriptions/')({
 function AdminSubscriptionsPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.SUBSCRIPTIONS_MANAGE)
 
   const [open, setOpen] = useState(false)
@@ -46,7 +53,7 @@ function AdminSubscriptionsPage() {
 
   async function handleCreate() {
     if (!tenantId || !planId) {
-      toast.error('Please select both a tenant and a plan.')
+      toast.error(t('admin.subscriptions.toastSelectBoth'))
       return
     }
     setSaving(true)
@@ -62,11 +69,11 @@ function AdminSubscriptionsPage() {
           startAsTrial,
         },
       })
-      toast.success('Subscription created.')
+      toast.success(t('admin.subscriptions.toastCreated'))
       setOpen(false)
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to create subscription.')
+      toast.error(err instanceof Error ? err.message : t('admin.subscriptions.toastCreateError'))
     } finally {
       setSaving(false)
     }
@@ -75,7 +82,7 @@ function AdminSubscriptionsPage() {
   const columns: ColumnDef<SubscriptionListItem>[] = [
     {
       accessorKey: 'companyName',
-      header: 'Tenant',
+      header: t('admin.subscriptions.colTenant'),
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium text-foreground">{row.original.companyName}</p>
@@ -85,25 +92,26 @@ function AdminSubscriptionsPage() {
     },
     {
       accessorKey: 'planName',
-      header: 'Plan',
+      header: t('admin.subscriptions.colPlan'),
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium">{row.original.planName}</p>
           <p className="font-mono text-xs text-muted-foreground">
-            v{row.original.planVersionNumber} &middot; {row.original.billingIntervalCode}
+            v{row.original.planVersionNumber} &middot;{' '}
+            {translateInterval(locale, row.original.billingIntervalCode)}
           </p>
         </div>
       ),
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.subscriptions.colStatus'),
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge status={row.original.status} />
           {row.original.cancelAtPeriodEnd ? (
             <Badge variant="outline" className="text-[11px]">
-              Cancels at period end
+              {t('admin.subscriptions.cancelsAtPeriodEnd')}
             </Badge>
           ) : null}
         </div>
@@ -111,29 +119,33 @@ function AdminSubscriptionsPage() {
     },
     {
       accessorKey: 'unitAmount',
-      header: 'Amount',
+      header: t('admin.subscriptions.colAmount'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">
-          {formatCurrency(row.original.unitAmount, row.original.currencyCode)}
+          {formatCurrency(row.original.unitAmount, row.original.currencyCode, locale)}
         </span>
       ),
     },
     {
       accessorKey: 'currentPeriodEnd',
-      header: 'Period End',
+      header: t('admin.subscriptions.colPeriodEnd'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {formatDate(row.original.currentPeriodEnd)}
+          {formatDate(row.original.currentPeriodEnd, undefined, locale)}
         </span>
       ),
     },
     {
       id: 'actions',
-      header: 'Actions',
+      header: t('admin.subscriptions.colActions'),
       cell: ({ row }) => (
         <Button asChild size="sm" variant="outline">
-          <Link to="/admin/subscriptions/$subscriptionId" params={{ subscriptionId: row.original.id }}>
-            Inspect <ExternalLink className="ms-1 size-3" aria-hidden="true" />
+          <Link
+            to="/admin/subscriptions/$subscriptionId"
+            params={{ subscriptionId: row.original.id }}
+          >
+            {t('common.actions.inspect')}{' '}
+            <ExternalLink className="ms-1 size-3 rtl:-scale-x-100" aria-hidden="true" />
           </Link>
         </Button>
       ),
@@ -144,15 +156,13 @@ function AdminSubscriptionsPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Subscriptions</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage tenant plan assignments, trials, proration upgrades, pauses, and cancellations.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.subscriptions.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('admin.subscriptions.subtitle')}</p>
         </div>
         {canManage ? (
           <Button size="sm" onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            New Subscription
+            {t('admin.subscriptions.newSubscription')}
           </Button>
         ) : null}
       </div>
@@ -161,9 +171,9 @@ function AdminSubscriptionsPage() {
         columns={columns}
         data={data.items}
         searchKey="companyName"
-        searchPlaceholder="Search subscriptions by tenant..."
-        emptyTitle="No subscriptions yet"
-        emptyDescription="Create a tenant subscription or approve a workspace registration to provision one."
+        searchPlaceholder={t('admin.subscriptions.searchPlaceholder')}
+        emptyTitle={t('admin.subscriptions.emptyTitle')}
+        emptyDescription={t('admin.subscriptions.emptyDescription')}
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -171,30 +181,28 @@ function AdminSubscriptionsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CreditCard className="size-4 text-primary" aria-hidden="true" />
-              Create Tenant Subscription
+              {t('admin.subscriptions.createTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Assign an active plan version and billing cadence to a tenant organization.
-            </DialogDescription>
+            <DialogDescription>{t('admin.subscriptions.createDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Tenant</span>
+              <span className="text-xs font-medium">{t('admin.subscriptions.tenant')}</span>
               <select
                 value={tenantId}
                 onChange={(e) => setTenantId(e.target.value)}
                 className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
               >
-                {data.tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.companyName} ({t.tenantCode})
+                {data.tenants.map((ten) => (
+                  <option key={ten.id} value={ten.id}>
+                    {ten.companyName} ({ten.tenantCode})
                   </option>
                 ))}
               </select>
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Plan</span>
+              <span className="text-xs font-medium">{t('admin.subscriptions.plan')}</span>
               <select
                 value={planId}
                 onChange={(e) => setPlanId(e.target.value)}
@@ -210,26 +218,34 @@ function AdminSubscriptionsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Billing Interval</span>
+                <span className="text-xs font-medium">
+                  {t('admin.subscriptions.billingInterval')}
+                </span>
                 <select
                   value={billingIntervalCode}
                   onChange={(e) =>
                     setBillingIntervalCode(
-                      e.target.value as 'free' | 'trial' | 'monthly' | 'quarterly' | 'annual' | 'custom',
+                      e.target.value as
+                        | 'free'
+                        | 'trial'
+                        | 'monthly'
+                        | 'quarterly'
+                        | 'annual'
+                        | 'custom',
                     )
                   }
                   className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                 >
-                  <option value="monthly">Monthly</option>
-                  <option value="quarterly">Quarterly</option>
-                  <option value="annual">Annual</option>
-                  <option value="trial">Trial</option>
-                  <option value="free">Free</option>
+                  <option value="monthly">{translateInterval(locale, 'monthly')}</option>
+                  <option value="quarterly">{translateInterval(locale, 'quarterly')}</option>
+                  <option value="annual">{translateInterval(locale, 'annual')}</option>
+                  <option value="trial">{translateInterval(locale, 'trial')}</option>
+                  <option value="free">{translateInterval(locale, 'free')}</option>
                 </select>
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Currency</span>
+                <span className="text-xs font-medium">{t('admin.subscriptions.currency')}</span>
                 <select
                   value={currencyCode}
                   onChange={(e) => setCurrencyCode(e.target.value)}
@@ -250,15 +266,15 @@ function AdminSubscriptionsPage() {
                 checked={startAsTrial}
                 onChange={(e) => setStartAsTrial(e.target.checked)}
               />
-              Start immediately in trial period
+              {t('admin.subscriptions.startAsTrial')}
             </label>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={handleCreate}>
-              {saving ? 'Provisioning...' : 'Create Subscription'}
+              {saving ? t('admin.registrations.provisioning') : t('admin.subscriptions.createBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

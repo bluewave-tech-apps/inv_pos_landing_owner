@@ -14,17 +14,26 @@ import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { PublicIcon } from '@/features/public/public-icon'
 import { resolvePublicIcon } from '@/features/public/types'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { formatDate } from '@/lib/format'
 import { getPublicProductBySlug } from '@/server/functions/public'
 
 export const Route = createFileRoute('/_public/products/$slug')({
-  loader: ({ params }) => getPublicProductBySlug({ data: { slug: params.slug } }),
+  loader: async ({ params, context }) => {
+    const product = await getPublicProductBySlug({
+      data: { slug: params.slug, locale: context.locale },
+    })
+    return { product, locale: context.locale }
+  },
   head: ({ loaderData }) => {
-    const title = loaderData ? `${loaderData.name} | BlueWave Tech` : 'Product | BlueWave Tech'
+    const locale = loaderData?.locale ?? DEFAULT_LOCALE
+    const product = loaderData?.product
+    const title = product
+      ? `${product.name} | ${translate(locale, 'common.brand.name')}`
+      : translate(locale, 'public.seo.productFallbackTitle')
     const description =
-      loaderData?.shortDescription ??
-      'Explore modular enterprise SaaS capabilities on the BlueWave Tech platform.'
-    const ogImage = loaderData?.coverImageUrl ?? loaderData?.logoUrl ?? undefined
+      product?.shortDescription ?? translate(locale, 'public.seo.productFallbackDescription')
+    const ogImage = product?.coverImageUrl ?? product?.logoUrl ?? undefined
 
     const meta: Array<Record<string, string>> = [
       { title },
@@ -43,15 +52,16 @@ export const Route = createFileRoute('/_public/products/$slug')({
 })
 
 function ProductNotFound() {
+  const { t } = useI18n()
   return (
     <div className="mx-auto max-w-3xl px-4 py-20 sm:px-6 lg:px-8">
       <EmptyState
-        title="Product not found"
-        description="This product does not exist or is not currently available in the public catalog."
+        title={t('public.products.notFoundTitle')}
+        description={t('public.products.notFoundDescription')}
         action={
           <Button size="sm" asChild>
             <Link to="/products" search={{ category: undefined }}>
-              Browse all products
+              {t('public.products.browseAll')}
             </Link>
           </Button>
         }
@@ -61,7 +71,8 @@ function ProductNotFound() {
 }
 
 function ProductDetailPage() {
-  const product = Route.useLoaderData()
+  const { product } = Route.useLoaderData()
+  const { locale, t } = useI18n()
   const firstFeature = product.highlightedFeatures[0]
   const heroIconName =
     firstFeature?.iconName ?? (product.productType === 'shipping_platform' ? 'Truck' : 'Layers')
@@ -71,8 +82,8 @@ function ProductDetailPage() {
       <div className="mb-8">
         <Button variant="ghost" size="sm" asChild>
           <Link to="/products" search={{ category: undefined }}>
-            <ArrowLeft className="me-1.5 size-4" aria-hidden="true" />
-            Back to all products
+            <ArrowLeft className="me-1.5 size-4 rtl:rotate-180" aria-hidden="true" />
+            {t('public.products.backToAll')}
           </Link>
         </Button>
       </div>
@@ -102,18 +113,18 @@ function ProductDetailPage() {
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Button size="lg" asChild>
             <a href={`/request-workspace?product=${encodeURIComponent(product.slug)}`}>
-              Request Workspace with {product.name}
-              <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+              {t('public.products.requestWithProduct', { name: product.name })}
+              <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
             </a>
           </Button>
           <Button size="lg" variant="outline" asChild>
-            <Link to="/pricing">View Pricing &amp; Allowances</Link>
+            <Link to="/pricing">{t('public.products.viewPricingAllowances')}</Link>
           </Button>
           {product.docsUrl ? (
             <Button size="lg" variant="ghost" asChild>
               <a href={product.docsUrl} target="_blank" rel="noopener noreferrer">
-                Documentation
-                <ExternalLink className="ms-1.5 size-4" aria-hidden="true" />
+                {t('public.products.documentation')}
+                <ExternalLink className="ms-1.5 size-4 rtl:-scale-x-100" aria-hidden="true" />
               </a>
             </Button>
           ) : null}
@@ -126,7 +137,7 @@ function ProductDetailPage() {
           <div className="flex items-center gap-2">
             <PackageCheck className="size-5 text-primary" aria-hidden="true" />
             <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              Included &amp; Optional Modules
+              {t('public.products.modulesHeading')}
             </h2>
           </div>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -136,7 +147,9 @@ function ProductDetailPage() {
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle className="text-base">{mod.name}</CardTitle>
                     <Badge variant={mod.isCore ? 'success' : 'secondary'}>
-                      {mod.isCore ? 'Core' : 'Optional'}
+                      {mod.isCore
+                        ? t('public.products.coreBadge')
+                        : t('public.products.optionalBadge')}
                     </Badge>
                   </div>
                   {mod.description ? <CardDescription>{mod.description}</CardDescription> : null}
@@ -153,7 +166,7 @@ function ProductDetailPage() {
           <div className="flex items-center gap-2">
             <Layers className="size-5 text-primary" aria-hidden="true" />
             <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              Key Capabilities
+              {t('public.products.capabilitiesHeading')}
             </h2>
           </div>
           <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -183,7 +196,7 @@ function ProductDetailPage() {
       {product.screenshots.length > 0 ? (
         <section className="mt-14 text-start">
           <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-            Interface Gallery
+            {t('public.products.galleryHeading')}
           </h2>
           <div className="mt-6 grid gap-6 md:grid-cols-2">
             {product.screenshots.map((shot) => (
@@ -209,7 +222,9 @@ function ProductDetailPage() {
       {/* Version Release Notes */}
       {product.versions.length > 0 ? (
         <section className="mt-14 text-start">
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Release History</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+            {t('public.products.releaseHistoryHeading')}
+          </h2>
           <div className="mt-6 space-y-3">
             {product.versions.map((ver) => (
               <div
@@ -221,7 +236,9 @@ function ProductDetailPage() {
                     <span className="font-mono text-sm font-semibold text-foreground">
                       {ver.versionTag}
                     </span>
-                    {ver.isCurrent ? <Badge variant="success">Current</Badge> : null}
+                    {ver.isCurrent ? (
+                      <Badge variant="success">{t('public.products.currentBadge')}</Badge>
+                    ) : null}
                   </div>
                   {ver.releaseNotes ? (
                     <p className="text-xs text-muted-foreground">{ver.releaseNotes}</p>
@@ -229,7 +246,9 @@ function ProductDetailPage() {
                 </div>
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                   <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
-                  Released {formatDate(ver.releasedAt)}
+                  {t('public.products.releasedOn', {
+                    date: formatDate(ver.releasedAt, undefined, locale),
+                  })}
                 </span>
               </div>
             ))}

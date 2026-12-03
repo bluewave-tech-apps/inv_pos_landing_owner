@@ -12,7 +12,6 @@ import {
   Truck,
 } from 'lucide-react'
 import { StatusBadge } from '@/components/blocks/status-badge'
-import { PublicInquiryForm } from '@/features/public/inquiry-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,11 +22,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { PublicInquiryForm } from '@/features/public/inquiry-form'
 import {
   resolvePublicIcon,
   type PublicLandingData,
   type PublicPlanDTO,
 } from '@/features/public/types'
+import { useI18n } from '@/i18n'
 import { formatCurrency, formatNumber } from '@/lib/format'
 
 const SECTION_VIEWPORT = { once: true, amount: 0.15 } as const
@@ -42,6 +43,7 @@ function pickPlanPrice(plan: PublicPlanDTO, intervalCode: string) {
 }
 
 export function LandingSections({ data }: { data: PublicLandingData }) {
+  const { locale, t } = useI18n()
   const [billingInterval, setBillingInterval] = useState<'monthly' | 'annual'>('monthly')
   const {
     siteSettings,
@@ -85,7 +87,7 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                 <Button size="lg" asChild>
                   <a href="/request-workspace">
                     {siteSettings.heroPrimaryCtaLabel}
-                    <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+                    <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
                   </a>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
@@ -97,15 +99,15 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-4 text-xs font-medium text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
-                  14-day guided trial available
+                  {t('public.landing.trustTrial')}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-                  Strict multi-tenant isolation
+                  {t('public.landing.trustIsolation')}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Truck className="size-4 text-primary" aria-hidden="true" />
-                  Native Built-In Shipping &amp; Metering
+                  {t('public.landing.trustShipping')}
                 </span>
               </div>
             </motion.div>
@@ -115,45 +117,48 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                 <div className="flex items-center justify-between border-b pb-4">
                   <div>
                     <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                      Unified Operating Stack
+                      {t('public.landing.stackEyebrow')}
                     </p>
                     <p className="mt-1 text-lg font-semibold text-foreground">
-                      {siteSettings.brandName} Platform
+                      {t('public.landing.stackTitle', { brandName: siteSettings.brandName })}
                     </p>
                   </div>
-                  <Badge variant="info">Live SaaS</Badge>
+                  <Badge variant="info">{t('public.landing.stackLiveBadge')}</Badge>
                 </div>
 
                 <dl className="mt-6 grid grid-cols-2 gap-4">
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">Modular Products</dt>
+                    <dt className="text-xs text-muted-foreground">{t('public.landing.statProducts')}</dt>
                     <dd className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
-                      {formatNumber(data.allProducts.length)}
+                      {formatNumber(data.allProducts.length, locale)}
                     </dd>
                   </div>
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">Published Plans</dt>
+                    <dt className="text-xs text-muted-foreground">{t('public.landing.statPlans')}</dt>
                     <dd className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
-                      {formatNumber(plans.length)}
+                      {formatNumber(plans.length, locale)}
                     </dd>
                   </div>
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">Shipping Engine</dt>
-                    <dd className="mt-1 text-sm font-semibold text-primary">Built-In</dd>
+                    <dt className="text-xs text-muted-foreground">{t('public.landing.statShipping')}</dt>
+                    <dd className="mt-1 text-sm font-semibold text-primary">
+                      {t('public.landing.statShippingValue')}
+                    </dd>
                   </div>
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">Billing Currency</dt>
-                    <dd className="mt-1 text-sm font-semibold text-foreground">USD + Multi-FX</dd>
+                    <dt className="text-xs text-muted-foreground">{t('public.landing.statCurrency')}</dt>
+                    <dd className="mt-1 text-sm font-semibold text-foreground">
+                      {t('public.landing.statCurrencyValue')}
+                    </dd>
                   </div>
                 </dl>
 
                 <div className="mt-6 rounded-xl border bg-accent/50 p-4 text-start">
                   <p className="text-xs font-semibold text-accent-foreground">
-                    Everything connected out of the box
+                    {t('public.landing.stackCalloutTitle')}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    POS sales deduct Inventory stock automatically, post to ERP ledgers, and trigger
-                    Built-In Shipping dispatches with metered tracking allowances.
+                    {t('public.landing.stackCalloutBody')}
                   </p>
                 </div>
               </div>
@@ -173,20 +178,19 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
           <div className="max-w-2xl space-y-2 text-start">
             <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-              Core Applications
+              {t('public.landing.coreAppsEyebrow')}
             </p>
             <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              Modular products built to run together
+              {t('public.landing.coreAppsTitle')}
             </h2>
             <p className="text-base text-muted-foreground">
-              Activate a single operational app or deploy the complete suite across every branch and
-              warehouse.
+              {t('public.landing.coreAppsSubtitle')}
             </p>
           </div>
           <Button variant="outline" asChild>
             <Link to="/products" search={{ category: undefined }}>
-              View all products
-              <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+              {t('public.landing.viewAllProducts')}
+              <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -239,8 +243,10 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                 <CardFooter className="border-t pt-4">
                   <Button variant="ghost" size="sm" className="w-full justify-between" asChild>
                     <Link to="/products/$slug" params={{ slug: product.slug }}>
-                      <span>Explore {product.name}</span>
-                      <ArrowRight className="size-4" aria-hidden="true" />
+                      <span className="truncate">
+                        {t('public.landing.exploreProduct', { name: product.name })}
+                      </span>
+                      <ArrowRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
                     </Link>
                   </Button>
                 </CardFooter>
@@ -263,7 +269,7 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
             <div className="space-y-6 text-start lg:col-span-7">
               <Badge className="bg-primary text-primary-foreground">
                 <Truck className="me-1.5 size-3.5" aria-hidden="true" />
-                Built-In Shipping &amp; Delivery
+                {t('public.landing.shippingBadge')}
               </Badge>
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
                 {siteSettings.shippingHighlight.title}
@@ -288,8 +294,8 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                 {shippingProduct ? (
                   <Button variant="secondary" asChild>
                     <Link to="/products/$slug" params={{ slug: shippingProduct.slug }}>
-                      Explore Built-In Shipping
-                      <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+                      {t('public.landing.exploreShipping')}
+                      <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
                     </Link>
                   </Button>
                 ) : null}
@@ -298,7 +304,7 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                   className="border-background/30 bg-transparent text-background hover:bg-background/10 hover:text-background"
                   asChild
                 >
-                  <Link to="/pricing">View Shipment Allowances</Link>
+                  <Link to="/pricing">{t('public.landing.viewShipmentAllowances')}</Link>
                 </Button>
               </div>
             </div>
@@ -306,36 +312,40 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
             <div className="lg:col-span-5">
               <div className="rounded-2xl border border-background/15 bg-background/5 p-6 backdrop-blur-xs">
                 <p className="text-xs font-semibold tracking-wider text-sky-300 uppercase">
-                  Metered Logistics Pipeline
+                  {t('public.landing.pipelineEyebrow')}
                 </p>
                 <div className="mt-5 space-y-4">
                   <div className="rounded-xl border border-background/15 bg-background/5 p-4">
                     <div className="flex items-center justify-between text-sm font-medium">
-                      <span>Order-to-Dispatch Automation</span>
-                      <span className="text-xs text-sky-300 tabular-nums">1-Click</span>
+                      <span>{t('public.landing.pipeline1Title')}</span>
+                      <span className="text-xs text-sky-300 tabular-nums">
+                        {t('public.landing.pipeline1Badge')}
+                      </span>
                     </div>
                     <p className="mt-1 text-xs text-background/70">
-                      Turn POS &amp; ERP sales orders into driver dispatches or carrier airwaybills.
+                      {t('public.landing.pipeline1Body')}
                     </p>
                   </div>
                   <div className="rounded-xl border border-background/15 bg-background/5 p-4">
                     <div className="flex items-center justify-between text-sm font-medium">
-                      <span>Included Monthly Allowances</span>
-                      <span className="text-xs text-sky-300 tabular-nums">250 – 15,000+</span>
+                      <span>{t('public.landing.pipeline2Title')}</span>
+                      <span className="text-xs text-sky-300 tabular-nums" dir="ltr">
+                        {t('public.landing.pipeline2Badge')}
+                      </span>
                     </div>
                     <p className="mt-1 text-xs text-background/70">
-                      Every subscription plan includes monthly shipment quotas plus optional prepaid
-                      packs.
+                      {t('public.landing.pipeline2Body')}
                     </p>
                   </div>
                   <div className="rounded-xl border border-background/15 bg-background/5 p-4">
                     <div className="flex items-center justify-between text-sm font-medium">
-                      <span>Threshold Alerts &amp; Idempotency</span>
-                      <span className="text-xs text-sky-300 tabular-nums">80% / 100%</span>
+                      <span>{t('public.landing.pipeline3Title')}</span>
+                      <span className="text-xs text-sky-300 tabular-nums" dir="ltr">
+                        {t('public.landing.pipeline3Badge')}
+                      </span>
                     </div>
                     <p className="mt-1 text-xs text-background/70">
-                      Real-time usage tracking prevents double billing and notifies owners before
-                      overages.
+                      {t('public.landing.pipeline3Body')}
                     </p>
                   </div>
                 </div>
@@ -356,20 +366,19 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
           <div className="max-w-2xl space-y-2 text-start">
             <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-              Transparent Commercial Plans
+              {t('public.landing.pricingEyebrow')}
             </p>
             <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              Predictable pricing that scales with your branches
+              {t('public.landing.pricingTitle')}
             </h2>
             <p className="text-base text-muted-foreground">
-              Start with a 14-day trial and expand seats, warehouses, and built-in shipping capacity
-              as you grow.
+              {t('public.landing.pricingSubtitle')}
             </p>
           </div>
 
           <div
             role="group"
-            aria-label="Billing cadence toggle"
+            aria-label={t('public.landing.cadenceAriaLabel')}
             className="inline-flex rounded-lg border bg-muted p-1"
           >
             <button
@@ -381,7 +390,7 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Monthly
+              {t('common.intervals.monthly')}
             </button>
             <button
               type="button"
@@ -392,7 +401,7 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Annual
+              {t('common.intervals.annual')}
             </button>
           </div>
         </div>
@@ -410,25 +419,27 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                 <CardHeader className="space-y-3 text-start">
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle className="text-xl">{plan.name}</CardTitle>
-                    {plan.isFeatured ? <Badge>Most Popular</Badge> : null}
+                    {plan.isFeatured ? <Badge>{t('public.landing.mostPopular')}</Badge> : null}
                   </div>
                   <CardDescription>{plan.description}</CardDescription>
                   <div className="pt-2">
                     {price ? (
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-3xl font-semibold text-foreground tabular-nums">
-                          {formatCurrency(price.unitAmount, price.currencyCode)}
+                          {formatCurrency(price.unitAmount, price.currencyCode, locale)}
                         </span>
                         <span className="text-xs text-muted-foreground">
-                          / {price.billingIntervalName.toLowerCase()}
+                          / {price.billingIntervalName}
                         </span>
                       </div>
                     ) : (
-                      <p className="text-lg font-semibold text-foreground">Custom pricing</p>
+                      <p className="text-lg font-semibold text-foreground">
+                        {t('public.landing.customPricing')}
+                      </p>
                     )}
                     {plan.trialDays > 0 ? (
                       <p className="mt-1 text-xs font-medium text-primary tabular-nums">
-                        Includes {plan.trialDays}-day free trial
+                        {t('public.landing.trialIncluded', { days: plan.trialDays })}
                       </p>
                     ) : null}
                   </div>
@@ -444,8 +455,8 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                         <span className="text-muted-foreground">{limit.name}</span>
                         <span className="font-semibold text-foreground tabular-nums">
                           {limit.isUnlimited
-                            ? 'Unlimited'
-                            : `${formatNumber(limit.limitValue ?? 0)} ${limit.defaultUnit ?? ''}`.trim()}
+                            ? t('common.units.unlimited')
+                            : `${formatNumber(limit.limitValue ?? 0, locale)} ${limit.defaultUnit ?? ''}`.trim()}
                         </span>
                       </div>
                     ))}
@@ -470,7 +481,7 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                     asChild
                   >
                     <a href={`/request-workspace?plan=${encodeURIComponent(plan.slug)}`}>
-                      Start with {plan.name}
+                      {t('public.landing.startWithPlan', { name: plan.name })}
                     </a>
                   </Button>
                 </CardFooter>
@@ -482,8 +493,8 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
         <div className="mt-8 text-center">
           <Button variant="link" asChild>
             <Link to="/pricing">
-              Compare all plan features, limits &amp; add-ons
-              <ArrowRight className="ms-1.5 size-4" aria-hidden="true" />
+              {t('public.landing.compareAllPlans')}
+              <ArrowRight className="ms-1.5 size-4 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -502,14 +513,16 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
               <div className="space-y-2 text-start">
                 <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-                  Approved Customer Showcase
+                  {t('public.landing.customersEyebrow')}
                 </p>
                 <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                  Trusted by multi-branch teams
+                  {t('public.landing.customersTitle')}
                 </h2>
               </div>
               <Badge variant="outline" className="tabular-nums">
-                {formatNumber(publicReferenceCount)} verified customer references
+                {t('public.landing.customersBadge', {
+                  count: formatNumber(publicReferenceCount, locale),
+                })}
               </Badge>
             </div>
 
@@ -545,10 +558,10 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                       href={customer.publicWebsiteUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Visit ${customer.companyName}`}
+                      aria-label={t('public.landing.visitWebsiteAria', { name: customer.companyName })}
                       className="text-muted-foreground transition-colors hover:text-primary"
                     >
-                      <ExternalLink className="size-4" aria-hidden="true" />
+                      <ExternalLink className="size-4 rtl:-scale-x-100" aria-hidden="true" />
                     </a>
                   ) : null}
                 </div>
@@ -570,14 +583,14 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-2xl space-y-2 text-start">
               <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-                Professional Services
+                {t('public.landing.servicesEyebrow')}
               </p>
               <h2 className="text-3xl font-semibold tracking-tight text-foreground">
-                Guided rollout, data migration &amp; carrier integration
+                {t('public.landing.servicesTitle')}
               </h2>
             </div>
             <Button variant="outline" asChild>
-              <Link to="/services">All services</Link>
+              <Link to="/services">{t('public.landing.allServices')}</Link>
             </Button>
           </div>
 
@@ -626,14 +639,13 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
           <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
             <div className="max-w-2xl space-y-2 text-start">
               <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-                Industry Verticals
+                {t('public.landing.verticalsEyebrow')}
               </p>
               <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                Purpose-built apps for specialized industries
+                {t('public.landing.verticalsTitle')}
               </h2>
               <p className="text-sm text-muted-foreground">
-                Clinics, gyms, property portfolios, and real estate teams run on the same governed
-                BlueWave Tech control plane.
+                {t('public.landing.verticalsSubtitle')}
               </p>
             </div>
 
@@ -663,8 +675,8 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                       </p>
                     </div>
                     <span className="mt-4 inline-flex items-center text-xs font-medium text-primary">
-                      View product details
-                      <ArrowRight className="ms-1 size-3.5" aria-hidden="true" />
+                      {t('public.landing.viewProductDetails')}
+                      <ArrowRight className="ms-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
                     </span>
                   </Link>
                 )
@@ -681,25 +693,24 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
             <div className="space-y-3 text-start">
               <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase">
                 <Building2 className="size-4" aria-hidden="true" />
-                <span>Ready to launch your tenant workspace?</span>
+                <span>{t('public.landing.ctaEyebrow')}</span>
               </div>
               <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                Request your BlueWave Tech workspace or book a tailored demo
+                {t('public.landing.ctaTitle')}
               </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Select the products and business activities your organization needs. Our system
-                administrators review and provision workspaces with full onboarding guidance.
+                {t('public.landing.ctaBody')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Button size="lg" asChild>
                 <a href="/request-workspace">
                   {siteSettings.heroPrimaryCtaLabel}
-                  <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+                  <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
                 </a>
               </Button>
               <Button size="lg" variant="outline" asChild>
-                <a href="/contact">Full Contact Page</a>
+                <a href="/contact">{t('public.landing.fullContactPage')}</a>
               </Button>
             </div>
           </div>

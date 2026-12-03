@@ -18,15 +18,25 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateSupportCategory,
+  translateSupportPriority,
+  useI18n,
+} from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { createTicket, listTickets } from '@/server/functions/support'
 import type { SupportTicketListItem } from '@/server/functions/support.server'
 
 export const Route = createFileRoute('/_admin/admin/support/')({
-  loader: () => listTickets(),
-  head: () => ({
-    meta: [{ title: 'Support Queue | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listTickets()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.support.metaTitle') }],
   }),
   component: AdminSupportQueuePage,
 })
@@ -34,6 +44,7 @@ export const Route = createFileRoute('/_admin/admin/support/')({
 function AdminSupportQueuePage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.SUPPORT_MANAGE)
 
   const [open, setOpen] = useState(false)
@@ -60,7 +71,7 @@ function AdminSupportQueuePage() {
           initialMessage,
         },
       })
-      toast.success(`Ticket ${created.ticketNumber} created.`)
+      toast.success(t('admin.support.toastCreated', { number: created.ticketNumber }))
       setOpen(false)
       setSubject('')
       setRequesterName('')
@@ -71,7 +82,7 @@ function AdminSupportQueuePage() {
         params: { ticketId: created.ticketId },
       })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to create ticket.')
+      toast.error(err instanceof Error ? err.message : t('admin.support.toastCreateError'))
     } finally {
       setSaving(false)
     }
@@ -80,34 +91,35 @@ function AdminSupportQueuePage() {
   const columns: ColumnDef<SupportTicketListItem>[] = [
     {
       accessorKey: 'ticketNumber',
-      header: 'Ticket #',
+      header: t('admin.support.colNumber'),
       cell: ({ row }) => (
         <span className="font-mono text-xs font-semibold">{row.original.ticketNumber}</span>
       ),
     },
     {
       accessorKey: 'subject',
-      header: 'Subject',
+      header: t('admin.support.colSubject'),
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium">{row.original.subject}</p>
           <p className="text-xs text-muted-foreground">
-            {row.original.requesterName} &middot; {row.original.categoryName}
+            {row.original.requesterName} &middot;{' '}
+            {translateSupportCategory(locale, row.original.categoryName, row.original.categoryName)}
           </p>
         </div>
       ),
     },
     {
       accessorKey: 'priorityName',
-      header: 'Priority / SLA',
+      header: t('admin.support.colPriority'),
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" className="text-xs">
-            {row.original.priorityName}
+            {translateSupportPriority(locale, row.original.priorityCode, row.original.priorityName)}
           </Badge>
           {row.original.slaBreached ? (
             <Badge variant="destructive" className="text-[10px]">
-              SLA Breached
+              {t('admin.support.slaBreached')}
             </Badge>
           ) : null}
         </div>
@@ -115,34 +127,37 @@ function AdminSupportQueuePage() {
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('admin.support.colStatus'),
       cell: ({ row }) => <StatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'assignedToName',
-      header: 'Assignee',
+      header: t('admin.support.colAssignee'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
-          {row.original.assignedToName ?? 'Unassigned'}
+          {row.original.assignedToName ?? t('admin.support.unassigned')}
         </span>
       ),
     },
     {
       accessorKey: 'resolutionDueAt',
-      header: 'Resolution Due',
+      header: t('admin.support.colResolutionDue'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {row.original.resolutionDueAt ? formatDateTime(row.original.resolutionDueAt) : '—'}
+          {row.original.resolutionDueAt
+            ? formatDateTime(row.original.resolutionDueAt, locale)
+            : '—'}
         </span>
       ),
     },
     {
       id: 'actions',
-      header: 'Open',
+      header: t('admin.support.colOpen'),
       cell: ({ row }) => (
         <Button asChild size="sm" variant="outline">
           <Link to="/admin/support/$ticketId" params={{ ticketId: row.original.id }}>
-            Thread <ExternalLink className="ms-1 size-3" aria-hidden="true" />
+            {t('admin.support.threadBtn')}{' '}
+            <ExternalLink className="ms-1 size-3 rtl:-scale-x-100" aria-hidden="true" />
           </Link>
         </Button>
       ),
@@ -153,15 +168,13 @@ function AdminSupportQueuePage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Support Operations Queue</h1>
-          <p className="text-sm text-muted-foreground">
-            Track tenant tickets, SLA response/resolution deadlines, staff assignments, and confidential internal notes.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.support.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('admin.support.subtitle')}</p>
         </div>
         {canManage ? (
           <Button size="sm" onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            New Support Ticket
+            {t('admin.support.newTicketBtn')}
           </Button>
         ) : null}
       </div>
@@ -170,9 +183,9 @@ function AdminSupportQueuePage() {
         columns={columns}
         data={data.items}
         searchKey="subject"
-        searchPlaceholder="Search support tickets..."
-        emptyTitle="Support queue is empty"
-        emptyDescription="Create a new support ticket or wait for customer inquiries to escalate."
+        searchPlaceholder={t('admin.support.searchPlaceholder')}
+        emptyTitle={t('admin.support.emptyTitle')}
+        emptyDescription={t('admin.support.emptyDescription')}
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -180,16 +193,14 @@ function AdminSupportQueuePage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <LifeBuoy className="size-4 text-primary" aria-hidden="true" />
-              Open Support Ticket
+              {t('admin.support.modalTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Priority automatically computes SLA first-response and resolution target deadlines.
-            </DialogDescription>
+            <DialogDescription>{t('admin.support.modalDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Category</span>
+                <span className="text-xs font-medium">{t('admin.support.category')}</span>
                 <select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
@@ -197,13 +208,13 @@ function AdminSupportQueuePage() {
                 >
                   {data.categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      {translateSupportCategory(locale, c.code, c.name)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Priority</span>
+                <span className="text-xs font-medium">{t('admin.support.priority')}</span>
                 <select
                   value={priorityId}
                   onChange={(e) => setPriorityId(e.target.value)}
@@ -211,47 +222,48 @@ function AdminSupportQueuePage() {
                 >
                   {data.priorities.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {translateSupportPriority(locale, p.code, p.name)}
                     </option>
                   ))}
                 </select>
               </label>
             </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Tenant (optional)</span>
+              <span className="text-xs font-medium">{t('admin.support.tenantOptional')}</span>
               <select
                 value={tenantId}
                 onChange={(e) => setTenantId(e.target.value)}
                 className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
               >
-                <option value="">General / Unlinked</option>
-                {data.tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.companyName} ({t.tenantCode})
+                <option value="">{t('admin.support.generalUnlinked')}</option>
+                {data.tenants.map((tenant) => (
+                  <option key={tenant.id} value={tenant.id}>
+                    {tenant.companyName} ({tenant.tenantCode})
                   </option>
                 ))}
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Requester Name</span>
+                <span className="text-xs font-medium">{t('admin.support.requesterName')}</span>
                 <Input value={requesterName} onChange={(e) => setRequesterName(e.target.value)} />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Requester Email</span>
+                <span className="text-xs font-medium">{t('admin.support.requesterEmail')}</span>
                 <Input
                   type="email"
+                  dir="ltr"
                   value={requesterEmail}
                   onChange={(e) => setRequesterEmail(e.target.value)}
                 />
               </label>
             </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Subject</span>
+              <span className="text-xs font-medium">{t('admin.support.subject')}</span>
               <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Initial Message</span>
+              <span className="text-xs font-medium">{t('admin.support.initialMessage')}</span>
               <Textarea
                 rows={3}
                 value={initialMessage}
@@ -261,10 +273,10 @@ function AdminSupportQueuePage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={handleCreate}>
-              {saving ? 'Creating...' : 'Create Ticket'}
+              {saving ? t('common.actions.creating') : t('admin.support.createTicketBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

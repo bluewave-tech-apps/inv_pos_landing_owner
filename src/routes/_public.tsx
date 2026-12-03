@@ -3,7 +3,7 @@ import { PublicShell } from '@/components/blocks/public-shell'
 import { getPublicServicesAndAbout } from '@/server/functions/public'
 
 export const Route = createFileRoute('/_public')({
-  loader: () => getPublicServicesAndAbout(),
+  loader: ({ context }) => getPublicServicesAndAbout({ data: { locale: context.locale } }),
   component: PublicLayoutComponent,
 })
 

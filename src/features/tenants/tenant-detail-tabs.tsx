@@ -11,6 +11,14 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { TenantEntitlementsPanel } from '@/features/entitlements/tenant-entitlements-panel'
+import {
+  translateActivityField,
+  translateCountryName,
+  translateCurrencyName,
+  translateProductField,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
@@ -39,6 +47,7 @@ const TENANT_STATUS_OPTIONS: readonly TenantStatus[] = [
 ]
 
 export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
+  const { locale, t } = useI18n()
   const router = useRouter()
   const canUpdate = useStaffPermission(PERMISSIONS.TENANTS_UPDATE)
   const canSuspend = useStaffPermission(PERMISSIONS.TENANTS_SUSPEND)
@@ -100,10 +109,10 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           invoiceEmail: invoiceEmail || null,
         },
       })
-      toast.success('Tenant profile updated.')
+      toast.success(t('admin.tenants.tabs.toastProfileSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save profile.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastProfileError'))
     } finally {
       setBusy(false)
     }
@@ -115,11 +124,15 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       await changeTenantStatus({
         data: { tenantId: tenant.id, toStatus: nextStatus, reason: statusReason },
       })
-      toast.success(`Tenant status changed to ${nextStatus}.`)
+      toast.success(
+        t('admin.tenants.tabs.toastStatusChanged', {
+          status: translateStatus(locale, nextStatus),
+        }),
+      )
       setStatusReason('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastStatusError'))
     } finally {
       setBusy(false)
     }
@@ -135,10 +148,12 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           primaryActivityId: selectedActivityIds[0] ?? null,
         },
       })
-      toast.success('Business activities saved.')
+      toast.success(t('admin.tenants.tabs.toastActivitiesSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save activities.')
+      toast.error(
+        err instanceof Error ? err.message : t('admin.tenants.tabs.toastActivitiesError'),
+      )
     } finally {
       setBusy(false)
     }
@@ -156,11 +171,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           verificationStatus: 'pending',
         },
       })
-      toast.success('Domain added.')
+      toast.success(t('admin.tenants.tabs.toastDomainAdded'))
       setNewDomain('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to add domain.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastDomainError'))
     } finally {
       setBusy(false)
     }
@@ -178,26 +193,29 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           roleTitle: contactRole || null,
         },
       })
-      toast.success('Contact added.')
+      toast.success(t('admin.tenants.tabs.toastContactAdded'))
       setContactName('')
       setContactEmail('')
       setContactRole('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to add contact.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastContactError'))
     } finally {
       setBusy(false)
     }
   }
 
-  async function handleStepChange(stepId: string, status: 'pending' | 'in_progress' | 'completed' | 'skipped') {
+  async function handleStepChange(
+    stepId: string,
+    status: 'pending' | 'in_progress' | 'completed' | 'skipped',
+  ) {
     setBusy(true)
     try {
       await updateOnboardingStep({ data: { tenantId: tenant.id, stepId, status } })
-      toast.success('Onboarding checklist updated.')
+      toast.success(t('admin.tenants.tabs.toastStepUpdated'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to update onboarding step.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastStepError'))
     } finally {
       setBusy(false)
     }
@@ -210,14 +228,21 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
         data: {
           tenantId: tenant.id,
           deploymentMode,
-          provisionStatus: provisionStatus as 'pending' | 'provisioning' | 'active' | 'failed' | 'suspended',
+          provisionStatus: provisionStatus as
+            | 'pending'
+            | 'provisioning'
+            | 'active'
+            | 'failed'
+            | 'suspended',
           externalCompanyId: externalCompanyId.trim() ? Number(externalCompanyId) : null,
         },
       })
-      toast.success('Deployment mapping saved.')
+      toast.success(t('admin.tenants.tabs.toastDeploymentSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save deployment.')
+      toast.error(
+        err instanceof Error ? err.message : t('admin.tenants.tabs.toastDeploymentError'),
+      )
     } finally {
       setBusy(false)
     }
@@ -233,10 +258,10 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           publicReferenceOptedOut: publicRefOptedOut,
         },
       })
-      toast.success('Public reference showcase privacy updated.')
+      toast.success(t('admin.tenants.tabs.toastShowcaseSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to update showcase preference.')
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastShowcaseError'))
     } finally {
       setBusy(false)
     }
@@ -252,11 +277,17 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           ...(kind === 'deletion' ? { reason: deletionReason } : {}),
         },
       })
-      toast.success(kind === 'export' ? 'Data export queued.' : 'Deletion request logged.')
+      toast.success(
+        kind === 'export'
+          ? t('admin.tenants.tabs.toastExportQueued')
+          : t('admin.tenants.tabs.toastDeletionLogged'),
+      )
       if (kind === 'deletion') setDeletionReason('')
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to submit compliance request.')
+      toast.error(
+        err instanceof Error ? err.message : t('admin.tenants.tabs.toastComplianceError'),
+      )
     } finally {
       setBusy(false)
     }
@@ -265,12 +296,12 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
   return (
     <Tabs defaultValue="profile" className="space-y-4">
       <TabsList className="flex flex-wrap">
-        <TabsTrigger value="profile">Profile &amp; Lifecycle</TabsTrigger>
-        <TabsTrigger value="activities">Activities &amp; Products</TabsTrigger>
-        <TabsTrigger value="contacts">Domains &amp; Contacts</TabsTrigger>
-        <TabsTrigger value="onboarding">Onboarding &amp; Deployment</TabsTrigger>
-        <TabsTrigger value="entitlements">Entitlements</TabsTrigger>
-        <TabsTrigger value="privacy">Showcase &amp; Compliance</TabsTrigger>
+        <TabsTrigger value="profile">{t('admin.tenants.tabs.profile')}</TabsTrigger>
+        <TabsTrigger value="activities">{t('admin.tenants.tabs.activities')}</TabsTrigger>
+        <TabsTrigger value="contacts">{t('admin.tenants.tabs.contacts')}</TabsTrigger>
+        <TabsTrigger value="onboarding">{t('admin.tenants.tabs.onboarding')}</TabsTrigger>
+        <TabsTrigger value="entitlements">{t('admin.tenants.tabs.entitlements')}</TabsTrigger>
+        <TabsTrigger value="privacy">{t('admin.tenants.tabs.privacy')}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="entitlements">
@@ -280,13 +311,13 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       <TabsContent value="profile" className="grid gap-6 lg:grid-cols-12">
         <Card className="surface-hairline lg:col-span-7">
           <CardHeader>
-            <CardTitle className="text-base">Organization Profile</CardTitle>
+            <CardTitle className="text-base">{t('admin.tenants.tabs.orgProfileTitle')}</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={(e) => void saveProfile(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Company Name</label>
+                  <label className="text-xs font-medium">{t('admin.tenants.companyName')}</label>
                   <Input
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
@@ -294,7 +325,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Legal Name</label>
+                  <label className="text-xs font-medium">{t('admin.tenants.tabs.legalName')}</label>
                   <Input
                     value={legalName}
                     onChange={(e) => setLegalName(e.target.value)}
@@ -302,57 +333,69 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Primary Email</label>
+                  <label className="text-xs font-medium">
+                    {t('admin.tenants.tabs.primaryEmail')}
+                  </label>
                   <Input
                     type="email"
+                    dir="ltr"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={!canUpdate}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Invoice Email</label>
+                  <label className="text-xs font-medium">
+                    {t('admin.tenants.tabs.invoiceEmail')}
+                  </label>
                   <Input
                     type="email"
+                    dir="ltr"
                     value={invoiceEmail}
                     onChange={(e) => setInvoiceEmail(e.target.value)}
                     disabled={!canUpdate}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Phone</label>
+                  <label className="text-xs font-medium">{t('admin.tenants.tabs.phone')}</label>
                   <Input
+                    dir="ltr"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     disabled={!canUpdate}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Public Website URL</label>
+                  <label className="text-xs font-medium">
+                    {t('admin.tenants.tabs.publicWebsiteUrl')}
+                  </label>
                   <Input
+                    dir="ltr"
                     value={publicWebsiteUrl}
                     onChange={(e) => setPublicWebsiteUrl(e.target.value)}
                     disabled={!canUpdate}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Country</label>
+                  <label className="text-xs font-medium">{t('admin.tenants.tabs.country')}</label>
                   <select
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                     value={countryId}
                     onChange={(e) => setCountryId(e.target.value)}
                     disabled={!canUpdate}
                   >
-                    <option value="">Unspecified</option>
+                    <option value="">{t('admin.tenants.tabs.unspecified')}</option>
                     {tenant.availableCountries.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} ({c.iso2})
+                        {translateCountryName(locale, c.iso2, c.name)} ({c.iso2})
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Default Currency</label>
+                  <label className="text-xs font-medium">
+                    {t('admin.tenants.tabs.defaultCurrency')}
+                  </label>
                   <select
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                     value={currencyCode}
@@ -361,14 +404,15 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   >
                     {tenant.availableCurrencies.map((cur) => (
                       <option key={cur.code} value={cur.code}>
-                        {cur.code} — {cur.name}
+                        {cur.code} — {translateCurrencyName(locale, cur.code, cur.name)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">Timezone</label>
+                  <label className="text-xs font-medium">{t('admin.tenants.tabs.timezone')}</label>
                   <Input
+                    dir="ltr"
                     value={timezone}
                     onChange={(e) => setTimezone(e.target.value)}
                     disabled={!canUpdate}
@@ -378,7 +422,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
               {canUpdate ? (
                 <Button type="submit" disabled={busy}>
                   <Save className="me-1.5 size-4" aria-hidden="true" />
-                  Save Profile
+                  {t('admin.tenants.tabs.saveProfile')}
                 </Button>
               ) : null}
             </form>
@@ -387,8 +431,8 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
 
         <Card className="surface-hairline lg:col-span-5">
           <CardHeader>
-            <CardTitle className="text-base">Lifecycle Status &amp; History</CardTitle>
-            <CardDescription>Every transition appends an immutable history event.</CardDescription>
+            <CardTitle className="text-base">{t('admin.tenants.tabs.lifecycleTitle')}</CardTitle>
+            <CardDescription>{t('admin.tenants.tabs.lifecycleDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
@@ -400,22 +444,22 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                 >
                   {TENANT_STATUS_OPTIONS.map((st) => (
                     <option key={st} value={st}>
-                      {st}
+                      {translateStatus(locale, st)}
                     </option>
                   ))}
                 </select>
                 <Input
-                  placeholder="Reason for status transition..."
+                  placeholder={t('admin.tenants.tabs.statusReasonPlaceholder')}
                   value={statusReason}
                   onChange={(e) => setStatusReason(e.target.value)}
                 />
-                {(canUpdate || canSuspend) ? (
+                {canUpdate || canSuspend ? (
                   <Button
                     size="sm"
                     disabled={busy || statusReason.trim().length < 2}
                     onClick={() => void handleStatusChange()}
                   >
-                    Apply Status Change
+                    {t('admin.tenants.tabs.applyStatusChange')}
                   </Button>
                 ) : null}
               </div>
@@ -425,12 +469,12 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
               {tenant.statusHistory.map((h) => (
                 <div key={h.id} className="border-s-2 border-primary/40 ps-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold uppercase">
-                      {h.fromStatus ? `${h.fromStatus} → ` : ''}
-                      {h.toStatus}
+                    <span className="font-semibold">
+                      {h.fromStatus ? `${translateStatus(locale, h.fromStatus)} → ` : ''}
+                      {translateStatus(locale, h.toStatus)}
                     </span>
                     <span className="text-muted-foreground tabular-nums">
-                      {formatDateTime(h.createdAt)}
+                      {formatDateTime(h.createdAt, undefined, locale)}
                     </span>
                   </div>
                   {h.reason ? <p className="text-muted-foreground">{h.reason}</p> : null}
@@ -444,7 +488,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       <TabsContent value="activities" className="grid gap-6 lg:grid-cols-2">
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Business Activities</CardTitle>
+            <CardTitle className="text-base">{t('admin.tenants.tabs.activitiesTitle')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
@@ -467,7 +511,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                         )
                       }
                     />
-                    <span>{act.name}</span>
+                    <span>{translateActivityField(locale, act.code, 'name', act.name)}</span>
                   </label>
                 )
               })}
@@ -478,7 +522,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                 disabled={busy || selectedActivityIds.length === 0}
                 onClick={() => void handleSaveActivities()}
               >
-                Save Activities
+                {t('admin.tenants.tabs.saveActivities')}
               </Button>
             ) : null}
           </CardContent>
@@ -486,16 +530,22 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
 
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Provisioned Products</CardTitle>
+            <CardTitle className="text-base">
+              {t('admin.tenants.tabs.provisionedProductsTitle')}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {tenant.products.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No products linked yet.</p>
+              <p className="text-sm text-muted-foreground">
+                {t('admin.tenants.tabs.noProductsLinked')}
+              </p>
             ) : (
               tenant.products.map((p) => (
                 <div key={p.id} className="flex items-center justify-between rounded-md border p-3">
                   <div>
-                    <p className="text-sm font-medium">{p.name}</p>
+                    <p className="text-sm font-medium">
+                      {translateProductField(locale, p.code, 'name', p.name)}
+                    </p>
                     <p className="font-mono text-xs text-muted-foreground">{p.code}</p>
                   </div>
                   <StatusBadge status={p.status} />
@@ -511,20 +561,21 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Globe className="size-4 text-primary" aria-hidden="true" />
-              Workspace Domains
+              {t('admin.tenants.tabs.domainsTitle')}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {canUpdate ? (
               <div className="flex gap-2">
                 <Input
-                  placeholder="tenant.bluewavetech.io"
+                  dir="ltr"
+                  placeholder={t('admin.tenants.tabs.domainPlaceholder')}
                   value={newDomain}
                   onChange={(e) => setNewDomain(e.target.value)}
                 />
                 <Button size="sm" disabled={busy} onClick={() => void handleAddDomain()}>
                   <Plus className="me-1 size-3.5" aria-hidden="true" />
-                  Add
+                  {t('common.actions.add')}
                 </Button>
               </div>
             ) : null}
@@ -533,7 +584,9 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                 <div key={d.id} className="flex items-center justify-between rounded-md border p-3">
                   <div>
                     <p className="font-mono text-xs font-medium">{d.domain}</p>
-                    {d.isPrimary ? <Badge variant="secondary">Primary</Badge> : null}
+                    {d.isPrimary ? (
+                      <Badge variant="secondary">{t('admin.tenants.tabs.primaryBadge')}</Badge>
+                    ) : null}
                   </div>
                   <StatusBadge status={d.verificationStatus} />
                 </div>
@@ -544,29 +597,30 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
 
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Tenant Contacts</CardTitle>
+            <CardTitle className="text-base">{t('admin.tenants.tabs.contactsTitle')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {canUpdate ? (
               <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 sm:grid-cols-3">
                 <Input
-                  placeholder="Full name"
+                  placeholder={t('admin.tenants.tabs.contactNamePlaceholder')}
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
                 />
                 <Input
-                  placeholder="Email"
+                  dir="ltr"
+                  placeholder={t('admin.tenants.tabs.contactEmailPlaceholder')}
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                 />
                 <div className="flex gap-2">
                   <Input
-                    placeholder="Role"
+                    placeholder={t('admin.tenants.tabs.contactRolePlaceholder')}
                     value={contactRole}
                     onChange={(e) => setContactRole(e.target.value)}
                   />
                   <Button size="sm" disabled={busy} onClick={() => void handleAddContact()}>
-                    Add
+                    {t('common.actions.add')}
                   </Button>
                 </div>
               </div>
@@ -576,7 +630,9 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                 <div key={c.id} className="rounded-md border p-3 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="font-medium">{c.fullName}</span>
-                    {c.isPrimaryOwner ? <Badge variant="secondary">Primary Owner</Badge> : null}
+                    {c.isPrimaryOwner ? (
+                      <Badge variant="secondary">{t('admin.tenants.tabs.primaryOwnerBadge')}</Badge>
+                    ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {c.email}
@@ -592,7 +648,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       <TabsContent value="onboarding" className="grid gap-6 lg:grid-cols-2">
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Onboarding Checklist</CardTitle>
+            <CardTitle className="text-base">{t('admin.tenants.tabs.onboardingTitle')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5">
             {tenant.onboardingSteps.map((step) => (
@@ -615,10 +671,10 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                     )
                   }
                 >
-                  <option value="pending">pending</option>
-                  <option value="in_progress">in_progress</option>
-                  <option value="completed">completed</option>
-                  <option value="skipped">skipped</option>
+                  <option value="pending">{translateStatus(locale, 'pending')}</option>
+                  <option value="in_progress">{translateStatus(locale, 'in_progress')}</option>
+                  <option value="completed">{translateStatus(locale, 'completed')}</option>
+                  <option value="skipped">{translateStatus(locale, 'skipped')}</option>
                 </select>
               </div>
             ))}
@@ -627,14 +683,18 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
 
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Deployment Topology</CardTitle>
+            <CardTitle className="text-base">{t('admin.tenants.tabs.deploymentTitle')}</CardTitle>
             <CardDescription>
-              Default onboarding is <code>manual_pending</code> with optional <code>shared_schema</code> linking.
+              {t('admin.tenants.tabs.deploymentDescPrefix')}
+              <code>manual_pending</code>
+              {t('admin.tenants.tabs.deploymentDescMid')}
+              <code>shared_schema</code>
+              {t('admin.tenants.tabs.deploymentDescSuffix')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1">
-              <label className="text-xs font-medium">Deployment Mode</label>
+              <label className="text-xs font-medium">{t('admin.tenants.deploymentMode')}</label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={deploymentMode}
@@ -647,32 +707,36 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">Provision Status</label>
+              <label className="text-xs font-medium">
+                {t('admin.tenants.tabs.provisionStatus')}
+              </label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={provisionStatus}
                 disabled={!canUpdate}
                 onChange={(e) => setProvisionStatus(e.target.value)}
               >
-                <option value="pending">pending</option>
-                <option value="provisioning">provisioning</option>
-                <option value="active">active</option>
-                <option value="failed">failed</option>
-                <option value="suspended">suspended</option>
+                <option value="pending">{translateStatus(locale, 'pending')}</option>
+                <option value="provisioning">{translateStatus(locale, 'provisioning')}</option>
+                <option value="active">{translateStatus(locale, 'active')}</option>
+                <option value="failed">{translateStatus(locale, 'failed')}</option>
+                <option value="suspended">{translateStatus(locale, 'suspended')}</option>
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">External Operational Company ID</label>
+              <label className="text-xs font-medium">
+                {t('admin.tenants.tabs.externalCompanyId')}
+              </label>
               <Input
                 value={externalCompanyId}
-                placeholder="Optional bigint ID in shared_schema"
+                placeholder={t('admin.tenants.tabs.externalCompanyPlaceholder')}
                 disabled={!canUpdate}
                 onChange={(e) => setExternalCompanyId(e.target.value)}
               />
             </div>
             {canUpdate ? (
               <Button size="sm" disabled={busy} onClick={() => void handleSaveDeployment()}>
-                Save Deployment Config
+                {t('admin.tenants.tabs.saveDeployment')}
               </Button>
             ) : null}
           </CardContent>
@@ -684,11 +748,13 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-              Public Customer Reference Privacy
+              {t('admin.tenants.tabs.showcaseTitle')}
             </CardTitle>
             <CardDescription>
-              Only active/trial tenants with explicit approval and <code>opted_out = false</code>{' '}
-              appear in <code>v_public_customers</code>.
+              {t('admin.tenants.tabs.showcaseDescPrefix')}
+              <code>opted_out = false</code>
+              {t('admin.tenants.tabs.showcaseDescMid')}
+              <code>v_public_customers</code>.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -699,7 +765,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                 disabled={!canUpdate || publicRefOptedOut}
                 onChange={(e) => setIsPublicRef(e.target.checked)}
               />
-              <span>Approve as public customer reference</span>
+              <span>{t('admin.tenants.tabs.approvePublicRef')}</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm">
               <input
@@ -711,12 +777,12 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   if (e.target.checked) setIsPublicRef(false)
                 }}
               />
-              <span>Tenant explicitly opted out of public showcase</span>
+              <span>{t('admin.tenants.tabs.optedOutPublicRef')}</span>
             </label>
             {canUpdate ? (
               <Button size="sm" disabled={busy} onClick={() => void handleSavePublicReference()}>
                 <CheckCircle2 className="me-1.5 size-4" aria-hidden="true" />
-                Save Showcase Privacy
+                {t('admin.tenants.tabs.saveShowcasePrivacy')}
               </Button>
             ) : null}
           </CardContent>
@@ -724,7 +790,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
 
         <Card className="surface-hairline">
           <CardHeader>
-            <CardTitle className="text-base">Compliance Exports &amp; Deletion Requests</CardTitle>
+            <CardTitle className="text-base">{t('admin.tenants.tabs.complianceTitle')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {canExport ? (
@@ -734,14 +800,14 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                 disabled={busy}
                 onClick={() => void handleComplianceRequest('export')}
               >
-                Queue Tenant Data Export ({tenant.dataExports.length})
+                {t('admin.tenants.tabs.queueExport', { count: tenant.dataExports.length })}
               </Button>
             ) : null}
             {canDelete ? (
               <div className="space-y-2 border-t pt-3">
                 <Textarea
                   rows={2}
-                  placeholder="Reason for tenant deletion request..."
+                  placeholder={t('admin.tenants.tabs.deletionReasonPlaceholder')}
                   value={deletionReason}
                   onChange={(e) => setDeletionReason(e.target.value)}
                 />
@@ -751,7 +817,9 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   disabled={busy || deletionReason.trim().length < 3}
                   onClick={() => void handleComplianceRequest('deletion')}
                 >
-                  Submit Deletion Request ({tenant.deletionRequests.length})
+                  {t('admin.tenants.tabs.submitDeletion', {
+                    count: tenant.deletionRequests.length,
+                  })}
                 </Button>
               </div>
             ) : null}

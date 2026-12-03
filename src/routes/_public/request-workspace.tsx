@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { AlertCircle, Building2, CheckCircle2, Loader2, ShieldCheck, Sparkles } from 'lucide-react'
@@ -12,10 +12,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
+  createWorkspaceRegistrationSchema,
   EMPLOYEE_COUNT_RANGES,
-  workspaceRegistrationSchema,
   type WorkspaceRegistrationInput,
 } from '@/features/public/schemas'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import {
   getPublicRegistrationFormData,
   submitWorkspaceRegistration,
@@ -27,17 +28,22 @@ export const Route = createFileRoute('/_public/request-workspace')({
     product: typeof search.product === 'string' ? search.product : undefined,
     plan: typeof search.plan === 'string' ? search.plan : undefined,
   }),
-  loader: () => getPublicRegistrationFormData(),
-  head: () => ({
-    meta: [
-      { title: 'Request Workspace | BlueWave Tech' },
-      {
-        name: 'description',
-        content:
-          'Apply for a governed BlueWave Tech multi-product SaaS workspace with built-in shipping & delivery.',
-      },
-    ],
-  }),
+  loader: async ({ context }) => {
+    const catalog = await getPublicRegistrationFormData({ data: { locale: context.locale } })
+    return { catalog, locale: context.locale }
+  },
+  head: ({ loaderData }) => {
+    const locale = loaderData?.locale ?? DEFAULT_LOCALE
+    return {
+      meta: [
+        { title: translate(locale, 'public.seo.requestWorkspaceTitle') },
+        {
+          name: 'description',
+          content: translate(locale, 'public.seo.requestWorkspaceDescription'),
+        },
+      ],
+    }
+  },
   component: RequestWorkspacePage,
 })
 
@@ -78,15 +84,21 @@ export interface RequestWorkspaceFormProps {
 }
 
 function RequestWorkspacePage() {
-  const catalog = Route.useLoaderData()
+  const { catalog } = Route.useLoaderData()
   const search = Route.useSearch()
   return <RequestWorkspaceForm catalog={catalog} search={search} />
 }
 
 export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceFormProps) {
+  const { locale, t } = useI18n()
   const [formStartedAt] = useState<number>(() => Date.now())
   const [submitError, setSubmitError] = useState<string | null>(null)
   const submitErrorRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!submitError) return
+    submitErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [submitError])
   const [submitted, setSubmitted] = useState<{
     requestId: string
     requestCode: string
@@ -106,8 +118,10 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
   const defaultDesiredPlanId = preselectedPlan?.id ?? ''
   const defaultEmployeeCountRange = '11-50' as const
 
+  const schema = useMemo(() => createWorkspaceRegistrationSchema(locale), [locale])
+
   const form = useForm<WorkspaceRegistrationInput>({
-    resolver: zodResolver(workspaceRegistrationSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       companyName: '',
       firstName: '',
@@ -119,7 +133,10 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
       productIds: defaultProductIds,
       desiredPlanId: defaultDesiredPlanId,
       employeeCountRange: defaultEmployeeCountRange,
-      additionalNotes: search.plan && !preselectedPlan ? `Interested in plan: ${search.plan}` : '',
+      additionalNotes:
+        search.plan && !preselectedPlan
+          ? t('public.requestWorkspace.interestedInPlan', { plan: search.plan })
+          : '',
       honeypot: '',
       formStartedAt,
     },
@@ -164,7 +181,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
   }
 
   function handleInvalidSubmit(errors: FieldErrors<WorkspaceRegistrationInput>) {
-    toast.error('Please review the highlighted fields before submitting.')
+    toast.error(t('public.requestWorkspace.toastValidationError'))
     const firstKey = FIELD_ORDER.find((key) => Boolean(errors[key]))
     if (!firstKey || typeof document === 'undefined') return
 
@@ -200,15 +217,12 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
         },
       })
       setSubmitted(result)
-      toast.success(`Workspace request ${result.requestCode} submitted.`)
+      toast.success(t('public.requestWorkspace.toastSubmitted', { code: result.requestCode }))
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Unable to submit workspace registration.'
+        err instanceof Error ? err.message : t('public.requestWorkspace.toastSubmitFailed')
       setSubmitError(message)
       toast.error(message)
-      requestAnimationFrame(() => {
-        submitErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      })
     }
   }, handleInvalidSubmit)
 
@@ -221,45 +235,45 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
               <CheckCircle2 className="size-6" aria-hidden="true" />
               <div>
                 <CardTitle className="text-2xl text-foreground">
-                  Workspace Request Submitted
+                  {t('public.requestWorkspace.submittedTitle')}
                 </CardTitle>
-                <CardDescription>
-                  Your application is now queued for system administrator review.
-                </CardDescription>
+                <CardDescription>{t('public.requestWorkspace.submittedSubtitle')}</CardDescription>
               </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid gap-4 rounded-xl border bg-muted/40 p-5 sm:grid-cols-2">
               <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase">Request Code</p>
+                <p className="text-xs font-medium text-muted-foreground uppercase">
+                  {t('public.requestWorkspace.requestCodeLabel')}
+                </p>
                 <p className="mt-1 font-mono text-lg font-semibold text-foreground tabular-nums">
                   {submitted.requestCode}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase">Review Status</p>
+                <p className="text-xs font-medium text-muted-foreground uppercase">
+                  {t('public.requestWorkspace.reviewStatusLabel')}
+                </p>
                 <div className="mt-1.5">
                   <StatusBadge status={submitted.status} />
                 </div>
               </div>
             </div>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Once a BlueWave Tech system administrator approves your request, your control-plane
-              tenant workspace, primary owner profile, and onboarding steps are provisioned
-              automatically.
+              {t('public.requestWorkspace.submittedBody')}
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild>
-                <Link to="/">Return to Home</Link>
+                <Link to="/">{t('public.requestWorkspace.returnHome')}</Link>
               </Button>
               <Button variant="outline" asChild>
                 <Link to="/products" search={{ category: undefined }}>
-                  Explore Products
+                  {t('public.requestWorkspace.exploreProducts')}
                 </Link>
               </Button>
               <Button variant="ghost" asChild>
-                <Link to="/pricing">Compare Plans</Link>
+                <Link to="/pricing">{t('public.requestWorkspace.comparePlans')}</Link>
               </Button>
             </div>
           </CardContent>
@@ -274,34 +288,35 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
         <div className="space-y-6 text-start lg:col-span-4">
           <Badge variant="outline" className="border-primary/30 bg-accent text-accent-foreground">
             <Sparkles className="me-1.5 size-3.5" aria-hidden="true" />
-            Guided Workspace Onboarding
+            {t('public.requestWorkspace.badge')}
           </Badge>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-            Request your BlueWave Tech workspace
+            {t('public.requestWorkspace.title')}
           </h1>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Choose the vertical applications and business activities that fit your organization.
-            Every approved workspace can leverage native Built-In Shipping &amp; Delivery metering.
+            {t('public.requestWorkspace.subtitle')}
           </p>
 
           <div className="surface-hairline space-y-4 rounded-xl bg-card p-5">
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
               <div>
-                <p className="text-sm font-semibold text-foreground">Governed Approval Workflow</p>
+                <p className="text-sm font-semibold text-foreground">
+                  {t('public.requestWorkspace.pillar1Title')}
+                </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Applications enter our control-plane queue for verification by a BlueWave system
-                  administrator prior to workspace provisioning.
+                  {t('public.requestWorkspace.pillar1Body')}
                 </p>
               </div>
             </div>
             <div className="flex items-start gap-3 border-t pt-4">
               <Building2 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
               <div>
-                <p className="text-sm font-semibold text-foreground">Multi-Product Ready</p>
+                <p className="text-sm font-semibold text-foreground">
+                  {t('public.requestWorkspace.pillar2Title')}
+                </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Combine Inventory, POS, ERP, Clinic, Gym, Property, and Shipping under one
-                  centralized account.
+                  {t('public.requestWorkspace.pillar2Body')}
                 </p>
               </div>
             </div>
@@ -311,9 +326,11 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
         <div className="lg:col-span-8">
           <Card className="surface-hairline text-start">
             <CardHeader>
-              <CardTitle className="text-xl">Organization &amp; Application Details</CardTitle>
+              <CardTitle className="text-xl">{t('public.requestWorkspace.formTitle')}</CardTitle>
               <CardDescription>
-                Fields marked with <span className="text-destructive">*</span> are required.
+                {t('public.requestWorkspace.requiredHintPrefix')}
+                <span className="text-destructive">*</span>
+                {t('public.requestWorkspace.requiredHintSuffix')}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -331,7 +348,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
 
                 {/* Honeypot anti-spam field */}
                 <div className="sr-only" aria-hidden="true">
-                  <label htmlFor="reg-website-hp">Leave this field empty</label>
+                  <label htmlFor="reg-website-hp">{t('public.requestWorkspace.honeypotLabel')}</label>
                   <input
                     id="reg-website-hp"
                     type="text"
@@ -343,11 +360,12 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
 
                 <div className="space-y-1.5">
                   <label htmlFor="companyName" className="text-sm font-medium text-foreground">
-                    Company / Organization Name <span className="text-destructive">*</span>
+                    {t('public.requestWorkspace.companyNameLabel')}{' '}
+                    <span className="text-destructive">*</span>
                   </label>
                   <Input
                     id="companyName"
-                    placeholder="Apex Retail & Logistics LLC"
+                    placeholder={t('public.requestWorkspace.companyNamePlaceholder')}
                     {...form.register('companyName')}
                     aria-invalid={Boolean(form.formState.errors.companyName)}
                   />
@@ -361,11 +379,12 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label htmlFor="firstName" className="text-sm font-medium text-foreground">
-                      First Name <span className="text-destructive">*</span>
+                      {t('public.requestWorkspace.firstNameLabel')}{' '}
+                      <span className="text-destructive">*</span>
                     </label>
                     <Input
                       id="firstName"
-                      placeholder="Sarah"
+                      placeholder={t('public.requestWorkspace.firstNamePlaceholder')}
                       {...form.register('firstName')}
                       aria-invalid={Boolean(form.formState.errors.firstName)}
                     />
@@ -378,11 +397,12 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
 
                   <div className="space-y-1.5">
                     <label htmlFor="lastName" className="text-sm font-medium text-foreground">
-                      Last Name <span className="text-destructive">*</span>
+                      {t('public.requestWorkspace.lastNameLabel')}{' '}
+                      <span className="text-destructive">*</span>
                     </label>
                     <Input
                       id="lastName"
-                      placeholder="Connor"
+                      placeholder={t('public.requestWorkspace.lastNamePlaceholder')}
                       {...form.register('lastName')}
                       aria-invalid={Boolean(form.formState.errors.lastName)}
                     />
@@ -397,12 +417,14 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label htmlFor="reg-email" className="text-sm font-medium text-foreground">
-                      Business Email <span className="text-destructive">*</span>
+                      {t('public.requestWorkspace.emailLabel')}{' '}
+                      <span className="text-destructive">*</span>
                     </label>
                     <Input
                       id="reg-email"
                       type="email"
-                      placeholder="ops@apexlogistics.com"
+                      dir="ltr"
+                      placeholder={t('public.requestWorkspace.emailPlaceholder')}
                       {...form.register('email')}
                       aria-invalid={Boolean(form.formState.errors.email)}
                     />
@@ -415,12 +437,14 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
 
                   <div className="space-y-1.5">
                     <label htmlFor="reg-phone" className="text-sm font-medium text-foreground">
-                      Phone Number <span className="text-destructive">*</span>
+                      {t('public.requestWorkspace.phoneLabel')}{' '}
+                      <span className="text-destructive">*</span>
                     </label>
                     <Input
                       id="reg-phone"
                       type="tel"
-                      placeholder="+1 555 234 5678"
+                      dir="ltr"
+                      placeholder={t('public.requestWorkspace.phonePlaceholder')}
                       {...form.register('phone')}
                       aria-invalid={Boolean(form.formState.errors.phone)}
                     />
@@ -435,7 +459,8 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className="space-y-1.5">
                     <label htmlFor="countryId" className="text-sm font-medium text-foreground">
-                      Country <span className="text-destructive">*</span>
+                      {t('public.requestWorkspace.countryLabel')}{' '}
+                      <span className="text-destructive">*</span>
                     </label>
                     <select
                       id="countryId"
@@ -461,7 +486,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                       htmlFor="employeeCountRange"
                       className="text-sm font-medium text-foreground"
                     >
-                      Team Size
+                      {t('public.requestWorkspace.teamSizeLabel')}
                     </label>
                     <select
                       id="employeeCountRange"
@@ -471,7 +496,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                     >
                       {EMPLOYEE_COUNT_RANGES.map((range) => (
                         <option key={range} value={range}>
-                          {range} employees
+                          {t('common.units.employeesCount', { range })}
                         </option>
                       ))}
                     </select>
@@ -479,7 +504,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
 
                   <div className="space-y-1.5">
                     <label htmlFor="desiredPlanId" className="text-sm font-medium text-foreground">
-                      Preferred Plan
+                      {t('public.requestWorkspace.preferredPlanLabel')}
                     </label>
                     <select
                       id="desiredPlanId"
@@ -487,11 +512,13 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       {...form.register('desiredPlanId')}
                     >
-                      <option value="">Undecided / Recommend for me</option>
+                      <option value="">{t('public.requestWorkspace.planUndecided')}</option>
                       {catalog.plans.map((plan) => (
                         <option key={plan.id} value={plan.id}>
                           {plan.name}
-                          {plan.trialDays > 0 ? ` (${plan.trialDays}-day trial)` : ''}
+                          {plan.trialDays > 0
+                            ? ` (${t('common.units.trialShort', { count: plan.trialDays })})`
+                            : ''}
                         </option>
                       ))}
                     </select>
@@ -507,7 +534,8 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                 <div id="section-activityIds" className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-foreground">
-                      Business Activities <span className="text-destructive">*</span>
+                      {t('public.requestWorkspace.activitiesLabel')}{' '}
+                      <span className="text-destructive">*</span>
                     </span>
                     <div className="flex items-center gap-2">
                       {selectedActivitySet.size > 0 ? (
@@ -515,9 +543,9 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                           type="button"
                           onClick={() => clearSelection('activityIds')}
                           className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                          aria-label="Clear selected business activities"
+                          aria-label={t('public.requestWorkspace.clearActivitiesAria')}
                         >
-                          Clear
+                          {t('common.actions.clear')}
                         </button>
                       ) : null}
                       <Badge
@@ -526,7 +554,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                         aria-live="polite"
                         data-testid="activities-selected-count"
                       >
-                        {selectedActivitySet.size} selected
+                        {t('common.units.selectedCount', { count: selectedActivitySet.size })}
                       </Badge>
                     </div>
                   </div>
@@ -575,7 +603,8 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                 <div id="section-productIds" className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-foreground">
-                      Requested Products <span className="text-destructive">*</span>
+                      {t('public.requestWorkspace.productsLabel')}{' '}
+                      <span className="text-destructive">*</span>
                     </span>
                     <div className="flex items-center gap-2">
                       {selectedProductSet.size > 0 ? (
@@ -583,9 +612,9 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                           type="button"
                           onClick={() => clearSelection('productIds')}
                           className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                          aria-label="Clear selected products"
+                          aria-label={t('public.requestWorkspace.clearProductsAria')}
                         >
-                          Clear
+                          {t('common.actions.clear')}
                         </button>
                       ) : null}
                       <Badge
@@ -594,7 +623,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                         aria-live="polite"
                         data-testid="products-selected-count"
                       >
-                        {selectedProductSet.size} selected
+                        {t('common.units.selectedCount', { count: selectedProductSet.size })}
                       </Badge>
                     </div>
                   </div>
@@ -642,19 +671,19 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
 
                 <div className="space-y-1.5">
                   <label htmlFor="additionalNotes" className="text-sm font-medium text-foreground">
-                    Rollout &amp; Integration Notes
+                    {t('public.requestWorkspace.notesLabel')}
                   </label>
                   <Textarea
                     id="additionalNotes"
                     rows={3}
-                    placeholder="Share branch count, preferred plan, carrier integrations, or migration timeline..."
+                    placeholder={t('public.requestWorkspace.notesPlaceholder')}
                     {...form.register('additionalNotes')}
                   />
                 </div>
 
                 <div className="flex items-center justify-between gap-4 border-t pt-4">
                   <p className="text-xs text-muted-foreground">
-                    Prefer to speak with sales first?{' '}
+                    {t('public.requestWorkspace.speakSalesPrefix')}
                     <Link
                       to="/contact"
                       search={{
@@ -665,7 +694,7 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                       }}
                       className="font-medium text-primary hover:underline"
                     >
-                      Contact our team
+                      {t('public.requestWorkspace.contactTeamLink')}
                     </Link>
                     .
                   </p>
@@ -673,10 +702,10 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
                     {form.formState.isSubmitting ? (
                       <>
                         <Loader2 className="me-2 size-4 animate-spin" aria-hidden="true" />
-                        Submitting...
+                        {t('public.requestWorkspace.submitting')}
                       </>
                     ) : (
-                      'Submit Workspace Request'
+                      t('public.requestWorkspace.submit')
                     )}
                   </Button>
                 </div>

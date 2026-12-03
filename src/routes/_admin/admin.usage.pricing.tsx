@@ -16,15 +16,25 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateStatus,
+  translateUsageMetricField,
+  useI18n,
+} from '@/i18n'
 import { formatCurrency } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { listUsageSummary, upsertUsagePricingRule } from '@/server/functions/usage'
 import type { UsagePricingRuleDTO } from '@/server/functions/usage.server'
 
 export const Route = createFileRoute('/_admin/admin/usage/pricing')({
-  loader: () => listUsageSummary(),
-  head: () => ({
-    meta: [{ title: 'Usage Pricing Rules | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listUsageSummary()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.usage.pricing.metaTitle') }],
   }),
   component: AdminUsagePricingPage,
 })
@@ -32,6 +42,7 @@ export const Route = createFileRoute('/_admin/admin/usage/pricing')({
 function AdminUsagePricingPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.USAGE_MANAGE)
 
   const [open, setOpen] = useState(false)
@@ -47,7 +58,7 @@ function AdminUsagePricingPage() {
 
   async function handleSave() {
     if (!metricId) {
-      toast.error('Please select a usage metric.')
+      toast.error(t('admin.usage.pricing.toastSelectMetric'))
       return
     }
     setSaving(true)
@@ -64,11 +75,11 @@ function AdminUsagePricingPage() {
           isActive: true,
         },
       })
-      toast.success('Usage pricing rule saved.')
+      toast.success(t('admin.usage.pricing.toastSaved'))
       setOpen(false)
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save pricing rule.')
+      toast.error(err instanceof Error ? err.message : t('admin.usage.pricing.toastError'))
     } finally {
       setSaving(false)
     }
@@ -77,39 +88,41 @@ function AdminUsagePricingPage() {
   const columns: ColumnDef<UsagePricingRuleDTO>[] = [
     {
       accessorKey: 'metricName',
-      header: 'Metric',
+      header: t('admin.usage.pricing.colMetric'),
       cell: ({ row }) => (
         <div>
-          <p className="text-sm font-medium">{row.original.metricName}</p>
+          <p className="text-sm font-medium">
+            {translateUsageMetricField(locale, row.original.metricCode, 'name', row.original.metricName)}
+          </p>
           <p className="font-mono text-xs text-muted-foreground">{row.original.metricCode}</p>
         </div>
       ),
     },
     {
       accessorKey: 'planLabel',
-      header: 'Scope',
+      header: t('admin.usage.pricing.colScope'),
       cell: ({ row }) => <span className="text-xs font-medium">{row.original.planLabel}</span>,
     },
     {
       accessorKey: 'includedQuantity',
-      header: 'Included Units',
+      header: t('admin.usage.pricing.colIncluded'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">{row.original.includedQuantity}</span>
       ),
     },
     {
       accessorKey: 'overageUnitPrice',
-      header: 'Overage Unit Price',
+      header: t('admin.usage.pricing.colUnitPrice'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">
-          {formatCurrency(row.original.overageUnitPrice, row.original.currencyCode)} /{' '}
+          {formatCurrency(row.original.overageUnitPrice, row.original.currencyCode, locale)} /{' '}
           {row.original.overageBlockSize}
         </span>
       ),
     },
     {
       accessorKey: 'enforcementMode',
-      header: 'Policy',
+      header: t('admin.usage.pricing.colPolicy'),
       cell: ({ row }) => <StatusBadge status={row.original.enforcementMode} />,
     },
   ]
@@ -122,15 +135,15 @@ function AdminUsagePricingPage() {
             to="/admin/usage"
             className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="me-1 size-3.5" aria-hidden="true" />
-            Back to Usage Overview
+            <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
+            {t('admin.usage.pricing.backToOverview')}
           </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">Shipping &amp; Usage Pricing Rules</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.usage.pricing.title')}</h1>
         </div>
         {canManage ? (
           <Button size="sm" onClick={() => setOpen(true)}>
             <Plus className="me-1.5 size-4" aria-hidden="true" />
-            Configure Pricing Rule
+            {t('admin.usage.pricing.configureBtn')}
           </Button>
         ) : null}
       </div>
@@ -139,9 +152,9 @@ function AdminUsagePricingPage() {
         columns={columns}
         data={data.rules}
         searchKey="metricName"
-        searchPlaceholder="Filter pricing rules..."
-        emptyTitle="No pricing rules defined"
-        emptyDescription="Add a metric pricing rule to define included allowances and overage unit rates."
+        searchPlaceholder={t('admin.usage.pricing.searchPlaceholder')}
+        emptyTitle={t('admin.usage.pricing.emptyTitle')}
+        emptyDescription={t('admin.usage.pricing.emptyDescription')}
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -149,15 +162,13 @@ function AdminUsagePricingPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
-              Upsert Usage Pricing Rule
+              {t('admin.usage.pricing.modalTitle')}
             </DialogTitle>
-            <DialogDescription>
-              Updates the default rate card used when rating metered events and postpaid overages.
-            </DialogDescription>
+            <DialogDescription>{t('admin.usage.pricing.modalDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Metric</span>
+              <span className="text-xs font-medium">{t('admin.usage.metric')}</span>
               <select
                 value={metricId}
                 onChange={(e) => setMetricId(e.target.value)}
@@ -165,18 +176,18 @@ function AdminUsagePricingPage() {
               >
                 {data.metrics.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.code})
+                    {translateUsageMetricField(locale, m.code, 'name', m.name)} ({m.code})
                   </option>
                 ))}
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Currency</span>
-                <Input value={currencyCode} onChange={(e) => setCurrencyCode(e.target.value)} />
+                <span className="text-xs font-medium">{t('admin.usage.pricing.currency')}</span>
+                <Input dir="ltr" value={currencyCode} onChange={(e) => setCurrencyCode(e.target.value)} />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Enforcement Mode</span>
+                <span className="text-xs font-medium">{t('admin.usage.pricing.enforcementMode')}</span>
                 <select
                   value={enforcementMode}
                   onChange={(e) =>
@@ -184,15 +195,15 @@ function AdminUsagePricingPage() {
                   }
                   className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                 >
-                  <option value="bill_overage">Bill Overage</option>
-                  <option value="block">Block When Depleted</option>
-                  <option value="notify_only">Notify Only</option>
+                  <option value="bill_overage">{translateStatus(locale, 'bill_overage')}</option>
+                  <option value="block">{translateStatus(locale, 'block')}</option>
+                  <option value="notify_only">{translateStatus(locale, 'notify_only')}</option>
                 </select>
               </label>
             </div>
             <div className="grid grid-cols-3 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Included</span>
+                <span className="text-xs font-medium">{t('admin.usage.pricing.included')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -201,7 +212,7 @@ function AdminUsagePricingPage() {
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Unit Price</span>
+                <span className="text-xs font-medium">{t('admin.usage.pricing.unitPrice')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -211,7 +222,7 @@ function AdminUsagePricingPage() {
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Block Size</span>
+                <span className="text-xs font-medium">{t('admin.usage.pricing.blockSize')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -223,10 +234,10 @@ function AdminUsagePricingPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={handleSave}>
-              {saving ? 'Saving...' : 'Save Rule'}
+              {saving ? t('common.actions.saving') : t('admin.usage.pricing.saveRule')}
             </Button>
           </DialogFooter>
         </DialogContent>

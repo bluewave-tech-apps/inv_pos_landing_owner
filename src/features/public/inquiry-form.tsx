@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react'
 import { useForm } from 'react-hook-form'
@@ -8,12 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
+  createPublicInquirySchema,
   INQUIRY_TYPES,
-  INQUIRY_TYPE_LABELS,
-  publicInquirySchema,
   type InquiryType,
   type PublicInquiryInput,
 } from '@/features/public/schemas'
+import { translateInquiryType, useI18n } from '@/i18n'
 import { submitPublicInquiry } from '@/server/functions/public-forms'
 
 export interface PublicInquiryFormProps {
@@ -29,6 +29,7 @@ export function PublicInquiryForm({
   defaultSubject = '',
   compact = false,
 }: PublicInquiryFormProps) {
+  const { locale, t } = useI18n()
   const initialType = defaultType ?? defaultCategory
   const [formStartedAt, setFormStartedAt] = useState<number>(() => Date.now())
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -37,8 +38,10 @@ export function PublicInquiryForm({
     inquiryCode: string
   } | null>(null)
 
+  const schema = useMemo(() => createPublicInquirySchema(locale), [locale])
+
   const form = useForm<PublicInquiryInput>({
-    resolver: zodResolver(publicInquirySchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       inquiryType: initialType,
       fullName: '',
@@ -65,9 +68,9 @@ export function PublicInquiryForm({
         inquiryId: result.inquiryId,
         inquiryCode: result.inquiryCode,
       })
-      toast.success(`Inquiry ${result.inquiryCode} received.`)
+      toast.success(t('public.inquiryForm.toastReceived', { code: result.inquiryCode }))
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to send your inquiry right now.'
+      const message = err instanceof Error ? err.message : t('public.inquiryForm.toastFailed')
       setSubmitError(message)
       toast.error(message)
     }
@@ -79,15 +82,17 @@ export function PublicInquiryForm({
         <CardHeader>
           <div className="flex items-center gap-2.5 text-success">
             <CheckCircle2 className="size-5" aria-hidden="true" />
-            <CardTitle className="text-lg text-foreground">Inquiry Received</CardTitle>
+            <CardTitle className="text-lg text-foreground">
+              {t('public.inquiryForm.receivedTitle')}
+            </CardTitle>
           </div>
-          <CardDescription>
-            Our solutions &amp; sales team has logged your inquiry for prompt triage.
-          </CardDescription>
+          <CardDescription>{t('public.inquiryForm.receivedSubtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="rounded-lg border bg-muted/40 p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase">Reference Code</p>
+            <p className="text-xs font-medium text-muted-foreground uppercase">
+              {t('public.inquiryForm.referenceCodeLabel')}
+            </p>
             <p className="mt-1 font-mono text-base font-semibold text-foreground tabular-nums">
               {submittedResult.inquiryCode}
             </p>
@@ -113,7 +118,7 @@ export function PublicInquiryForm({
               })
             }}
           >
-            Send another inquiry
+            {t('public.inquiryForm.sendAnother')}
           </Button>
         </CardContent>
       </Card>
@@ -124,11 +129,8 @@ export function PublicInquiryForm({
     <Card className="surface-hairline text-start">
       {!compact ? (
         <CardHeader>
-          <CardTitle className="text-xl">Send a categorized inquiry</CardTitle>
-          <CardDescription>
-            Route your question directly to our sales, product, pricing, demo, partnership, or
-            technical specialists.
-          </CardDescription>
+          <CardTitle className="text-xl">{t('public.inquiryForm.cardTitle')}</CardTitle>
+          <CardDescription>{t('public.inquiryForm.cardSubtitle')}</CardDescription>
         </CardHeader>
       ) : null}
       <CardContent className={compact ? 'pt-6' : undefined}>
@@ -145,7 +147,7 @@ export function PublicInquiryForm({
 
           {/* Honeypot anti-spam field */}
           <div className="sr-only" aria-hidden="true">
-            <label htmlFor="inq-website-hp">Leave this field empty</label>
+            <label htmlFor="inq-website-hp">{t('public.inquiryForm.honeypotLabel')}</label>
             <input
               id="inq-website-hp"
               type="text"
@@ -158,7 +160,7 @@ export function PublicInquiryForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="inquiryType" className="text-sm font-medium text-foreground">
-                Inquiry Category <span className="text-destructive">*</span>
+                {t('public.inquiryForm.categoryLabel')} <span className="text-destructive">*</span>
               </label>
               <select
                 id="inquiryType"
@@ -167,7 +169,7 @@ export function PublicInquiryForm({
               >
                 {INQUIRY_TYPES.map((type) => (
                   <option key={type} value={type}>
-                    {INQUIRY_TYPE_LABELS[type]}
+                    {translateInquiryType(locale, type)}
                   </option>
                 ))}
               </select>
@@ -180,11 +182,11 @@ export function PublicInquiryForm({
 
             <div className="space-y-1.5">
               <label htmlFor="fullName" className="text-sm font-medium text-foreground">
-                Full Name <span className="text-destructive">*</span>
+                {t('public.inquiryForm.fullNameLabel')} <span className="text-destructive">*</span>
               </label>
               <Input
                 id="fullName"
-                placeholder="Alex Rivera"
+                placeholder={t('public.inquiryForm.fullNamePlaceholder')}
                 {...form.register('fullName')}
                 aria-invalid={Boolean(form.formState.errors.fullName)}
               />
@@ -197,12 +199,13 @@ export function PublicInquiryForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="inq-email" className="text-sm font-medium text-foreground">
-                Work Email <span className="text-destructive">*</span>
+                {t('public.inquiryForm.workEmailLabel')} <span className="text-destructive">*</span>
               </label>
               <Input
                 id="inq-email"
                 type="email"
-                placeholder="alex@company.com"
+                dir="ltr"
+                placeholder={t('public.inquiryForm.workEmailPlaceholder')}
                 {...form.register('email')}
                 aria-invalid={Boolean(form.formState.errors.email)}
               />
@@ -213,12 +216,13 @@ export function PublicInquiryForm({
 
             <div className="space-y-1.5">
               <label htmlFor="inq-phone" className="text-sm font-medium text-foreground">
-                Phone Number
+                {t('public.inquiryForm.phoneLabel')}
               </label>
               <Input
                 id="inq-phone"
                 type="tel"
-                placeholder="+1 555 010 2030"
+                dir="ltr"
+                placeholder={t('public.inquiryForm.phonePlaceholder')}
                 {...form.register('phone')}
               />
             </div>
@@ -227,22 +231,22 @@ export function PublicInquiryForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="inq-company" className="text-sm font-medium text-foreground">
-                Company / Organization
+                {t('public.inquiryForm.companyLabel')}
               </label>
               <Input
                 id="inq-company"
-                placeholder="Northstar Retail Group"
+                placeholder={t('public.inquiryForm.companyPlaceholder')}
                 {...form.register('companyName')}
               />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="inq-subject" className="text-sm font-medium text-foreground">
-                Subject <span className="text-destructive">*</span>
+                {t('public.inquiryForm.subjectLabel')} <span className="text-destructive">*</span>
               </label>
               <Input
                 id="inq-subject"
-                placeholder="Multi-branch POS & built-in shipping demo"
+                placeholder={t('public.inquiryForm.subjectPlaceholder')}
                 {...form.register('subject')}
                 aria-invalid={Boolean(form.formState.errors.subject)}
               />
@@ -254,12 +258,12 @@ export function PublicInquiryForm({
 
           <div className="space-y-1.5">
             <label htmlFor="inq-message" className="text-sm font-medium text-foreground">
-              Message <span className="text-destructive">*</span>
+              {t('public.inquiryForm.messageLabel')} <span className="text-destructive">*</span>
             </label>
             <Textarea
               id="inq-message"
               rows={compact ? 3 : 4}
-              placeholder="Tell us about your branches, shipping volume, or technical questions..."
+              placeholder={t('public.inquiryForm.messagePlaceholder')}
               {...form.register('message')}
               aria-invalid={Boolean(form.formState.errors.message)}
             />
@@ -273,12 +277,12 @@ export function PublicInquiryForm({
               {form.formState.isSubmitting ? (
                 <>
                   <Loader2 className="me-2 size-4 animate-spin" aria-hidden="true" />
-                  Sending...
+                  {t('public.inquiryForm.sending')}
                 </>
               ) : (
                 <>
-                  <Send className="me-2 size-4" aria-hidden="true" />
-                  Submit Inquiry
+                  <Send className="me-2 size-4 rtl:-scale-x-100" aria-hidden="true" />
+                  {t('public.inquiryForm.submit')}
                 </>
               )}
             </Button>

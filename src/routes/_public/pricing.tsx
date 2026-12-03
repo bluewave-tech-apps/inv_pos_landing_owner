@@ -20,38 +20,35 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import type { PublicPlanDTO } from '@/features/public/types'
+import { DEFAULT_LOCALE, translate, translateInterval, useI18n } from '@/i18n'
 import { formatCurrency, formatNumber } from '@/lib/format'
 import { getPublicPricingCatalog } from '@/server/functions/public'
 
 export const Route = createFileRoute('/_public/pricing')({
-  loader: () => getPublicPricingCatalog(),
-  head: () => ({
-    meta: [
-      { title: 'Pricing & Plans | BlueWave Tech' },
-      {
-        name: 'description',
-        content:
-          'Compare Starter, Growth, and Enterprise SaaS plans, capacity limits, optional add-ons, and built-in shipping shipment allowances.',
-      },
-      { property: 'og:title', content: 'Pricing & Plans | BlueWave Tech' },
-      {
-        property: 'og:description',
-        content: 'Transparent subscription plans with built-in shipping allowances and add-ons.',
-      },
-      { property: 'og:type', content: 'website' },
-    ],
-  }),
+  loader: async ({ context }) => {
+    const catalog = await getPublicPricingCatalog({ data: { locale: context.locale } })
+    return { ...catalog, locale: context.locale }
+  },
+  head: ({ loaderData }) => {
+    const locale = loaderData?.locale ?? DEFAULT_LOCALE
+    return {
+      meta: [
+        { title: translate(locale, 'public.seo.pricingTitle') },
+        {
+          name: 'description',
+          content: translate(locale, 'public.seo.pricingDescription'),
+        },
+        { property: 'og:title', content: translate(locale, 'public.seo.pricingTitle') },
+        {
+          property: 'og:description',
+          content: translate(locale, 'public.seo.pricingOgDescription'),
+        },
+        { property: 'og:type', content: 'website' },
+      ],
+    }
+  },
   component: PricingPage,
 })
-
-const INTERVAL_LABELS: Record<string, string> = {
-  monthly: 'Monthly',
-  quarterly: 'Quarterly',
-  annual: 'Annual',
-  free: 'Free',
-  trial: 'Trial',
-  custom: 'Custom',
-}
 
 function findPlanPrice(plan: PublicPlanDTO, intervalCode: string, currencyCode: string) {
   return (
@@ -66,6 +63,7 @@ function findPlanPrice(plan: PublicPlanDTO, intervalCode: string, currencyCode: 
 
 function PricingPage() {
   const data = Route.useLoaderData()
+  const { locale, t } = useI18n()
   const [selectedInterval, setSelectedInterval] = useState<string>(data.selectedInterval)
 
   // Collect all unique feature codes and limit codes across published plans
@@ -108,21 +106,20 @@ function PricingPage() {
         <div className="max-w-2xl space-y-3 text-start">
           <Badge variant="outline" className="border-primary/30 bg-accent text-accent-foreground">
             <Sparkles className="me-1.5 size-3.5" aria-hidden="true" />
-            Versioned Commercial Plans
+            {t('public.pricing.badge')}
           </Badge>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            Plans built for multi-branch velocity
+            {t('public.pricing.title')}
           </h1>
           <p className="text-base text-muted-foreground">
-            Every published plan includes governed tenant isolation, automatic updates, and built-in
-            shipping allowances. Prices displayed in {data.selectedCurrency}.
+            {t('public.pricing.subtitle', { currency: data.selectedCurrency })}
           </p>
         </div>
 
         <div className="flex flex-col items-start gap-2 sm:items-end">
           <div
             role="group"
-            aria-label="Billing interval selection"
+            aria-label={t('public.pricing.intervalGroupAria')}
             className="inline-flex rounded-lg border bg-muted p-1"
           >
             {data.availableIntervals.map((interval) => (
@@ -136,12 +133,12 @@ function PricingPage() {
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {INTERVAL_LABELS[interval] ?? interval}
+                {translateInterval(locale, interval)}
               </button>
             ))}
           </div>
           {hasMonthly && hasAnnual ? (
-            <p className="text-xs font-medium text-success">Save up to 20% with annual billing</p>
+            <p className="text-xs font-medium text-success">{t('public.pricing.annualSavings')}</p>
           ) : null}
         </div>
       </div>
@@ -164,7 +161,7 @@ function PricingPage() {
                     <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
                       v{plan.versionNumber}
                     </Badge>
-                    {plan.isFeatured ? <Badge>Recommended</Badge> : null}
+                    {plan.isFeatured ? <Badge>{t('public.pricing.recommended')}</Badge> : null}
                   </div>
                 </div>
                 <CardDescription>{plan.description}</CardDescription>
@@ -173,18 +170,20 @@ function PricingPage() {
                   {price ? (
                     <div className="flex items-baseline gap-1.5">
                       <span className="text-3xl font-semibold text-foreground tabular-nums">
-                        {formatCurrency(price.unitAmount, price.currencyCode)}
+                        {formatCurrency(price.unitAmount, price.currencyCode, locale)}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        / {price.billingIntervalName.toLowerCase()}
+                        / {price.billingIntervalName}
                       </span>
                     </div>
                   ) : (
-                    <p className="text-lg font-semibold text-foreground">Contact for quote</p>
+                    <p className="text-lg font-semibold text-foreground">
+                      {t('public.pricing.contactForQuote')}
+                    </p>
                   )}
                   {plan.trialDays > 0 ? (
                     <p className="mt-1 text-xs font-medium text-primary tabular-nums">
-                      {plan.trialDays}-day free trial included
+                      {t('public.pricing.trialIncluded', { days: plan.trialDays })}
                     </p>
                   ) : null}
                 </div>
@@ -200,8 +199,8 @@ function PricingPage() {
                       <span className="text-muted-foreground">{limit.name}</span>
                       <span className="font-semibold text-foreground tabular-nums">
                         {limit.isUnlimited
-                          ? 'Unlimited'
-                          : `${formatNumber(limit.limitValue ?? 0)} ${limit.defaultUnit ?? ''}`.trim()}
+                          ? t('common.units.unlimited')
+                          : `${formatNumber(limit.limitValue ?? 0, locale)} ${limit.defaultUnit ?? ''}`.trim()}
                       </span>
                     </div>
                   ))}
@@ -246,8 +245,8 @@ function PricingPage() {
                   asChild
                 >
                   <a href={`/request-workspace?plan=${encodeURIComponent(plan.slug)}`}>
-                    Choose {plan.name}
-                    <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+                    {t('public.pricing.choosePlan', { name: plan.name })}
+                    <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
                   </a>
                 </Button>
               </CardFooter>
@@ -260,17 +259,17 @@ function PricingPage() {
       {data.plans.length > 0 && (limitRows.length > 0 || featureRows.length > 0) ? (
         <section className="mt-16 text-start">
           <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-            Detailed Feature &amp; Quota Matrix
+            {t('public.pricing.matrixTitle')}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Side-by-side comparison across published BlueWave Tech subscription tiers.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t('public.pricing.matrixSubtitle')}</p>
 
           <div className="surface-hairline mt-6 overflow-hidden rounded-xl bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[36%] text-start">Capability / Quota</TableHead>
+                  <TableHead className="w-[36%] text-start">
+                    {t('public.pricing.capabilityHeader')}
+                  </TableHead>
                   {data.plans.map((plan) => (
                     <TableHead key={plan.id} className="text-start font-semibold text-foreground">
                       {plan.name}
@@ -289,10 +288,10 @@ function PricingPage() {
                           {!match ? (
                             <span className="text-muted-foreground">&mdash;</span>
                           ) : match.isUnlimited ? (
-                            <Badge variant="success">Unlimited</Badge>
+                            <Badge variant="success">{t('common.units.unlimited')}</Badge>
                           ) : (
                             <span className="font-medium text-foreground">
-                              {formatNumber(match.limitValue ?? 0)}{' '}
+                              {formatNumber(match.limitValue ?? 0, locale)}{' '}
                               {match.defaultUnit ?? limitRow.defaultUnit ?? ''}
                             </span>
                           )}
@@ -311,12 +310,16 @@ function PricingPage() {
                           {match?.isEnabled ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
                               <Check className="size-4" aria-hidden="true" />
-                              <span>{match.displayLabel ?? match.tierValue ?? 'Included'}</span>
+                              <span>
+                                {match.displayLabel ??
+                                  match.tierValue ??
+                                  t('public.pricing.included')}
+                              </span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                               <Minus className="size-4" aria-hidden="true" />
-                              <span>{match?.displayLabel ?? 'Not included'}</span>
+                              <span>{match?.displayLabel ?? t('public.pricing.notIncluded')}</span>
                             </span>
                           )}
                         </TableCell>
@@ -334,11 +337,9 @@ function PricingPage() {
       {data.addons.length > 0 ? (
         <section className="mt-16 text-start">
           <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-            Optional Capacity Add-ons
+            {t('public.pricing.addonsTitle')}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Expand branch seats, shipment allowances, or dedicated migration engineering anytime.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t('public.pricing.addonsSubtitle')}</p>
 
           <div className="mt-6 grid gap-5 md:grid-cols-3">
             {data.addons.map((addon) => {
@@ -363,17 +364,21 @@ function PricingPage() {
                   <CardContent className="flex items-baseline justify-between border-t pt-4">
                     {addonPrice ? (
                       <span className="text-xl font-semibold text-foreground tabular-nums">
-                        {formatCurrency(addonPrice.unitAmount, addonPrice.currencyCode)}
+                        {formatCurrency(addonPrice.unitAmount, addonPrice.currencyCode, locale)}
                         <span className="ms-1 text-xs font-normal text-muted-foreground">
-                          / {addonPrice.billingIntervalCode}
+                          / {translateInterval(locale, addonPrice.billingIntervalCode)}
                         </span>
                       </span>
                     ) : (
-                      <span className="text-sm font-medium text-muted-foreground">Custom</span>
+                      <span className="text-sm font-medium text-muted-foreground">
+                        {t('public.pricing.customLabel')}
+                      </span>
                     )}
                     {addon.quantityIncrement !== null ? (
                       <Badge variant="secondary" className="tabular-nums">
-                        +{formatNumber(addon.quantityIncrement)} units
+                        {t('common.units.unitsCount', {
+                          count: formatNumber(addon.quantityIncrement, locale),
+                        })}
                       </Badge>
                     ) : null}
                   </CardContent>
@@ -390,7 +395,7 @@ function PricingPage() {
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase">
               <Truck className="size-4" aria-hidden="true" />
-              <span>Built-In Shipping &amp; Usage Metering</span>
+              <span>{t('public.pricing.shippingEyebrow')}</span>
             </div>
             <h2 className="text-xl font-semibold text-foreground">
               {data.siteSettings.shippingHighlight.title}
@@ -400,7 +405,7 @@ function PricingPage() {
             </p>
           </div>
           <Button asChild>
-            <a href="/request-workspace">Request Custom Quote</a>
+            <a href="/request-workspace">{t('public.pricing.requestCustomQuote')}</a>
           </Button>
         </div>
 

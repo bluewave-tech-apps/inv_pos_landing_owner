@@ -1,16 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { LandingSections } from '@/features/public/landing-sections'
+import { DEFAULT_LOCALE, translate } from '@/i18n'
 import { getPublicLandingData } from '@/server/functions/public'
 
 export const Route = createFileRoute('/_public/')({
-  loader: () => getPublicLandingData(),
+  loader: async ({ context }) => {
+    const data = await getPublicLandingData({ data: { locale: context.locale } })
+    return { data, locale: context.locale }
+  },
   head: ({ loaderData }) => {
-    const title =
-      loaderData?.siteSettings.seoTitle ??
-      'BlueWave Tech | Modular SaaS Platform & Built-In Shipping'
+    const locale = loaderData?.locale ?? DEFAULT_LOCALE
+    const title = loaderData?.data.siteSettings.seoTitle ?? translate(locale, 'public.seo.homeTitle')
     const description =
-      loaderData?.siteSettings.seoDescription ??
-      'Enterprise Inventory, POS, ERP, Clinic, Gym, Property, and Built-In Shipping & Delivery SaaS platform.'
+      loaderData?.data.siteSettings.seoDescription ?? translate(locale, 'public.seo.homeDescription')
     return {
       meta: [
         { title },
@@ -25,6 +27,6 @@ export const Route = createFileRoute('/_public/')({
 })
 
 function PublicHomePage() {
-  const data = Route.useLoaderData()
+  const { data } = Route.useLoaderData()
   return <LandingSections data={data} />
 }

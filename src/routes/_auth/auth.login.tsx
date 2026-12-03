@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Loader2, LockKeyhole } from 'lucide-react'
@@ -7,22 +8,22 @@ import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { loginPlatformUser } from '@/server/functions/auth'
 
-const loginFormSchema = z.object({
-  email: z.string().trim().email('Enter a valid staff email address.'),
-  password: z.string().min(6, 'Password must be at least 6 characters.'),
-})
-
-type LoginFormValues = z.infer<typeof loginFormSchema>
+type LoginFormValues = {
+  email: string
+  password: string
+}
 
 export const Route = createFileRoute('/_auth/auth/login')({
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
     reason: typeof search.reason === 'string' ? search.reason : undefined,
   }),
-  head: () => ({
-    meta: [{ title: 'Staff Sign In | BlueWave Tech Control Plane' }],
+  loader: ({ context }) => ({ locale: context.locale }),
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'auth.login.metaTitle') }],
   }),
   component: AuthLoginPage,
 })
@@ -30,6 +31,16 @@ export const Route = createFileRoute('/_auth/auth/login')({
 function AuthLoginPage() {
   const navigate = useNavigate()
   const search = Route.useSearch()
+  const { locale, t } = useI18n()
+
+  const loginFormSchema = useMemo(
+    () =>
+      z.object({
+        email: z.string().trim().email(translate(locale, 'auth.login.emailInvalid')),
+        password: z.string().min(6, translate(locale, 'auth.login.passwordMin')),
+      }),
+    [locale],
+  )
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
@@ -43,12 +54,12 @@ function AuthLoginPage() {
         await navigate({ to: '/unauthorized' })
         return
       }
-      toast.success('Signed in to BlueWave Control Plane.')
+      toast.success(t('auth.login.toastSuccess'))
       const target =
         search.redirect && search.redirect.startsWith('/admin') ? search.redirect : '/admin'
       window.location.assign(target)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Invalid credentials.'
+      const message = err instanceof Error ? err.message : t('auth.login.toastError')
       toast.error(message)
     }
   })
@@ -59,28 +70,27 @@ function AuthLoginPage() {
         <div className="flex size-10 items-center justify-center rounded-lg bg-accent text-primary">
           <LockKeyhole className="size-5" aria-hidden="true" />
         </div>
-        <CardTitle className="text-xl">Sign in to Control Plane</CardTitle>
-        <CardDescription>
-          Enter your BlueWave Tech staff credentials to access platform administration.
-        </CardDescription>
+        <CardTitle className="text-xl">{t('auth.login.title')}</CardTitle>
+        <CardDescription>{t('auth.login.subtitle')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {search.reason === 'expired' ? (
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-            Your staff session expired. Please sign in again to continue.
+            {t('auth.login.sessionExpired')}
           </div>
         ) : null}
 
         <form onSubmit={onSubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="login-email" className="text-sm font-medium text-foreground">
-              Staff Email
+              {t('auth.login.emailLabel')}
             </label>
             <Input
               id="login-email"
               type="email"
+              dir="ltr"
               autoComplete="email"
-              placeholder="admin@bluewavetech.io"
+              placeholder={t('auth.login.emailPlaceholder')}
               {...form.register('email')}
               aria-invalid={Boolean(form.formState.errors.email)}
             />
@@ -92,18 +102,19 @@ function AuthLoginPage() {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="login-password" className="text-sm font-medium text-foreground">
-                Password
+                {t('auth.login.passwordLabel')}
               </label>
               <Link
                 to="/auth/forgot-password"
                 className="text-xs font-medium text-primary hover:underline"
               >
-                Forgot password?
+                {t('auth.login.forgotPassword')}
               </Link>
             </div>
             <Input
               id="login-password"
               type="password"
+              dir="ltr"
               autoComplete="current-password"
               {...form.register('password')}
               aria-invalid={Boolean(form.formState.errors.password)}
@@ -117,10 +128,10 @@ function AuthLoginPage() {
             {form.formState.isSubmitting ? (
               <>
                 <Loader2 className="me-2 size-4 animate-spin" aria-hidden="true" />
-                Signing in...
+                {t('auth.login.submitting')}
               </>
             ) : (
-              'Sign In'
+              t('auth.login.submit')
             )}
           </Button>
         </form>

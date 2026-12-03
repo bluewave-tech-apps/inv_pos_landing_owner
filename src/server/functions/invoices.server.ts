@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import { z } from 'zod'
+import type { UiLocale } from '@/i18n/config'
 import { PERMISSIONS } from '@/lib/permissions'
 import { writeAuditLog } from '@/server/audit'
 import { calculateInvoiceAmounts } from '@/server/billing/invoice-calculator'
@@ -795,6 +796,7 @@ export async function generateAndCacheInvoicePdf(
   ctx: StaffActionContext,
   invoiceId: string,
   allowDraftPreview = false,
+  locale: UiLocale = 'en',
 ): Promise<{ filename: string; bytes: Uint8Array }> {
   const detail = await getInvoiceDetailHandler(ctx, invoiceId)
   if (!detail.finalizedAt && !allowDraftPreview) {
@@ -802,7 +804,7 @@ export async function generateAndCacheInvoicePdf(
   }
 
   const invoiceNumber = detail.invoiceNumber ?? `DRAFT-${detail.id.slice(0, 8).toUpperCase()}`
-  const bytes = generateInvoicePdfBytes({
+  const bytes = await generateInvoicePdfBytes({
     invoiceNumber,
     status: detail.status,
     currencyCode: detail.currencyCode,
@@ -818,6 +820,7 @@ export async function generateAndCacheInvoicePdf(
     totalAmount: detail.totalAmount,
     amountPaid: detail.amountPaid,
     amountDue: detail.amountDue,
+    locale,
     lines: detail.lines.map((l) => ({
       description: l.description,
       quantity: l.quantity,
@@ -828,7 +831,7 @@ export async function generateAndCacheInvoicePdf(
 
   if (detail.finalizedAt) {
     const admin = createSupabaseAdminClient()
-    const storagePath = `invoices/${detail.tenantId}/${invoiceNumber}.pdf`
+    const storagePath = `invoices/${detail.tenantId}/${invoiceNumber}${locale === 'ar' ? '-ar' : ''}.pdf`
     await admin.storage
       .from('bluewave-private-docs')
       .upload(storagePath, bytes, { contentType: 'application/pdf', upsert: true })

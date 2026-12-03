@@ -7,13 +7,17 @@ import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useRealtimeNotifications } from '@/features/notifications/use-realtime-notifications'
+import { DEFAULT_LOCALE, translate, translateStatus, useI18n } from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { listMyNotifications, markNotificationRead } from '@/server/functions/notifications'
 
 export const Route = createFileRoute('/_admin/admin/notifications')({
-  loader: () => listMyNotifications(),
-  head: () => ({
-    meta: [{ title: 'Notifications Center | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listMyNotifications()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.notifications.metaTitle') }],
   }),
   component: AdminNotificationsPage,
 })
@@ -22,6 +26,7 @@ function AdminNotificationsPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
   const session = usePlatformSession()
+  const { locale, t } = useI18n()
   useRealtimeNotifications(session.platformUser.id)
 
   const [busy, setBusy] = useState(false)
@@ -30,10 +35,12 @@ function AdminNotificationsPage() {
     setBusy(true)
     try {
       await markNotificationRead({ data: target })
-      toast.success(target === 'ALL' ? 'All notifications marked read.' : 'Marked as read.')
+      toast.success(
+        target === 'ALL' ? t('admin.notifications.toastMarkedAll') : t('admin.notifications.toastMarkedOne'),
+      )
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to mark notification read.')
+      toast.error(err instanceof Error ? err.message : t('admin.notifications.toastError'))
     } finally {
       setBusy(false)
     }
@@ -43,15 +50,15 @@ function AdminNotificationsPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Notification Center</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.notifications.title')}</h1>
           <p className="text-sm text-muted-foreground">
-            Real-time control-plane alerts, delivery channel logs, and system templates ({data.unreadCount} unread).
+            {t('admin.notifications.subtitle', { count: data.unreadCount })}
           </p>
         </div>
         {data.unreadCount > 0 ? (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => handleMarkRead('ALL')}>
             <CheckCheck className="me-1.5 size-4" aria-hidden="true" />
-            Mark All Read
+            {t('admin.notifications.markAllRead')}
           </Button>
         ) : null}
       </div>
@@ -60,11 +67,11 @@ function AdminNotificationsPage() {
         <div className="space-y-3 lg:col-span-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Bell className="size-4 text-primary" aria-hidden="true" />
-            My Inbox
+            {t('admin.notifications.myInbox')}
           </h2>
           {data.inbox.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              Your notification inbox is empty.
+              {t('admin.notifications.emptyInbox')}
             </div>
           ) : (
             data.inbox.map((item) => (
@@ -78,12 +85,12 @@ function AdminNotificationsPage() {
                   <div className="flex items-center gap-2">
                     <p className="font-semibold">{item.title}</p>
                     <Badge variant="outline" className="text-[11px] capitalize">
-                      {item.severity}
+                      {translateStatus(locale, item.severity)}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">{item.body}</p>
                   <p className="text-[11px] text-muted-foreground tabular-nums">
-                    {formatDateTime(item.createdAt)}
+                    {formatDateTime(item.createdAt, locale)}
                   </p>
                 </div>
                 {!item.readAt ? (
@@ -93,11 +100,11 @@ function AdminNotificationsPage() {
                     disabled={busy}
                     onClick={() => handleMarkRead(item.recipientRowId)}
                   >
-                    Mark Read
+                    {t('admin.notifications.markRead')}
                   </Button>
                 ) : (
                   <Badge variant="secondary" className="text-[11px]">
-                    Read
+                    {t('admin.notifications.readBadge')}
                   </Badge>
                 )}
               </div>
@@ -109,7 +116,7 @@ function AdminNotificationsPage() {
           <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
             <h2 className="flex items-center gap-1.5 text-sm font-semibold">
               <Mail className="size-4 text-primary" aria-hidden="true" />
-              Active Templates ({data.templates.length})
+              {t('admin.notifications.activeTemplates', { count: data.templates.length })}
             </h2>
             {data.templates.map((tpl) => (
               <div key={tpl.id} className="border-t border-border pt-2">
@@ -122,9 +129,9 @@ function AdminNotificationsPage() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
-            <h2 className="text-sm font-semibold">Recent Delivery Logs</h2>
+            <h2 className="text-sm font-semibold">{t('admin.notifications.recentLogs')}</h2>
             {data.deliveryLogs.length === 0 ? (
-              <p className="text-muted-foreground">No delivery dispatches recorded yet.</p>
+              <p className="text-muted-foreground">{t('admin.notifications.noLogs')}</p>
             ) : (
               data.deliveryLogs.slice(0, 12).map((log) => (
                 <div key={log.id} className="flex items-center justify-between py-1">

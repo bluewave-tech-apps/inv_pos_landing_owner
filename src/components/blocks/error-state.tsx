@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 export interface ErrorStateProps {
@@ -12,12 +13,16 @@ export interface ErrorStateProps {
 }
 
 export function ErrorState({
-  title = 'Something went wrong',
-  description = 'An unexpected error occurred while loading this view. Please try again.',
+  title,
+  description,
   onRetry,
   action,
   className,
 }: ErrorStateProps) {
+  const t = useT()
+  const resolvedTitle = title ?? t('common.errors.somethingWentWrong')
+  const resolvedDescription = description ?? t('common.errors.unexpectedLoadError')
+
   return (
     <div
       data-slot="error-state"
@@ -30,13 +35,13 @@ export function ErrorState({
       <div className="mb-3 flex size-11 items-center justify-center rounded-full border border-destructive/20 bg-background text-destructive shadow-xs">
         <AlertTriangle className="size-5" aria-hidden="true" />
       </div>
-      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-muted-foreground">{description}</p>
+      <h3 className="text-sm font-semibold text-foreground">{resolvedTitle}</h3>
+      <p className="mt-1 max-w-md text-sm text-muted-foreground">{resolvedDescription}</p>
       <div className="mt-4 flex items-center gap-2">
         {onRetry ? (
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             <RotateCcw className="size-4" aria-hidden="true" />
-            Try again
+            {t('common.actions.tryAgain')}
           </Button>
         ) : null}
         {action}

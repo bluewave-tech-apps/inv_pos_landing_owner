@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, Layers, Menu } from 'lucide-react'
+import { LanguageSwitcher } from '@/components/blocks/language-switcher'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -12,20 +13,23 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import type { PublicSiteConfigDTO } from '@/features/public/types'
+import { useT } from '@/i18n'
 
 export interface PublicShellProps {
   siteSettings: PublicSiteConfigDTO
   children: ReactNode
 }
 
-const PUBLIC_NAV_LINKS = [
-  { to: '/products' as const, label: 'Products' },
-  { to: '/pricing' as const, label: 'Pricing' },
-  { to: '/services' as const, label: 'Services' },
-  { to: '/about' as const, label: 'About' },
-]
-
 export function PublicShell({ siteSettings, children }: PublicShellProps) {
+  const t = useT()
+
+  const navLinks = [
+    { to: '/products' as const, label: t('public.nav.products') },
+    { to: '/pricing' as const, label: t('public.nav.pricing') },
+    { to: '/services' as const, label: t('public.nav.services') },
+    { to: '/about' as const, label: t('public.nav.about') },
+  ]
+
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur-md">
@@ -41,8 +45,8 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
               <span>{siteSettings.brandName}</span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-6 md:flex">
-              {PUBLIC_NAV_LINKS.map((item) => (
+            <nav aria-label={t('public.nav.primaryNavLabel')} className="hidden items-center gap-6 md:flex">
+              {navLinks.map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
@@ -56,37 +60,39 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                 href="/contact"
                 className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
-                Contact
+                {t('public.nav.contact')}
               </a>
             </nav>
           </div>
 
-          <div className="ms-auto hidden items-center gap-3 md:flex">
+          <div className="ms-auto hidden items-center gap-2.5 md:flex">
+            <LanguageSwitcher variant="ghost" />
             <Button variant="ghost" size="sm" asChild>
-              <a href="/auth/login">Staff Login</a>
+              <a href="/auth/login">{t('public.nav.staffLogin')}</a>
             </Button>
             <Button size="sm" asChild>
               <a href="/request-workspace">
                 {siteSettings.heroPrimaryCtaLabel}
-                <ArrowUpRight className="ms-1 size-3.5" aria-hidden="true" />
+                <ArrowUpRight className="ms-1 size-3.5 rtl:-scale-x-100" aria-hidden="true" />
               </a>
             </Button>
           </div>
 
-          <div className="ms-auto md:hidden">
+          <div className="ms-auto flex items-center gap-2 md:hidden">
+            <LanguageSwitcher variant="outline" />
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="Open navigation menu">
+                <Button variant="outline" size="icon" aria-label={t('public.nav.openMenu')}>
                   <Menu className="size-4" aria-hidden="true" />
                 </Button>
               </SheetTrigger>
               <SheetContent side="end" className="w-80">
                 <SheetHeader>
                   <SheetTitle>{siteSettings.brandName}</SheetTitle>
-                  <SheetDescription>Modular SaaS &amp; Built-In Shipping</SheetDescription>
+                  <SheetDescription>{t('common.brand.tagline')}</SheetDescription>
                 </SheetHeader>
                 <nav
-                  aria-label="Mobile navigation"
+                  aria-label={t('public.nav.mobileNavLabel')}
                   className="flex flex-col gap-1 px-4 py-2 text-start"
                 >
                   <SheetClose asChild>
@@ -94,10 +100,10 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                       to="/"
                       className="rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
                     >
-                      Home
+                      {t('public.nav.home')}
                     </Link>
                   </SheetClose>
-                  {PUBLIC_NAV_LINKS.map((item) => (
+                  {navLinks.map((item) => (
                     <SheetClose key={item.to} asChild>
                       <Link
                         to={item.to}
@@ -112,13 +118,14 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                       href="/contact"
                       className="rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
                     >
-                      Contact
+                      {t('public.nav.contact')}
                     </a>
                   </SheetClose>
                 </nav>
                 <div className="mt-auto flex flex-col gap-2 border-t p-4">
+                  <LanguageSwitcher variant="outline" className="w-full justify-center" />
                   <Button variant="outline" asChild>
-                    <a href="/auth/login">Staff Login</a>
+                    <a href="/auth/login">{t('public.nav.staffLogin')}</a>
                   </Button>
                   <Button asChild>
                     <a href="/request-workspace">{siteSettings.heroPrimaryCtaLabel}</a>
@@ -149,7 +156,7 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
 
             <div>
               <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
-                Platform
+                {t('public.footer.platformHeading')}
               </h3>
               <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                 <li>
@@ -158,7 +165,7 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                     search={{ category: undefined }}
                     className="hover:text-foreground"
                   >
-                    Product Suite
+                    {t('public.footer.productSuite')}
                   </Link>
                 </li>
                 <li>
@@ -167,17 +174,17 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                     params={{ slug: 'shipping-delivery' }}
                     className="hover:text-foreground"
                   >
-                    Built-In Shipping &amp; Delivery
+                    {t('public.footer.builtInShipping')}
                   </Link>
                 </li>
                 <li>
                   <Link to="/pricing" className="hover:text-foreground">
-                    Plans &amp; Pricing
+                    {t('public.footer.plansPricing')}
                   </Link>
                 </li>
                 <li>
                   <Link to="/services" className="hover:text-foreground">
-                    Implementation Services
+                    {t('public.footer.implementationServices')}
                   </Link>
                 </li>
               </ul>
@@ -185,27 +192,27 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
 
             <div>
               <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
-                Company
+                {t('public.footer.companyHeading')}
               </h3>
               <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                 <li>
                   <Link to="/about" className="hover:text-foreground">
-                    About BlueWave Tech
+                    {t('public.footer.aboutBrand')}
                   </Link>
                 </li>
                 <li>
                   <a href="/request-workspace" className="hover:text-foreground">
-                    Request Workspace
+                    {t('public.footer.requestWorkspace')}
                   </a>
                 </li>
                 <li>
                   <a href="/contact" className="hover:text-foreground">
-                    Contact Sales &amp; Demo
+                    {t('public.footer.contactSales')}
                   </a>
                 </li>
                 <li>
                   <a href="/auth/login" className="hover:text-foreground">
-                    Control Plane Portal
+                    {t('public.footer.controlPlanePortal')}
                   </a>
                 </li>
               </ul>
@@ -213,7 +220,7 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
 
             <div>
               <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
-                Contact
+                {t('public.footer.contactHeading')}
               </h3>
               <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                 <li>
@@ -221,7 +228,11 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                     {siteSettings.contactEmail}
                   </a>
                 </li>
-                {siteSettings.contactPhone ? <li>{siteSettings.contactPhone}</li> : null}
+                {siteSettings.contactPhone ? (
+                  <li dir="ltr" className="text-start">
+                    {siteSettings.contactPhone}
+                  </li>
+                ) : null}
                 {siteSettings.officeAddress ? <li>{siteSettings.officeAddress}</li> : null}
               </ul>
             </div>
@@ -229,9 +240,12 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
 
           <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
             <p>
-              &copy; {new Date().getFullYear()} {siteSettings.brandName}. All rights reserved.
+              {t('public.footer.rightsReserved', {
+                year: new Date().getFullYear(),
+                brandName: siteSettings.brandName,
+              })}
             </p>
-            <p>English (en) &middot; RTL-ready workspace architecture</p>
+            <p>{t('public.footer.architectureBadge')}</p>
           </div>
         </div>
       </footer>

@@ -15,15 +15,24 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateUsageMetricField,
+  useI18n,
+} from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { grantUsagePackage, listUsageSummary } from '@/server/functions/usage'
 import type { UsageTenantSummaryRow } from '@/server/functions/usage.server'
 
 export const Route = createFileRoute('/_admin/admin/usage/')({
-  loader: () => listUsageSummary(),
-  head: () => ({
-    meta: [{ title: 'Shipping & Usage Metering | BlueWave Control Plane' }],
+  loader: async ({ context }) => {
+    const res = await listUsageSummary()
+    return { ...res, locale: context.locale }
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.usage.metaTitle') }],
   }),
   component: AdminUsageOverviewPage,
 })
@@ -31,19 +40,20 @@ export const Route = createFileRoute('/_admin/admin/usage/')({
 function AdminUsageOverviewPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
+  const { locale, t } = useI18n()
   const canAdjust = useStaffPermission(PERMISSIONS.USAGE_ADJUST)
 
   const [pkgOpen, setPkgOpen] = useState(false)
   const [tenantId, setTenantId] = useState(data.tenants[0]?.id ?? '')
   const [metricId, setMetricId] = useState(data.metrics[0]?.id ?? '')
-  const [packageName, setPackageName] = useState('500 Shipping Credits Bundle')
+  const [packageName, setPackageName] = useState(() => t('admin.usage.defaultPackageName'))
   const [purchasedUnits, setPurchasedUnits] = useState('500')
   const [pricePaid, setPricePaid] = useState('150')
   const [saving, setSaving] = useState(false)
 
   async function handleGrantPackage() {
     if (!tenantId || !metricId) {
-      toast.error('Select a tenant and metric.')
+      toast.error(t('admin.usage.toastSelectTenantMetric'))
       return
     }
     setSaving(true)
@@ -58,11 +68,11 @@ function AdminUsageOverviewPage() {
           currencyCode: 'USD',
         },
       })
-      toast.success('Prepaid usage package granted.')
+      toast.success(t('admin.usage.toastGranted'))
       setPkgOpen(false)
       await router.invalidate()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to grant usage package.')
+      toast.error(err instanceof Error ? err.message : t('admin.usage.toastGrantError'))
     } finally {
       setSaving(false)
     }
@@ -71,7 +81,7 @@ function AdminUsageOverviewPage() {
   const columns: ColumnDef<UsageTenantSummaryRow>[] = [
     {
       accessorKey: 'companyName',
-      header: 'Tenant',
+      header: t('admin.usage.colTenant'),
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium">{row.original.companyName}</p>
@@ -81,55 +91,62 @@ function AdminUsageOverviewPage() {
     },
     {
       accessorKey: 'metricName',
-      header: 'Metric',
+      header: t('admin.usage.colMetric'),
       cell: ({ row }) => (
         <div>
-          <p className="text-sm font-medium">{row.original.metricName}</p>
+          <p className="text-sm font-medium">
+            {translateUsageMetricField(locale, row.original.metricCode, 'name', row.original.metricName)}
+          </p>
           <p className="font-mono text-xs text-muted-foreground">{row.original.metricCode}</p>
         </div>
       ),
     },
     {
       accessorKey: 'totalQuantity',
-      header: 'Consumed',
+      header: t('admin.usage.colConsumed'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">
-          {row.original.totalQuantity} / {row.original.includedQuantity} incl.
+          {t('admin.usage.consumedOf', {
+            consumed: row.original.totalQuantity,
+            included: row.original.includedQuantity,
+          })}
         </span>
       ),
     },
     {
       accessorKey: 'prepaidRemaining',
-      header: 'Prepaid Left',
+      header: t('admin.usage.colPrepaidLeft'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">{row.original.prepaidRemaining}</span>
       ),
     },
     {
       accessorKey: 'overageAmount',
-      header: 'Accrued Overage',
+      header: t('admin.usage.colOverage'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">
-          {row.original.overageQuantity} ({formatCurrency(row.original.overageAmount, 'USD')})
+          {row.original.overageQuantity} ({formatCurrency(row.original.overageAmount, 'USD', locale)})
         </span>
       ),
     },
     {
       accessorKey: 'periodStart',
-      header: 'Period',
+      header: t('admin.usage.colPeriod'),
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {formatDate(row.original.periodStart)} &ndash; {formatDate(row.original.periodEnd)}
+          {formatDate(row.original.periodStart, locale)} &ndash;{' '}
+          {formatDate(row.original.periodEnd, locale)}
         </span>
       ),
     },
     {
       id: 'actions',
-      header: 'Inspect',
+      header: t('admin.usage.colInspect'),
       cell: ({ row }) => (
         <Button asChild size="sm" variant="outline">
           <Link to="/admin/tenants/$tenantId/usage" params={{ tenantId: row.original.tenantId }}>
-            Tenant Usage <ExternalLink className="ms-1 size-3" aria-hidden="true" />
+            {t('admin.usage.tenantUsageBtn')}{' '}
+            <ExternalLink className="ms-1 size-3 rtl:-scale-x-100" aria-hidden="true" />
           </Link>
         </Button>
       ),
@@ -140,22 +157,20 @@ function AdminUsageOverviewPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Shipping &amp; Usage Metering</h1>
-          <p className="text-sm text-muted-foreground">
-            Monitor shipment, order, and tracking API usage across tenants, prepaid packages, and accrued overages.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.usage.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('admin.usage.subtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline">
-            <Link to="/admin/usage/pricing">Pricing Rules</Link>
+            <Link to="/admin/usage/pricing">{t('admin.usage.pricingRules')}</Link>
           </Button>
           <Button asChild size="sm" variant="outline">
-            <Link to="/admin/usage/transactions">Transactions Ledger</Link>
+            <Link to="/admin/usage/transactions">{t('admin.usage.transactionsLedger')}</Link>
           </Button>
           {canAdjust ? (
             <Button size="sm" onClick={() => setPkgOpen(true)}>
               <PackagePlus className="me-1.5 size-4" aria-hidden="true" />
-              Grant Prepaid Package
+              {t('admin.usage.grantPrepaidBtn')}
             </Button>
           ) : null}
         </div>
@@ -165,11 +180,17 @@ function AdminUsageOverviewPage() {
         {data.metrics.map((metric) => (
           <div key={metric.id} className="rounded-lg border border-border bg-card p-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold">{metric.name}</p>
+              <p className="text-sm font-semibold">
+                {translateUsageMetricField(locale, metric.code, 'name', metric.name)}
+              </p>
               <Gauge className="size-4 text-primary" aria-hidden="true" />
             </div>
             <p className="mt-1 font-mono text-xs text-muted-foreground">
-              {metric.code} &middot; Unit: {metric.unitLabel} ({metric.aggregationMethod})
+              {t('admin.usage.metricMeta', {
+                code: metric.code,
+                unit: translateUsageMetricField(locale, metric.code, 'unit', metric.unitLabel),
+                method: metric.aggregationMethod,
+              })}
             </p>
           </div>
         ))}
@@ -179,36 +200,34 @@ function AdminUsageOverviewPage() {
         columns={columns}
         data={data.aggregations}
         searchKey="companyName"
-        searchPlaceholder="Search usage by tenant..."
-        emptyTitle="No metered usage recorded yet"
-        emptyDescription="Ingested shipping and tracking events will populate live balances and overages here."
+        searchPlaceholder={t('admin.usage.searchPlaceholder')}
+        emptyTitle={t('admin.usage.emptyTitle')}
+        emptyDescription={t('admin.usage.emptyDescription')}
       />
 
       <Dialog open={pkgOpen} onOpenChange={setPkgOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Grant Prepaid Usage Package</DialogTitle>
-            <DialogDescription>
-              Prepaid package credits are consumed FIFO after monthly plan allowances before incurring overages.
-            </DialogDescription>
+            <DialogTitle>{t('admin.usage.grantModalTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.usage.grantModalDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Tenant</span>
+              <span className="text-xs font-medium">{t('admin.usage.tenant')}</span>
               <select
                 value={tenantId}
                 onChange={(e) => setTenantId(e.target.value)}
                 className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
               >
-                {data.tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.companyName} ({t.tenantCode})
+                {data.tenants.map((tenant) => (
+                  <option key={tenant.id} value={tenant.id}>
+                    {tenant.companyName} ({tenant.tenantCode})
                   </option>
                 ))}
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Metric</span>
+              <span className="text-xs font-medium">{t('admin.usage.metric')}</span>
               <select
                 value={metricId}
                 onChange={(e) => setMetricId(e.target.value)}
@@ -216,18 +235,18 @@ function AdminUsageOverviewPage() {
               >
                 {data.metrics.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.code})
+                    {translateUsageMetricField(locale, m.code, 'name', m.name)} ({m.code})
                   </option>
                 ))}
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium">Package Name</span>
+              <span className="text-xs font-medium">{t('admin.usage.packageName')}</span>
               <Input value={packageName} onChange={(e) => setPackageName(e.target.value)} />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Purchased Units</span>
+                <span className="text-xs font-medium">{t('admin.usage.purchasedUnits')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -236,7 +255,7 @@ function AdminUsageOverviewPage() {
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Price Paid (USD)</span>
+                <span className="text-xs font-medium">{t('admin.usage.pricePaidUsd')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -249,10 +268,10 @@ function AdminUsageOverviewPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPkgOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={handleGrantPackage}>
-              {saving ? 'Granting...' : 'Grant Package'}
+              {saving ? t('admin.usage.granting') : t('admin.usage.grantSubmit')}
             </Button>
           </DialogFooter>
         </DialogContent>
