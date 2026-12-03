@@ -1,0 +1,2668 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes", "views"]
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["bluewave_core"]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model background_job_runs {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  job_id          String          @db.Uuid
+  idempotency_key String
+  status          String
+  attempt_number  Int             @default(1)
+  items_processed Int             @default(0)
+  items_failed    Int             @default(0)
+  error_message   String?
+  result_summary  Json            @default("{}")
+  started_at      DateTime        @default(now()) @db.Timestamptz(6)
+  finished_at     DateTime?       @db.Timestamptz(6)
+  duration_ms     Int?
+  background_jobs background_jobs @relation(fields: [job_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([job_id, idempotency_key])
+  @@index([job_id, started_at(sort: Desc)], map: "idx_background_job_runs_job_started")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model background_jobs {
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  job_key             String                @unique
+  name                String
+  description         String?
+  cron_expression     String
+  queue_name          String                @default("bluewave_jobs")
+  is_enabled          Boolean               @default(true)
+  max_retries         Int                   @default(3)
+  last_run_at         DateTime?             @db.Timestamptz(6)
+  last_status         String?
+  next_run_at         DateTime?             @db.Timestamptz(6)
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime              @default(now()) @db.Timestamptz(6)
+  background_job_runs background_job_runs[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model billing_customers {
+  id                             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                      String            @unique @db.Uuid
+  default_currency_code          String            @default("USD") @db.Char(3)
+  tax_exempt                     Boolean           @default(false)
+  external_provider_customer_ids Json              @default("{}")
+  created_at                     DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at                     DateTime          @default(now()) @db.Timestamptz(6)
+  currencies                     currencies        @relation(fields: [default_currency_code], references: [code], onUpdate: NoAction)
+  tenants                        tenants           @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  billing_profiles               billing_profiles?
+  invoices                       invoices[]
+  payments                       payments[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model billing_documents {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String        @db.Uuid
+  invoice_id     String?       @db.Uuid
+  credit_note_id String?       @db.Uuid
+  document_type  String
+  storage_path   String
+  generated_at   DateTime      @default(now()) @db.Timestamptz(6)
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  credit_notes   credit_notes? @relation(fields: [credit_note_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  invoices       invoices?     @relation(fields: [invoice_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants        tenants       @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model billing_intervals {
+  code                   String                   @id
+  name                   String
+  months_count           Int
+  display_order          Int                      @default(0)
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  plan_addon_prices      plan_addon_prices[]
+  plan_prices            plan_prices[]
+  subscription_schedules subscription_schedules[]
+  subscriptions          subscriptions[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model billing_profiles {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  billing_customer_id String            @unique @db.Uuid
+  billing_name        String
+  billing_email       String
+  billing_address     Json              @default("{}")
+  tax_id              String?
+  created_at          DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime          @default(now()) @db.Timestamptz(6)
+  billing_customers   billing_customers @relation(fields: [billing_customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model business_activities {
+  id                                     String                                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                                   String                                   @unique
+  name                                   String
+  description                            String?
+  display_order                          Int                                      @default(0)
+  is_active                              Boolean                                  @default(true)
+  created_at                             DateTime                                 @default(now()) @db.Timestamptz(6)
+  updated_at                             DateTime                                 @default(now()) @db.Timestamptz(6)
+  tenant_business_activities             tenant_business_activities[]
+  tenant_registration_request_activities tenant_registration_request_activities[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model countries {
+  id                           String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  iso2                         String                         @unique @db.Char(2)
+  iso3                         String                         @unique @db.Char(3)
+  name                         String
+  phone_code                   String?
+  default_currency_code        String?                        @db.Char(3)
+  is_active                    Boolean                        @default(true)
+  created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  currencies                   currencies?                    @relation(fields: [default_currency_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  tax_jurisdictions            tax_jurisdictions[]
+  tenant_registration_requests tenant_registration_requests[]
+  tenants                      tenants[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model coupon_redemptions {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  coupon_id       String         @db.Uuid
+  tenant_id       String         @db.Uuid
+  subscription_id String?        @db.Uuid
+  invoice_id      String?        @db.Uuid
+  redeemed_at     DateTime       @default(now()) @db.Timestamptz(6)
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  coupons         coupons        @relation(fields: [coupon_id], references: [id], onUpdate: NoAction)
+  subscriptions   subscriptions? @relation(fields: [subscription_id], references: [id], onUpdate: NoAction)
+  tenants         tenants        @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  invoices        invoices?      @relation(fields: [invoice_id], references: [id], onUpdate: NoAction, map: "fk_coupon_redemptions_invoice_id")
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model coupons {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                   String                   @unique
+  name                   String
+  discount_type          String
+  discount_value         Decimal                  @db.Decimal(18, 4)
+  currency_code          String?                  @db.Char(3)
+  max_redemptions        Int?
+  redeemed_count         Int                      @default(0)
+  valid_from             DateTime                 @default(now()) @db.Timestamptz(6)
+  valid_until            DateTime?                @db.Timestamptz(6)
+  is_active              Boolean                  @default(true)
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  coupon_redemptions     coupon_redemptions[]
+  currencies             currencies?              @relation(fields: [currency_code], references: [code], onDelete: Restrict, onUpdate: NoAction)
+  subscription_discounts subscription_discounts[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model credit_note_lines {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  credit_note_id  String         @db.Uuid
+  invoice_line_id String?        @db.Uuid
+  description     String
+  quantity        Decimal        @default(1) @db.Decimal(18, 4)
+  unit_amount     Decimal        @default(0) @db.Decimal(18, 4)
+  tax_amount      Decimal        @default(0) @db.Decimal(18, 4)
+  line_total      Decimal        @default(0) @db.Decimal(18, 4)
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  credit_notes    credit_notes   @relation(fields: [credit_note_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  invoice_lines   invoice_lines? @relation(fields: [invoice_line_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model credit_notes {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  credit_note_number String              @unique
+  invoice_id         String              @db.Uuid
+  tenant_id          String              @db.Uuid
+  currency_code      String              @db.Char(3)
+  status             String              @default("issued")
+  subtotal_amount    Decimal             @db.Decimal(18, 4)
+  tax_amount         Decimal             @default(0) @db.Decimal(18, 4)
+  total_amount       Decimal             @db.Decimal(18, 4)
+  reason             String
+  issued_at          DateTime?           @db.Timestamptz(6)
+  created_at         DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime            @default(now()) @db.Timestamptz(6)
+  billing_documents  billing_documents[]
+  credit_note_lines  credit_note_lines[]
+  currencies         currencies          @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  invoices           invoices            @relation(fields: [invoice_id], references: [id], onUpdate: NoAction)
+  tenants            tenants             @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model currencies {
+  code                                                           String                  @id @db.Char(3)
+  name                                                           String
+  symbol                                                         String
+  decimal_places                                                 Int                     @default(2) @db.SmallInt
+  is_active                                                      Boolean                 @default(true)
+  created_at                                                     DateTime                @default(now()) @db.Timestamptz(6)
+  updated_at                                                     DateTime                @default(now()) @db.Timestamptz(6)
+  billing_customers                                              billing_customers[]
+  countries                                                      countries[]
+  coupons                                                        coupons[]
+  credit_notes                                                   credit_notes[]
+  currency_rates_currency_rates_base_currency_codeTocurrencies   currency_rates[]        @relation("currency_rates_base_currency_codeTocurrencies")
+  currency_rates_currency_rates_target_currency_codeTocurrencies currency_rates[]        @relation("currency_rates_target_currency_codeTocurrencies")
+  invoices                                                       invoices[]
+  payments                                                       payments[]
+  plan_addon_prices                                              plan_addon_prices[]
+  plan_prices                                                    plan_prices[]
+  platform_settings                                              platform_settings[]
+  refunds                                                        refunds[]
+  subscriptions                                                  subscriptions[]
+  tenant_usage_packages                                          tenant_usage_packages[]
+  tenants                                                        tenants[]
+  usage_overages                                                 usage_overages[]
+  usage_pricing_rules                                            usage_pricing_rules[]
+  usage_records                                                  usage_records[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model currency_rates {
+  id                                                         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  base_currency_code                                         String     @db.Char(3)
+  target_currency_code                                       String     @db.Char(3)
+  rate                                                       Decimal    @db.Decimal(18, 8)
+  effective_from                                             DateTime   @db.Timestamptz(6)
+  effective_to                                               DateTime?  @db.Timestamptz(6)
+  created_at                                                 DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at                                                 DateTime   @default(now()) @db.Timestamptz(6)
+  currencies_currency_rates_base_currency_codeTocurrencies   currencies @relation("currency_rates_base_currency_codeTocurrencies", fields: [base_currency_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  currencies_currency_rates_target_currency_codeTocurrencies currencies @relation("currency_rates_target_currency_codeTocurrencies", fields: [target_currency_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([base_currency_code, target_currency_code, effective_from])
+  @@index([base_currency_code, target_currency_code, effective_from(sort: Desc)], map: "idx_currency_rates_lookup")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model entitlement_history {
+  id                     String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id              String          @db.Uuid
+  feature_id             String          @db.Uuid
+  action                 String
+  previous_state         Json?
+  new_state              Json?
+  actor_platform_user_id String?         @db.Uuid
+  created_at             DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users         platform_users? @relation(fields: [actor_platform_user_id], references: [id], onUpdate: NoAction)
+  features               features        @relation(fields: [feature_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants                tenants         @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, created_at(sort: Desc)], map: "idx_entitlement_history_tenant")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model feature_categories {
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String     @unique
+  name          String
+  display_order Int        @default(0)
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime   @default(now()) @db.Timestamptz(6)
+  features      features[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model features {
+  id                           String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category_id                  String?                        @db.Uuid
+  product_id                   String?                        @db.Uuid
+  code                         String                         @unique
+  name                         String
+  value_type                   String
+  default_unit                 String?
+  is_active                    Boolean                        @default(true)
+  created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  entitlement_history          entitlement_history[]
+  feature_categories           feature_categories?            @relation(fields: [category_id], references: [id], onUpdate: NoAction)
+  products                     products?                      @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+  plan_addons                  plan_addons[]
+  plan_features                plan_features[]
+  plan_limits                  plan_limits[]
+  tenant_entitlement_overrides tenant_entitlement_overrides[]
+  tenant_entitlements          tenant_entitlements[]
+
+  @@index([product_id, is_active], map: "idx_features_product_active")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model inquiry_history {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  inquiry_id       String           @db.Uuid
+  from_status      String?
+  to_status        String
+  note             String?
+  changed_by       String?          @db.Uuid
+  created_at       DateTime         @default(now()) @db.Timestamptz(6)
+  platform_users   platform_users?  @relation(fields: [changed_by], references: [id], onUpdate: NoAction)
+  public_inquiries public_inquiries @relation(fields: [inquiry_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([inquiry_id, created_at(sort: Desc)], map: "idx_inquiry_history_inquiry")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model invoice_adjustments {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_id      String          @db.Uuid
+  adjustment_type String
+  amount          Decimal         @db.Decimal(18, 4)
+  reason          String
+  created_by      String?         @db.Uuid
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users  platform_users? @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  invoices        invoices        @relation(fields: [invoice_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model invoice_events {
+  id                     String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_id             String          @db.Uuid
+  event_type             String
+  actor_platform_user_id String?         @db.Uuid
+  payload                Json            @default("{}")
+  created_at             DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users         platform_users? @relation(fields: [actor_platform_user_id], references: [id], onUpdate: NoAction)
+  invoices               invoices        @relation(fields: [invoice_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model invoice_line_taxes {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_line_id String        @db.Uuid
+  tax_rate_id     String?       @db.Uuid
+  tax_name        String
+  rate_percent    Decimal       @db.Decimal(7, 4)
+  tax_amount      Decimal       @db.Decimal(18, 4)
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  invoice_lines   invoice_lines @relation(fields: [invoice_line_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tax_rates       tax_rates?    @relation(fields: [tax_rate_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model invoice_lines {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_id         String               @db.Uuid
+  line_type          String
+  description        String
+  quantity           Decimal              @default(1) @db.Decimal(18, 4)
+  unit_amount        Decimal              @default(0) @db.Decimal(18, 4)
+  discount_amount    Decimal              @default(0) @db.Decimal(18, 4)
+  tax_amount         Decimal              @default(0) @db.Decimal(18, 4)
+  line_total         Decimal              @default(0) @db.Decimal(18, 4)
+  period_start       DateTime?            @db.Timestamptz(6)
+  period_end         DateTime?            @db.Timestamptz(6)
+  metadata           Json                 @default("{}")
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  credit_note_lines  credit_note_lines[]
+  invoice_line_taxes invoice_line_taxes[]
+  invoices           invoices             @relation(fields: [invoice_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([invoice_id], map: "idx_invoice_lines_invoice")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model invoice_sequences {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  prefix      String
+  fiscal_year Int
+  last_number BigInt   @default(0)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([prefix, fiscal_year])
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model invoice_taxes {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_id     String     @db.Uuid
+  tax_rate_id    String?    @db.Uuid
+  tax_name       String
+  rate_percent   Decimal    @db.Decimal(7, 4)
+  taxable_amount Decimal    @db.Decimal(18, 4)
+  tax_amount     Decimal    @db.Decimal(18, 4)
+  created_at     DateTime   @default(now()) @db.Timestamptz(6)
+  invoices       invoices   @relation(fields: [invoice_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tax_rates      tax_rates? @relation(fields: [tax_rate_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model invoices {
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  billing_customer_id String                @db.Uuid
+  tenant_id           String                @db.Uuid
+  subscription_id     String?               @db.Uuid
+  invoice_number      String?               @unique
+  invoice_type        String
+  status              String                @default("draft")
+  currency_code       String                @db.Char(3)
+  subtotal_amount     Decimal               @default(0) @db.Decimal(18, 4)
+  discount_amount     Decimal               @default(0) @db.Decimal(18, 4)
+  tax_amount          Decimal               @default(0) @db.Decimal(18, 4)
+  total_amount        Decimal               @default(0) @db.Decimal(18, 4)
+  amount_paid         Decimal               @default(0) @db.Decimal(18, 4)
+  amount_due          Decimal               @default(0) @db.Decimal(18, 4)
+  issued_at           DateTime?             @db.Timestamptz(6)
+  due_at              DateTime?             @db.Timestamptz(6)
+  finalized_at        DateTime?             @db.Timestamptz(6)
+  paid_at             DateTime?             @db.Timestamptz(6)
+  billing_snapshot    Json                  @default("{}")
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime              @default(now()) @db.Timestamptz(6)
+  billing_documents   billing_documents[]
+  coupon_redemptions  coupon_redemptions[]
+  credit_notes        credit_notes[]
+  invoice_adjustments invoice_adjustments[]
+  invoice_events      invoice_events[]
+  invoice_lines       invoice_lines[]
+  invoice_taxes       invoice_taxes[]
+  billing_customers   billing_customers     @relation(fields: [billing_customer_id], references: [id], onUpdate: NoAction)
+  currencies          currencies            @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  subscriptions       subscriptions?        @relation(fields: [subscription_id], references: [id], onUpdate: NoAction)
+  tenants             tenants               @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  payment_allocations payment_allocations[]
+  refunds             refunds[]
+  usage_aggregations  usage_aggregations[]
+  usage_overages      usage_overages[]
+
+  @@index([subscription_id], map: "idx_invoices_sub")
+  @@index([tenant_id, status, issued_at(sort: Desc)], map: "idx_invoices_tenant_status")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model notification_channels {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code       String   @unique
+  name       String
+  is_active  Boolean  @default(true)
+  config     Json     @default("{}")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model notification_delivery_logs {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notification_id     String        @db.Uuid
+  channel_code        String
+  recipient_address   String
+  status              String
+  provider_message_id String?
+  error_message       String?
+  attempted_at        DateTime      @default(now()) @db.Timestamptz(6)
+  notifications       notifications @relation(fields: [notification_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model notification_events {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event_type    String
+  entity_type   String?
+  entity_id     String?         @db.Uuid
+  payload       Json            @default("{}")
+  status        String          @default("pending")
+  created_at    DateTime        @default(now()) @db.Timestamptz(6)
+  processed_at  DateTime?       @db.Timestamptz(6)
+  notifications notifications[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model notification_preferences {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform_user_id String         @db.Uuid
+  event_type       String
+  in_app_enabled   Boolean        @default(true)
+  email_enabled    Boolean        @default(true)
+  created_at       DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime       @default(now()) @db.Timestamptz(6)
+  platform_users   platform_users @relation(fields: [platform_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([platform_user_id, event_type])
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model notification_recipients {
+  id                         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notification_id            String         @db.Uuid
+  recipient_platform_user_id String         @db.Uuid
+  read_at                    DateTime?      @db.Timestamptz(6)
+  archived_at                DateTime?      @db.Timestamptz(6)
+  created_at                 DateTime       @default(now()) @db.Timestamptz(6)
+  notifications              notifications  @relation(fields: [notification_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_users             platform_users @relation(fields: [recipient_platform_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([notification_id, recipient_platform_user_id])
+  @@index([recipient_platform_user_id, read_at, created_at(sort: Desc)], map: "idx_notification_recipients_user_unread")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model notification_templates {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code             String          @unique
+  name             String
+  event_type       String
+  subject_template String
+  body_template    String
+  default_channels String[]        @default(["in_app"])
+  is_active        Boolean         @default(true)
+  created_at       DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime        @default(now()) @db.Timestamptz(6)
+  notifications    notifications[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model notifications {
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event_id                   String?                      @db.Uuid
+  template_id                String?                      @db.Uuid
+  title                      String
+  body                       String
+  severity                   String                       @default("info")
+  action_url                 String?
+  metadata                   Json                         @default("{}")
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  notification_delivery_logs notification_delivery_logs[]
+  notification_recipients    notification_recipients[]
+  notification_events        notification_events?         @relation(fields: [event_id], references: [id], onUpdate: NoAction)
+  notification_templates     notification_templates?      @relation(fields: [template_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model payment_allocations {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payment_id     String          @db.Uuid
+  invoice_id     String          @db.Uuid
+  amount         Decimal         @db.Decimal(18, 4)
+  allocated_at   DateTime        @default(now()) @db.Timestamptz(6)
+  allocated_by   String?         @db.Uuid
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users platform_users? @relation(fields: [allocated_by], references: [id], onUpdate: NoAction)
+  invoices       invoices        @relation(fields: [invoice_id], references: [id], onUpdate: NoAction)
+  payments       payments        @relation(fields: [payment_id], references: [id], onUpdate: NoAction)
+
+  @@index([invoice_id], map: "idx_payment_allocations_invoice")
+  @@index([payment_id], map: "idx_payment_allocations_payment")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model payment_methods {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                   String                   @unique
+  name                   String
+  is_active              Boolean                  @default(true)
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  payments               payments[]
+  tenant_payment_methods tenant_payment_methods[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model payment_provider_accounts {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider_id       String            @db.Uuid
+  account_label     String
+  environment       String
+  public_config     Json              @default("{}")
+  is_default        Boolean           @default(false)
+  is_active         Boolean           @default(true)
+  created_at        DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime          @default(now()) @db.Timestamptz(6)
+  payment_providers payment_providers @relation(fields: [provider_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model payment_providers {
+  id                        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                      String                      @unique
+  name                      String
+  is_active                 Boolean                     @default(true)
+  supports_webhooks         Boolean                     @default(false)
+  supports_refunds          Boolean                     @default(true)
+  created_at                DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime                    @default(now()) @db.Timestamptz(6)
+  payment_provider_accounts payment_provider_accounts[]
+  payment_webhook_events    payment_webhook_events[]
+  payments                  payments[]
+  tenant_payment_methods    tenant_payment_methods[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model payment_transactions {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payment_id              String   @db.Uuid
+  transaction_type        String
+  provider_transaction_id String?
+  amount                  Decimal  @db.Decimal(18, 4)
+  status                  String
+  failure_code            String?
+  failure_message         String?
+  raw_metadata            Json     @default("{}")
+  created_at              DateTime @default(now()) @db.Timestamptz(6)
+  payments                payments @relation(fields: [payment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model payment_webhook_events {
+  id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider_id        String            @db.Uuid
+  external_event_id  String
+  event_type         String
+  signature_verified Boolean           @default(false)
+  processing_status  String            @default("received")
+  retry_count        Int               @default(0)
+  error_message      String?
+  sanitized_payload  Json              @default("{}")
+  processed_at       DateTime?         @db.Timestamptz(6)
+  created_at         DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime          @default(now()) @db.Timestamptz(6)
+  payment_providers  payment_providers @relation(fields: [provider_id], references: [id], onUpdate: NoAction)
+
+  @@unique([provider_id, external_event_id])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model payments {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payment_number       String                 @unique
+  tenant_id            String                 @db.Uuid
+  billing_customer_id  String                 @db.Uuid
+  provider_id          String                 @db.Uuid
+  payment_method_id    String                 @db.Uuid
+  currency_code        String                 @db.Char(3)
+  amount               Decimal                @db.Decimal(18, 4)
+  allocated_amount     Decimal                @default(0) @db.Decimal(18, 4)
+  refunded_amount      Decimal                @default(0) @db.Decimal(18, 4)
+  status               String
+  external_reference   String?
+  received_at          DateTime?              @db.Timestamptz(6)
+  recorded_by          String?                @db.Uuid
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  payment_allocations  payment_allocations[]
+  payment_transactions payment_transactions[]
+  billing_customers    billing_customers      @relation(fields: [billing_customer_id], references: [id], onUpdate: NoAction)
+  currencies           currencies             @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  payment_methods      payment_methods        @relation(fields: [payment_method_id], references: [id], onUpdate: NoAction)
+  payment_providers    payment_providers      @relation(fields: [provider_id], references: [id], onUpdate: NoAction)
+  platform_users       platform_users?        @relation(fields: [recorded_by], references: [id], onUpdate: NoAction)
+  tenants              tenants                @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  refunds              refunds[]
+
+  @@index([tenant_id, status, created_at(sort: Desc)], map: "idx_payments_tenant_status")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_addon_prices {
+  id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  addon_id              String            @db.Uuid
+  billing_interval_code String
+  currency_code         String            @db.Char(3)
+  unit_amount           Decimal           @db.Decimal(18, 4)
+  created_at            DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime          @default(now()) @db.Timestamptz(6)
+  plan_addons           plan_addons       @relation(fields: [addon_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  billing_intervals     billing_intervals @relation(fields: [billing_interval_code], references: [code], onUpdate: NoAction)
+  currencies            currencies        @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+
+  @@unique([addon_id, billing_interval_code, currency_code])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_addons {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_id            String?              @db.Uuid
+  code               String               @unique
+  name               String
+  description        String?
+  feature_id         String?              @db.Uuid
+  quantity_increment Decimal?             @db.Decimal(18, 4)
+  is_public          Boolean              @default(true)
+  is_active          Boolean              @default(true)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  plan_addon_prices  plan_addon_prices[]
+  features           features?            @relation(fields: [feature_id], references: [id], onUpdate: NoAction)
+  plans              plans?               @relation(fields: [plan_id], references: [id], onUpdate: NoAction)
+  subscription_items subscription_items[]
+  tenant_addons      tenant_addons[]
+
+  @@index([plan_id, is_public, is_active], map: "idx_plan_addons_public")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_change_history {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_id         String          @db.Uuid
+  plan_version_id String?         @db.Uuid
+  change_summary  String
+  changed_by      String?         @db.Uuid
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users  platform_users? @relation(fields: [changed_by], references: [id], onUpdate: NoAction)
+  plans           plans           @relation(fields: [plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  plan_versions   plan_versions?  @relation(fields: [plan_version_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_features {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_version_id String        @db.Uuid
+  feature_id      String        @db.Uuid
+  is_enabled      Boolean       @default(true)
+  tier_value      String?
+  display_label   String?
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  features        features      @relation(fields: [feature_id], references: [id], onUpdate: NoAction)
+  plan_versions   plan_versions @relation(fields: [plan_version_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([plan_version_id, feature_id])
+  @@index([plan_version_id, feature_id], map: "idx_plan_features_version")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_limits {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_version_id String        @db.Uuid
+  feature_id      String        @db.Uuid
+  limit_value     Decimal?      @db.Decimal(18, 4)
+  is_unlimited    Boolean       @default(false)
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  features        features      @relation(fields: [feature_id], references: [id], onUpdate: NoAction)
+  plan_versions   plan_versions @relation(fields: [plan_version_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([plan_version_id, feature_id])
+  @@index([plan_version_id, feature_id], map: "idx_plan_limits_version")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_prices {
+  id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_version_id       String            @db.Uuid
+  billing_interval_code String
+  currency_code         String            @db.Char(3)
+  unit_amount           Decimal           @db.Decimal(18, 4)
+  is_active             Boolean           @default(true)
+  created_at            DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime          @default(now()) @db.Timestamptz(6)
+  billing_intervals     billing_intervals @relation(fields: [billing_interval_code], references: [code], onUpdate: NoAction)
+  currencies            currencies        @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  plan_versions         plan_versions     @relation(fields: [plan_version_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([plan_version_id, billing_interval_code, currency_code])
+  @@index([plan_version_id, billing_interval_code, currency_code], map: "idx_plan_prices_version")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_versions {
+  id                                                                            String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_id                                                                       String                   @db.Uuid
+  version_number                                                                Int
+  effective_from                                                                DateTime                 @db.Timestamptz(6)
+  effective_to                                                                  DateTime?                @db.Timestamptz(6)
+  apply_to_existing_subscribers                                                 Boolean                  @default(false)
+  is_active                                                                     Boolean                  @default(true)
+  created_by                                                                    String?                  @db.Uuid
+  created_at                                                                    DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at                                                                    DateTime                 @default(now()) @db.Timestamptz(6)
+  plan_change_history                                                           plan_change_history[]
+  plan_features                                                                 plan_features[]
+  plan_limits                                                                   plan_limits[]
+  plan_prices                                                                   plan_prices[]
+  platform_users                                                                platform_users?          @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  plans                                                                         plans                    @relation(fields: [plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  subscription_changes_subscription_changes_from_plan_version_idToplan_versions subscription_changes[]   @relation("subscription_changes_from_plan_version_idToplan_versions")
+  subscription_changes_subscription_changes_to_plan_version_idToplan_versions   subscription_changes[]   @relation("subscription_changes_to_plan_version_idToplan_versions")
+  subscription_schedules                                                        subscription_schedules[]
+  subscriptions                                                                 subscriptions[]
+  usage_pricing_rules                                                           usage_pricing_rules[]
+
+  @@unique([plan_id, version_number])
+  @@index([plan_id, effective_from(sort: Desc)], map: "idx_plan_versions_active", where: raw("(is_active = true)"))
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plans {
+  id                           String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                         String                         @unique
+  name                         String
+  slug                         String                         @unique
+  description                  String?
+  pricing_model                String
+  is_public                    Boolean                        @default(false)
+  is_featured                  Boolean                        @default(false)
+  trial_days                   Int                            @default(0)
+  status                       String                         @default("draft")
+  display_order                Int                            @default(0)
+  translations                 Json                           @default("{}")
+  deleted_at                   DateTime?                      @db.Timestamptz(6)
+  created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  plan_addons                  plan_addons[]
+  plan_change_history          plan_change_history[]
+  plan_versions                plan_versions[]
+  subscriptions                subscriptions[]
+  tenant_registration_requests tenant_registration_requests[]
+
+  @@index([display_order, name], map: "idx_plans_public", where: raw("((is_public = true) AND (deleted_at IS NULL))"))
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_audit_logs {
+  id                     String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor_platform_user_id String?         @db.Uuid
+  actor_role_code        String?
+  action                 String
+  module_code            String
+  entity_type            String
+  entity_id              String?
+  ip_address             String?         @db.Inet
+  user_agent             String?
+  correlation_id         String?         @db.Uuid
+  before_data            Json?
+  after_data             Json?
+  metadata               Json            @default("{}")
+  created_at             DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users         platform_users? @relation(fields: [actor_platform_user_id], references: [id], onUpdate: NoAction)
+
+  @@index([actor_platform_user_id, created_at(sort: Desc)], map: "idx_platform_audit_logs_actor")
+  @@index([correlation_id], map: "idx_platform_audit_logs_correlation", where: raw("(correlation_id IS NOT NULL)"))
+  @@index([created_at(sort: Desc)], map: "idx_platform_audit_logs_created_at")
+  @@index([entity_type, entity_id], map: "idx_platform_audit_logs_entity")
+  @@index([module_code, action, created_at(sort: Desc)], map: "idx_platform_audit_logs_module_action")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_modules {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                 String                 @unique
+  name                 String
+  display_order        Int                    @default(0)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  platform_permissions platform_permissions[]
+  platform_screens     platform_screens[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_permissions {
+  id                                 String                               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  module_id                          String                               @db.Uuid
+  code                               String                               @unique
+  action                             String
+  description                        String?
+  created_at                         DateTime                             @default(now()) @db.Timestamptz(6)
+  updated_at                         DateTime                             @default(now()) @db.Timestamptz(6)
+  platform_modules                   platform_modules                     @relation(fields: [module_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_role_permissions          platform_role_permissions[]
+  platform_user_permission_overrides platform_user_permission_overrides[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_role_permissions {
+  role_id              String               @db.Uuid
+  permission_id        String               @db.Uuid
+  platform_permissions platform_permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_roles       platform_roles       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([role_id, permission_id])
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_roles {
+  id                        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                      String                      @unique
+  name                      String
+  description               String?
+  is_system                 Boolean                     @default(true)
+  is_active                 Boolean                     @default(true)
+  created_at                DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime                    @default(now()) @db.Timestamptz(6)
+  platform_role_permissions platform_role_permissions[]
+  platform_user_roles       platform_user_roles[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_screens {
+  id                       String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  module_id                String           @db.Uuid
+  code                     String           @unique
+  route_path               String
+  title                    String
+  required_permission_code String?
+  display_order            Int              @default(0)
+  is_sidebar_visible       Boolean          @default(true)
+  created_at               DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime         @default(now()) @db.Timestamptz(6)
+  platform_modules         platform_modules @relation(fields: [module_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([module_id, display_order], map: "idx_platform_screens_module")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_settings {
+  id                           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  setting_key                  String          @unique @default("default")
+  platform_name                String          @default("BlueWave Tech")
+  logo_url                     String?
+  default_currency_code        String          @default("USD") @db.Char(3)
+  default_timezone             String          @default("UTC")
+  default_locale               String          @default("en")
+  supported_locales            String[]        @default(["en"])
+  default_trial_days           Int             @default(14)
+  grace_period_days            Int             @default(7)
+  payment_retry_max_attempts   Int             @default(3)
+  payment_retry_interval_hours Int             @default(24)
+  cancellation_policy          String          @default("end_of_period")
+  default_invoice_due_days     Int             @default(14)
+  invoice_number_prefix        String          @default("BW-INV-")
+  default_tax_rate_id          String?         @db.Uuid
+  support_email                String          @default("support@bluewavetech.io")
+  support_phone                String?
+  email_from_name              String          @default("BlueWave Tech")
+  email_from_address           String          @default("noreply@bluewavetech.io")
+  usage_overage_policy         String          @default("bill_overage")
+  updated_by                   String?         @db.Uuid
+  created_at                   DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime        @default(now()) @db.Timestamptz(6)
+  currencies                   currencies      @relation(fields: [default_currency_code], references: [code], onDelete: NoAction, onUpdate: NoAction, map: "fk_platform_settings_default_currency")
+  tax_rates                    tax_rates?      @relation(fields: [default_tax_rate_id], references: [id], onUpdate: NoAction, map: "fk_platform_settings_default_tax_rate")
+  platform_users               platform_users? @relation(fields: [updated_by], references: [id], onUpdate: NoAction, map: "fk_platform_settings_updated_by")
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_user_permission_overrides {
+  id                                                                                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform_user_id                                                                   String               @db.Uuid
+  permission_id                                                                      String               @db.Uuid
+  effect                                                                             String
+  reason                                                                             String
+  expires_at                                                                         DateTime?            @db.Timestamptz(6)
+  granted_by                                                                         String?              @db.Uuid
+  created_at                                                                         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                                                                         DateTime             @default(now()) @db.Timestamptz(6)
+  platform_users_platform_user_permission_overrides_granted_byToplatform_users       platform_users?      @relation("platform_user_permission_overrides_granted_byToplatform_users", fields: [granted_by], references: [id], onUpdate: NoAction)
+  platform_permissions                                                               platform_permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_users_platform_user_permission_overrides_platform_user_idToplatform_users platform_users       @relation("platform_user_permission_overrides_platform_user_idToplatform_users", fields: [platform_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([platform_user_id, permission_id], map: "platform_user_permission_over_platform_user_id_permission_i_key")
+  @@index([platform_user_id, permission_id], map: "idx_platform_user_perm_overrides_user")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_user_roles {
+  id                                                                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform_user_id                                                    String          @db.Uuid
+  role_id                                                             String          @db.Uuid
+  assigned_by                                                         String?         @db.Uuid
+  assigned_at                                                         DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users_platform_user_roles_assigned_byToplatform_users      platform_users? @relation("platform_user_roles_assigned_byToplatform_users", fields: [assigned_by], references: [id], onUpdate: NoAction)
+  platform_users_platform_user_roles_platform_user_idToplatform_users platform_users  @relation("platform_user_roles_platform_user_idToplatform_users", fields: [platform_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_roles                                                      platform_roles  @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([platform_user_id, role_id])
+  @@index([platform_user_id, role_id], map: "idx_platform_user_roles_user")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model platform_users {
+  id                                                                                                     String                                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auth_user_id                                                                                           String                                @unique @db.Uuid
+  email                                                                                                  String                                @unique
+  full_name                                                                                              String
+  avatar_url                                                                                             String?
+  status                                                                                                 String                                @default("active")
+  is_active                                                                                              Boolean                               @default(true)
+  last_login_at                                                                                          DateTime?                             @db.Timestamptz(6)
+  created_at                                                                                             DateTime                              @default(now()) @db.Timestamptz(6)
+  updated_at                                                                                             DateTime                              @default(now()) @db.Timestamptz(6)
+  entitlement_history                                                                                    entitlement_history[]
+  inquiry_history                                                                                        inquiry_history[]
+  invoice_adjustments                                                                                    invoice_adjustments[]
+  invoice_events                                                                                         invoice_events[]
+  notification_preferences                                                                               notification_preferences[]
+  notification_recipients                                                                                notification_recipients[]
+  payment_allocations                                                                                    payment_allocations[]
+  payments                                                                                               payments[]
+  plan_change_history                                                                                    plan_change_history[]
+  plan_versions                                                                                          plan_versions[]
+  platform_audit_logs                                                                                    platform_audit_logs[]
+  platform_settings                                                                                      platform_settings[]
+  platform_user_permission_overrides_platform_user_permission_overrides_granted_byToplatform_users       platform_user_permission_overrides[]  @relation("platform_user_permission_overrides_granted_byToplatform_users")
+  platform_user_permission_overrides_platform_user_permission_overrides_platform_user_idToplatform_users platform_user_permission_overrides[]  @relation("platform_user_permission_overrides_platform_user_idToplatform_users")
+  platform_user_roles_platform_user_roles_assigned_byToplatform_users                                    platform_user_roles[]                 @relation("platform_user_roles_assigned_byToplatform_users")
+  platform_user_roles_platform_user_roles_platform_user_idToplatform_users                               platform_user_roles[]                 @relation("platform_user_roles_platform_user_idToplatform_users")
+  product_status_history                                                                                 product_status_history[]
+  public_inquiries                                                                                       public_inquiries[]
+  public_site_settings                                                                                   public_site_settings[]
+  refunds                                                                                                refunds[]
+  subscription_cancellations                                                                             subscription_cancellations[]
+  subscription_changes                                                                                   subscription_changes[]
+  subscription_history                                                                                   subscription_history[]
+  subscription_pauses                                                                                    subscription_pauses[]
+  support_assignments_support_assignments_assigned_byToplatform_users                                    support_assignments[]                 @relation("support_assignments_assigned_byToplatform_users")
+  support_assignments_support_assignments_from_platform_user_idToplatform_users                          support_assignments[]                 @relation("support_assignments_from_platform_user_idToplatform_users")
+  support_assignments_support_assignments_to_platform_user_idToplatform_users                            support_assignments[]                 @relation("support_assignments_to_platform_user_idToplatform_users")
+  support_ticket_attachments                                                                             support_ticket_attachments[]
+  support_ticket_messages                                                                                support_ticket_messages[]
+  support_tickets_support_tickets_assigned_toToplatform_users                                            support_tickets[]                     @relation("support_tickets_assigned_toToplatform_users")
+  support_tickets_support_tickets_created_byToplatform_users                                             support_tickets[]                     @relation("support_tickets_created_byToplatform_users")
+  tenant_data_exports                                                                                    tenant_data_exports[]
+  tenant_deletion_requests_tenant_deletion_requests_requested_byToplatform_users                         tenant_deletion_requests[]            @relation("tenant_deletion_requests_requested_byToplatform_users")
+  tenant_deletion_requests_tenant_deletion_requests_reviewed_byToplatform_users                          tenant_deletion_requests[]            @relation("tenant_deletion_requests_reviewed_byToplatform_users")
+  tenant_entitlement_overrides                                                                           tenant_entitlement_overrides[]
+  tenant_onboarding_steps                                                                                tenant_onboarding_steps[]
+  tenant_registration_request_history                                                                    tenant_registration_request_history[]
+  tenant_registration_requests                                                                           tenant_registration_requests[]
+  tenant_status_history                                                                                  tenant_status_history[]
+  tenants                                                                                                tenants[]
+
+  @@index([auth_user_id], map: "idx_platform_users_active", where: raw("((is_active = true) AND (status = 'active'::text))"))
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_categories {
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String     @unique
+  name          String
+  slug          String     @unique
+  display_order Int        @default(0)
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime   @default(now()) @db.Timestamptz(6)
+  products      products[]
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_features {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id     String   @db.Uuid
+  title          String
+  description    String?
+  icon_name      String?
+  is_highlighted Boolean  @default(false)
+  display_order  Int      @default(0)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime @default(now()) @db.Timestamptz(6)
+  products       products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([product_id, display_order], map: "idx_product_features_product")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_media {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id    String   @db.Uuid
+  media_type    String
+  url           String
+  alt_text      String?
+  display_order Int      @default(0)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+  products      products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([product_id, display_order], map: "idx_product_media_product")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_modules {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id             String                   @db.Uuid
+  code                   String
+  name                   String
+  description            String?
+  is_core                Boolean                  @default(false)
+  display_order          Int                      @default(0)
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  products               products                 @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenant_product_modules tenant_product_modules[]
+
+  @@unique([product_id, code])
+  @@index([product_id, display_order], map: "idx_product_modules_product")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_screenshots {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id    String   @db.Uuid
+  title         String
+  caption       String?
+  image_url     String
+  display_order Int      @default(0)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+  products      products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([product_id, display_order], map: "idx_product_screenshots_product")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_status_history {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id     String          @db.Uuid
+  from_status    String?
+  to_status      String
+  reason         String?
+  changed_by     String?         @db.Uuid
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users platform_users? @relation(fields: [changed_by], references: [id], onUpdate: NoAction)
+  products       products        @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_versions {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id    String   @unique(map: "idx_product_versions_current", where: raw("(is_current = true)")) @db.Uuid
+  version_tag   String
+  release_notes String?
+  is_current    Boolean  @default(false)
+  released_at   DateTime @default(now()) @db.Timestamptz(6)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+  products      products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([product_id, version_tag])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model products {
+  id                                   String                                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category_id                          String?                                @db.Uuid
+  code                                 String                                 @unique
+  name                                 String
+  slug                                 String                                 @unique
+  short_description                    String
+  detailed_description                 String?
+  logo_url                             String?
+  cover_image_url                      String?
+  product_type                         String
+  status                               String                                 @default("draft")
+  is_public_visible                    Boolean                                @default(false)
+  is_featured                          Boolean                                @default(false)
+  display_order                        Int                                    @default(0)
+  docs_url                             String?
+  demo_url                             String?
+  translations                         Json                                   @default("{}")
+  deleted_at                           DateTime?                              @db.Timestamptz(6)
+  created_at                           DateTime                               @default(now()) @db.Timestamptz(6)
+  updated_at                           DateTime                               @default(now()) @db.Timestamptz(6)
+  features                             features[]
+  product_features                     product_features[]
+  product_media                        product_media[]
+  product_modules                      product_modules[]
+  product_screenshots                  product_screenshots[]
+  product_status_history               product_status_history[]
+  product_versions                     product_versions?
+  product_categories                   product_categories?                    @relation(fields: [category_id], references: [id], onUpdate: NoAction)
+  tenant_products                      tenant_products[]
+  tenant_registration_request_products tenant_registration_request_products[]
+  usage_events                         usage_events[]
+  usage_metrics                        usage_metrics[]
+
+  @@index([display_order, name], map: "idx_products_public", where: raw("((is_public_visible = true) AND (deleted_at IS NULL))"))
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model public_inquiries {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  inquiry_code    String            @unique
+  inquiry_type    String
+  full_name       String
+  email           String
+  phone           String?
+  company_name    String?
+  subject         String
+  message         String
+  status          String            @default("new")
+  assigned_to     String?           @db.Uuid
+  source_ip       String?           @db.Inet
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  inquiry_history inquiry_history[]
+  platform_users  platform_users?   @relation(fields: [assigned_to], references: [id], onUpdate: NoAction)
+
+  @@index([status, created_at(sort: Desc)], map: "idx_public_inquiries_status_created")
+  @@index([inquiry_type, created_at(sort: Desc)], map: "idx_public_inquiries_type_created")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model public_services {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                 String   @unique
+  title                String
+  slug                 String   @unique
+  short_description    String
+  detailed_description String?
+  icon_name            String   @default("Layers")
+  deliverables         Json     @default("[]")
+  is_public_visible    Boolean  @default(true)
+  is_featured          Boolean  @default(false)
+  display_order        Int      @default(0)
+  translations         Json     @default("{}")
+  created_at           DateTime @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([is_public_visible, display_order], map: "idx_public_services_visible_order")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model public_site_settings {
+  id                       String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  setting_key              String          @unique @default("default")
+  brand_name               String          @default("BlueWave Tech")
+  hero_badge               String          @default("Enterprise Operations & Built-In Shipping")
+  hero_title               String          @default("Run every store, warehouse, clinic, and delivery fleet from one control plane.")
+  hero_subtitle            String          @default("BlueWave Tech unifies Inventory, POS, ERP, and built-in shipping & logistics with real-time metering, automated billing, and multi-tenant scale.")
+  hero_primary_cta_label   String          @default("Request Workspace")
+  hero_secondary_cta_label String          @default("Explore Products")
+  shipping_highlight       Json            @default("{\"title\": \"Built-In Shipping & Delivery Engine\", \"subtitle\": \"Dispatch, carrier orchestration, live tracking, and metered shipment billing natively embedded.\", \"highlights\": [\"Automated dispatch & fleet routing\", \"Real-time tracking requests\", \"Included allowances + transparent overage metering\"]}")
+  about_title              String          @default("Built for ambitious multi-branch operators.")
+  about_summary            String          @default("BlueWave Tech powers retail, hospitality, healthcare, property, and logistics businesses across the region with modular SaaS software.")
+  contact_email            String          @default("hello@bluewavetech.io")
+  contact_phone            String?
+  office_address           String?
+  social_links             Json            @default("{}")
+  seo_title                String          @default("BlueWave Tech | Modular SaaS Platform & Built-In Shipping")
+  seo_description          String          @default("Enterprise Inventory, POS, ERP, Clinic, Gym, Property, and Built-In Shipping & Delivery SaaS platform.")
+  show_public_customers    Boolean         @default(true)
+  translations             Json            @default("{}")
+  updated_by               String?         @db.Uuid
+  created_at               DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users           platform_users? @relation(fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model refunds {
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  refund_number      String          @unique
+  payment_id         String          @db.Uuid
+  invoice_id         String?         @db.Uuid
+  amount             Decimal         @db.Decimal(18, 4)
+  currency_code      String          @db.Char(3)
+  status             String          @default("pending")
+  reason             String
+  external_refund_id String?
+  processed_by       String?         @db.Uuid
+  processed_at       DateTime?       @db.Timestamptz(6)
+  created_at         DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime        @default(now()) @db.Timestamptz(6)
+  currencies         currencies      @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  invoices           invoices?       @relation(fields: [invoice_id], references: [id], onUpdate: NoAction)
+  payments           payments        @relation(fields: [payment_id], references: [id], onUpdate: NoAction)
+  platform_users     platform_users? @relation(fields: [processed_by], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_cancellations {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id String          @db.Uuid
+  cancel_mode     String
+  reason_code     String?
+  reason_note     String?
+  requested_by    String?         @db.Uuid
+  effective_at    DateTime        @db.Timestamptz(6)
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users  platform_users? @relation(fields: [requested_by], references: [id], onUpdate: NoAction)
+  subscriptions   subscriptions   @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_changes {
+  id                                                                     String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id                                                        String          @db.Uuid
+  change_type                                                            String
+  from_plan_version_id                                                   String?         @db.Uuid
+  to_plan_version_id                                                     String?         @db.Uuid
+  effective_at                                                           DateTime        @db.Timestamptz(6)
+  proration_amount                                                       Decimal         @default(0) @db.Decimal(18, 4)
+  created_by                                                             String?         @db.Uuid
+  created_at                                                             DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at                                                             DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users                                                         platform_users? @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  plan_versions_subscription_changes_from_plan_version_idToplan_versions plan_versions?  @relation("subscription_changes_from_plan_version_idToplan_versions", fields: [from_plan_version_id], references: [id], onUpdate: NoAction)
+  subscriptions                                                          subscriptions   @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  plan_versions_subscription_changes_to_plan_version_idToplan_versions   plan_versions?  @relation("subscription_changes_to_plan_version_idToplan_versions", fields: [to_plan_version_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_discounts {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id String        @db.Uuid
+  coupon_id       String?       @db.Uuid
+  discount_type   String
+  discount_value  Decimal       @db.Decimal(18, 4)
+  starts_at       DateTime      @default(now()) @db.Timestamptz(6)
+  ends_at         DateTime?     @db.Timestamptz(6)
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  coupons         coupons?      @relation(fields: [coupon_id], references: [id], onUpdate: NoAction, map: "fk_subscription_discounts_coupon_id")
+  subscriptions   subscriptions @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_history {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id String          @db.Uuid
+  from_status     String?
+  to_status       String
+  note            String?
+  changed_by      String?         @db.Uuid
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users  platform_users? @relation(fields: [changed_by], references: [id], onUpdate: NoAction)
+  subscriptions   subscriptions   @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_items {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id String        @db.Uuid
+  item_type       String
+  addon_id        String?       @db.Uuid
+  quantity        Decimal       @default(1) @db.Decimal(18, 4)
+  unit_amount     Decimal       @db.Decimal(18, 4)
+  is_active       Boolean       @default(true)
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  plan_addons     plan_addons?  @relation(fields: [addon_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  subscriptions   subscriptions @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([subscription_id], map: "idx_subscription_items_sub")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_pauses {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id     String          @db.Uuid
+  paused_at           DateTime        @default(now()) @db.Timestamptz(6)
+  resume_scheduled_at DateTime?       @db.Timestamptz(6)
+  resumed_at          DateTime?       @db.Timestamptz(6)
+  reason              String?
+  paused_by           String?         @db.Uuid
+  created_at          DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users      platform_users? @relation(fields: [paused_by], references: [id], onUpdate: NoAction)
+  subscriptions       subscriptions   @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_schedules {
+  id                           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id              String            @db.Uuid
+  target_plan_version_id       String            @db.Uuid
+  target_billing_interval_code String
+  scheduled_effective_at       DateTime          @db.Timestamptz(6)
+  status                       String            @default("scheduled")
+  created_at                   DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime          @default(now()) @db.Timestamptz(6)
+  subscriptions                subscriptions     @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  billing_intervals            billing_intervals @relation(fields: [target_billing_interval_code], references: [code], onUpdate: NoAction)
+  plan_versions                plan_versions     @relation(fields: [target_plan_version_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscription_trials {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id String        @db.Uuid
+  trial_starts_at DateTime      @db.Timestamptz(6)
+  trial_ends_at   DateTime      @db.Timestamptz(6)
+  converted_at    DateTime?     @db.Timestamptz(6)
+  expired_at      DateTime?     @db.Timestamptz(6)
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  subscriptions   subscriptions @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subscriptions {
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                  String                       @unique(map: "idx_subscriptions_one_primary_active", where: raw("((is_primary = true) AND (status = ANY (ARRAY['incomplete'::text, 'trialing'::text, 'active'::text, 'past_due'::text, 'paused'::text])))")) @db.Uuid
+  plan_id                    String                       @db.Uuid
+  plan_version_id            String                       @db.Uuid
+  billing_interval_code      String
+  currency_code              String                       @db.Char(3)
+  is_primary                 Boolean                      @default(true)
+  status                     String
+  current_period_start       DateTime                     @db.Timestamptz(6)
+  current_period_end         DateTime                     @db.Timestamptz(6)
+  trial_start_at             DateTime?                    @db.Timestamptz(6)
+  trial_end_at               DateTime?                    @db.Timestamptz(6)
+  grace_until                DateTime?                    @db.Timestamptz(6)
+  cancel_at_period_end       Boolean                      @default(false)
+  cancelled_at               DateTime?                    @db.Timestamptz(6)
+  ended_at                   DateTime?                    @db.Timestamptz(6)
+  proration_behavior         String                       @default("create_prorations")
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  coupon_redemptions         coupon_redemptions[]
+  invoices                   invoices[]
+  subscription_cancellations subscription_cancellations[]
+  subscription_changes       subscription_changes[]
+  subscription_discounts     subscription_discounts[]
+  subscription_history       subscription_history[]
+  subscription_items         subscription_items[]
+  subscription_pauses        subscription_pauses[]
+  subscription_schedules     subscription_schedules[]
+  subscription_trials        subscription_trials[]
+  billing_intervals          billing_intervals            @relation(fields: [billing_interval_code], references: [code], onUpdate: NoAction)
+  currencies                 currencies                   @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  plans                      plans                        @relation(fields: [plan_id], references: [id], onUpdate: NoAction)
+  plan_versions              plan_versions                @relation(fields: [plan_version_id], references: [id], onUpdate: NoAction)
+  tenants                    tenants                      @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  tenant_addons              tenant_addons[]
+
+  @@index([tenant_id, status], map: "idx_subscriptions_tenant_status")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model support_assignments {
+  id                                                                       String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticket_id                                                                String          @db.Uuid
+  from_platform_user_id                                                    String?         @db.Uuid
+  to_platform_user_id                                                      String?         @db.Uuid
+  assigned_by                                                              String?         @db.Uuid
+  note                                                                     String?
+  created_at                                                               DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users_support_assignments_assigned_byToplatform_users           platform_users? @relation("support_assignments_assigned_byToplatform_users", fields: [assigned_by], references: [id], onUpdate: NoAction)
+  platform_users_support_assignments_from_platform_user_idToplatform_users platform_users? @relation("support_assignments_from_platform_user_idToplatform_users", fields: [from_platform_user_id], references: [id], onUpdate: NoAction)
+  support_tickets                                                          support_tickets @relation(fields: [ticket_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_users_support_assignments_to_platform_user_idToplatform_users   platform_users? @relation("support_assignments_to_platform_user_idToplatform_users", fields: [to_platform_user_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model support_categories {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code            String            @unique
+  name            String
+  description     String?
+  is_active       Boolean           @default(true)
+  display_order   Int               @default(0)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  support_tickets support_tickets[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model support_priorities {
+  id                   String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                 String                @unique
+  name                 String
+  severity_rank        Int                   @default(3)
+  color_token          String                @default("neutral")
+  is_active            Boolean               @default(true)
+  created_at           DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime              @default(now()) @db.Timestamptz(6)
+  support_sla_policies support_sla_policies?
+  support_tickets      support_tickets[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model support_sla_policies {
+  id                     String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                   String             @unique
+  name                   String
+  priority_id            String             @unique @db.Uuid
+  first_response_minutes Int
+  resolution_minutes     Int
+  is_active              Boolean            @default(true)
+  created_at             DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime           @default(now()) @db.Timestamptz(6)
+  support_priorities     support_priorities @relation(fields: [priority_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  support_tickets        support_tickets[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model support_ticket_attachments {
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticket_id               String                   @db.Uuid
+  message_id              String?                  @db.Uuid
+  file_name               String
+  mime_type               String
+  byte_size               BigInt
+  storage_path            String
+  uploaded_by             String?                  @db.Uuid
+  created_at              DateTime                 @default(now()) @db.Timestamptz(6)
+  support_ticket_messages support_ticket_messages? @relation(fields: [message_id], references: [id], onUpdate: NoAction)
+  support_tickets         support_tickets          @relation(fields: [ticket_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_users          platform_users?          @relation(fields: [uploaded_by], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model support_ticket_messages {
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticket_id                  String                       @db.Uuid
+  author_type                String
+  author_platform_user_id    String?                      @db.Uuid
+  author_name                String
+  body                       String
+  is_internal_note           Boolean                      @default(false)
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  support_ticket_attachments support_ticket_attachments[]
+  platform_users             platform_users?              @relation(fields: [author_platform_user_id], references: [id], onUpdate: NoAction)
+  support_tickets            support_tickets              @relation(fields: [ticket_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([ticket_id, created_at], map: "idx_support_ticket_messages_ticket_created")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model support_tickets {
+  id                                                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticket_number                                              String                       @unique
+  tenant_id                                                  String?                      @db.Uuid
+  category_id                                                String                       @db.Uuid
+  priority_id                                                String                       @db.Uuid
+  sla_policy_id                                              String?                      @db.Uuid
+  subject                                                    String
+  requester_name                                             String
+  requester_email                                            String
+  status                                                     String                       @default("open")
+  assigned_to                                                String?                      @db.Uuid
+  first_response_due_at                                      DateTime?                    @db.Timestamptz(6)
+  resolution_due_at                                          DateTime?                    @db.Timestamptz(6)
+  first_responded_at                                         DateTime?                    @db.Timestamptz(6)
+  resolved_at                                                DateTime?                    @db.Timestamptz(6)
+  closed_at                                                  DateTime?                    @db.Timestamptz(6)
+  sla_breached                                               Boolean                      @default(false)
+  created_by                                                 String?                      @db.Uuid
+  created_at                                                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                                                 DateTime                     @default(now()) @db.Timestamptz(6)
+  support_assignments                                        support_assignments[]
+  support_ticket_attachments                                 support_ticket_attachments[]
+  support_ticket_messages                                    support_ticket_messages[]
+  platform_users_support_tickets_assigned_toToplatform_users platform_users?              @relation("support_tickets_assigned_toToplatform_users", fields: [assigned_to], references: [id], onUpdate: NoAction)
+  support_categories                                         support_categories           @relation(fields: [category_id], references: [id], onUpdate: NoAction)
+  platform_users_support_tickets_created_byToplatform_users  platform_users?              @relation("support_tickets_created_byToplatform_users", fields: [created_by], references: [id], onUpdate: NoAction)
+  support_priorities                                         support_priorities           @relation(fields: [priority_id], references: [id], onUpdate: NoAction)
+  support_sla_policies                                       support_sla_policies?        @relation(fields: [sla_policy_id], references: [id], onUpdate: NoAction)
+  tenants                                                    tenants?                     @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@index([assigned_to, status], map: "idx_support_tickets_assigned")
+  @@index([status, resolution_due_at], map: "idx_support_tickets_status_due")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_jurisdictions {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code       String      @unique
+  name       String
+  country_id String?     @db.Uuid
+  created_at DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at DateTime    @default(now()) @db.Timestamptz(6)
+  countries  countries?  @relation(fields: [country_id], references: [id], onUpdate: NoAction)
+  tax_rates  tax_rates[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_rates {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jurisdiction_id    String               @db.Uuid
+  code               String               @unique
+  name               String
+  rate_percent       Decimal              @db.Decimal(7, 4)
+  is_inclusive       Boolean              @default(false)
+  is_active          Boolean              @default(true)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  invoice_line_taxes invoice_line_taxes[]
+  invoice_taxes      invoice_taxes[]
+  platform_settings  platform_settings[]
+  tax_jurisdictions  tax_jurisdictions    @relation(fields: [jurisdiction_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_addons {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String         @db.Uuid
+  subscription_id String?        @db.Uuid
+  addon_id        String         @db.Uuid
+  quantity        Decimal        @default(1) @db.Decimal(18, 4)
+  status          String         @default("active")
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime       @default(now()) @db.Timestamptz(6)
+  subscriptions   subscriptions? @relation(fields: [subscription_id], references: [id], onUpdate: NoAction, map: "fk_tenant_addons_subscription_id")
+  plan_addons     plan_addons    @relation(fields: [addon_id], references: [id], onUpdate: NoAction)
+  tenants         tenants        @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, status], map: "idx_tenant_addons_tenant_status")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_business_activities {
+  tenant_id            String              @db.Uuid
+  business_activity_id String              @db.Uuid
+  is_primary           Boolean             @default(false)
+  created_at           DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime            @default(now()) @db.Timestamptz(6)
+  business_activities  business_activities @relation(fields: [business_activity_id], references: [id], onUpdate: NoAction)
+  tenants              tenants             @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([tenant_id, business_activity_id])
+  @@index([business_activity_id], map: "idx_tenant_business_activities_activity")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_contacts {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id            String   @db.Uuid
+  full_name            String
+  email                String
+  phone                String?
+  role_title           String?
+  is_primary_owner     Boolean  @default(false)
+  is_billing_contact   Boolean  @default(false)
+  is_technical_contact Boolean  @default(false)
+  created_at           DateTime @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime @default(now()) @db.Timestamptz(6)
+  tenants              tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id], map: "idx_tenant_contacts_tenant")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_data_exports {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String          @db.Uuid
+  requested_by   String?         @db.Uuid
+  status         String          @default("queued")
+  storage_path   String?
+  expires_at     DateTime?       @db.Timestamptz(6)
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users platform_users? @relation(fields: [requested_by], references: [id], onUpdate: NoAction)
+  tenants        tenants         @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_deletion_requests {
+  id                                                                   String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                            String          @db.Uuid
+  requested_by                                                         String?         @db.Uuid
+  reason                                                               String
+  status                                                               String          @default("pending")
+  scheduled_for                                                        DateTime?       @db.Timestamptz(6)
+  reviewed_by                                                          String?         @db.Uuid
+  reviewed_at                                                          DateTime?       @db.Timestamptz(6)
+  created_at                                                           DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at                                                           DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users_tenant_deletion_requests_requested_byToplatform_users platform_users? @relation("tenant_deletion_requests_requested_byToplatform_users", fields: [requested_by], references: [id], onUpdate: NoAction)
+  platform_users_tenant_deletion_requests_reviewed_byToplatform_users  platform_users? @relation("tenant_deletion_requests_reviewed_byToplatform_users", fields: [reviewed_by], references: [id], onUpdate: NoAction)
+  tenants                                                              tenants         @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_deployments {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id           String    @unique @db.Uuid
+  deployment_mode     String    @default("manual_pending")
+  external_company_id BigInt?
+  database_ref        String?
+  provision_status    String    @default("pending")
+  provisioned_at      DateTime? @db.Timestamptz(6)
+  last_error          String?
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(6)
+  tenants             tenants   @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_domains {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id           String    @db.Uuid
+  domain              String    @unique
+  is_primary          Boolean   @default(false)
+  verification_status String    @default("pending")
+  verified_at         DateTime? @db.Timestamptz(6)
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(6)
+  tenants             tenants   @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, is_primary(sort: Desc)], map: "idx_tenant_domains_tenant")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_entitlement_overrides {
+  id                    String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id             String         @db.Uuid
+  feature_id            String         @db.Uuid
+  override_is_enabled   Boolean?
+  override_limit_value  Decimal?       @db.Decimal(18, 4)
+  override_is_unlimited Boolean?
+  reason                String
+  starts_at             DateTime       @default(now()) @db.Timestamptz(6)
+  expires_at            DateTime?      @db.Timestamptz(6)
+  revoked_at            DateTime?      @db.Timestamptz(6)
+  granted_by            String         @db.Uuid
+  created_at            DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime       @default(now()) @db.Timestamptz(6)
+  features              features       @relation(fields: [feature_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  platform_users        platform_users @relation(fields: [granted_by], references: [id], onUpdate: NoAction)
+  tenants               tenants        @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, feature_id, starts_at, expires_at], map: "idx_tenant_overrides_active", where: raw("(revoked_at IS NULL)"))
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_entitlements {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String   @db.Uuid
+  feature_id   String   @db.Uuid
+  feature_code String
+  is_enabled   Boolean  @default(false)
+  limit_value  Decimal? @db.Decimal(18, 4)
+  is_unlimited Boolean  @default(false)
+  tier_value   String?
+  source       String
+  resolved_at  DateTime @default(now()) @db.Timestamptz(6)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime @default(now()) @db.Timestamptz(6)
+  features     features @relation(fields: [feature_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants      tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, feature_id])
+  @@index([tenant_id, feature_code], map: "idx_tenant_entitlements_tenant_code")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_metadata {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String   @db.Uuid
+  meta_key   String
+  meta_value Json     @default("{}")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  tenants    tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, meta_key])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_onboarding_steps {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String          @db.Uuid
+  step_code      String
+  title          String
+  status         String          @default("pending")
+  step_order     Int             @default(0)
+  completed_at   DateTime?       @db.Timestamptz(6)
+  completed_by   String?         @db.Uuid
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users platform_users? @relation(fields: [completed_by], references: [id], onUpdate: NoAction)
+  tenants        tenants         @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, step_code])
+  @@index([tenant_id, step_order], map: "idx_tenant_onboarding_steps_tenant")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_payment_methods {
+  id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String            @db.Uuid
+  provider_id        String            @db.Uuid
+  payment_method_id  String            @db.Uuid
+  provider_token_ref String?
+  masked_label       String
+  expiry_month       Int?              @db.SmallInt
+  expiry_year        Int?              @db.SmallInt
+  is_default         Boolean           @default(false)
+  is_active          Boolean           @default(true)
+  created_at         DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime          @default(now()) @db.Timestamptz(6)
+  payment_methods    payment_methods   @relation(fields: [payment_method_id], references: [id], onUpdate: NoAction)
+  payment_providers  payment_providers @relation(fields: [provider_id], references: [id], onUpdate: NoAction)
+  tenants            tenants           @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_product_modules {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_product_id String          @db.Uuid
+  product_module_id String          @db.Uuid
+  is_enabled        Boolean         @default(true)
+  created_at        DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime        @default(now()) @db.Timestamptz(6)
+  product_modules   product_modules @relation(fields: [product_module_id], references: [id], onUpdate: NoAction)
+  tenant_products   tenant_products @relation(fields: [tenant_product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_product_id, product_module_id])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_products {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id              String                   @db.Uuid
+  product_id             String                   @db.Uuid
+  status                 String                   @default("pending")
+  enabled_at             DateTime?                @db.Timestamptz(6)
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  tenant_product_modules tenant_product_modules[]
+  products               products                 @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+  tenants                tenants                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, product_id])
+  @@index([tenant_id, product_id], map: "idx_tenant_products_tenant")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_registration_attachments {
+  id                           String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  request_id                   String                       @db.Uuid
+  file_name                    String
+  mime_type                    String
+  byte_size                    BigInt
+  storage_path                 String
+  created_at                   DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                     @default(now()) @db.Timestamptz(6)
+  tenant_registration_requests tenant_registration_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([request_id], map: "idx_reg_attachments_request")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_registration_request_activities {
+  request_id                   String                       @db.Uuid
+  business_activity_id         String                       @db.Uuid
+  created_at                   DateTime                     @default(now()) @db.Timestamptz(6)
+  business_activities          business_activities          @relation(fields: [business_activity_id], references: [id], onUpdate: NoAction, map: "tenant_registration_request_activitie_business_activity_id_fkey")
+  tenant_registration_requests tenant_registration_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([request_id, business_activity_id])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_registration_request_history {
+  id                           String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  request_id                   String                       @db.Uuid
+  from_status                  String?
+  to_status                    String
+  note                         String?
+  changed_by                   String?                      @db.Uuid
+  created_at                   DateTime                     @default(now()) @db.Timestamptz(6)
+  platform_users               platform_users?              @relation(fields: [changed_by], references: [id], onUpdate: NoAction)
+  tenant_registration_requests tenant_registration_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([request_id, created_at(sort: Desc)], map: "idx_reg_req_history_request")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_registration_request_products {
+  request_id                   String                       @db.Uuid
+  product_id                   String                       @db.Uuid
+  created_at                   DateTime                     @default(now()) @db.Timestamptz(6)
+  products                     products                     @relation(fields: [product_id], references: [id], onUpdate: NoAction, map: "fk_reg_req_products_product_id")
+  tenant_registration_requests tenant_registration_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([request_id, product_id])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model tenant_registration_requests {
+  id                                     String                                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  request_code                           String                                   @unique
+  company_name                           String
+  contact_name                           String
+  email                                  String
+  phone                                  String
+  country_id                             String?                                  @db.Uuid
+  employee_count_range                   String?
+  additional_notes                       String?
+  status                                 String                                   @default("pending")
+  rejection_reason                       String?
+  reviewed_by                            String?                                  @db.Uuid
+  reviewed_at                            DateTime?                                @db.Timestamptz(6)
+  approved_tenant_id                     String?                                  @unique @db.Uuid
+  source_ip                              String?                                  @db.Inet
+  created_at                             DateTime                                 @default(now()) @db.Timestamptz(6)
+  updated_at                             DateTime                                 @default(now()) @db.Timestamptz(6)
+  desired_plan_id                        String?                                  @db.Uuid
+  tenant_registration_attachments        tenant_registration_attachments[]
+  tenant_registration_request_activities tenant_registration_request_activities[]
+  tenant_registration_request_history    tenant_registration_request_history[]
+  tenant_registration_request_products   tenant_registration_request_products[]
+  plans                                  plans?                                   @relation(fields: [desired_plan_id], references: [id], onUpdate: NoAction, map: "fk_reg_requests_desired_plan_id")
+  tenants                                tenants?                                 @relation(fields: [approved_tenant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  countries                              countries?                               @relation(fields: [country_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  platform_users                         platform_users?                          @relation(fields: [reviewed_by], references: [id], onUpdate: NoAction)
+
+  @@index([email], map: "idx_reg_requests_email")
+  @@index([status, created_at(sort: Desc)], map: "idx_reg_requests_status_created")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_settings {
+  tenant_id                String   @id @db.Uuid
+  locale                   String   @default("en")
+  invoice_email            String?
+  auto_renew_enabled       Boolean  @default(true)
+  overage_policy_override  String?
+  allow_marketing_showcase Boolean  @default(false)
+  created_at               DateTime @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime @default(now()) @db.Timestamptz(6)
+  tenants                  tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_status_history {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String          @db.Uuid
+  from_status    String?
+  to_status      String
+  reason         String?
+  changed_by     String?         @db.Uuid
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  platform_users platform_users? @relation(fields: [changed_by], references: [id], onUpdate: NoAction)
+  tenants        tenants         @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, created_at(sort: Desc)], map: "idx_tenant_status_history_tenant")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_usage_balances {
+  id                 String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String        @db.Uuid
+  metric_id          String        @db.Uuid
+  period_start       DateTime      @db.Timestamptz(6)
+  period_end         DateTime      @db.Timestamptz(6)
+  included_remaining Decimal       @default(0) @db.Decimal(18, 4)
+  prepaid_remaining  Decimal       @default(0) @db.Decimal(18, 4)
+  overage_accrued    Decimal       @default(0) @db.Decimal(18, 4)
+  created_at         DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime      @default(now()) @db.Timestamptz(6)
+  usage_metrics      usage_metrics @relation(fields: [metric_id], references: [id], onUpdate: NoAction)
+  tenants            tenants       @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, metric_id, period_start])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_usage_packages {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String        @db.Uuid
+  metric_id       String        @db.Uuid
+  package_name    String
+  purchased_units Decimal       @db.Decimal(18, 4)
+  remaining_units Decimal       @db.Decimal(18, 4)
+  price_paid      Decimal       @default(0) @db.Decimal(18, 4)
+  currency_code   String        @db.Char(3)
+  expires_at      DateTime?     @db.Timestamptz(6)
+  status          String        @default("active")
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  currencies      currencies    @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  usage_metrics   usage_metrics @relation(fields: [metric_id], references: [id], onUpdate: NoAction)
+  tenants         tenants       @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, metric_id, expires_at, created_at], map: "idx_tenant_usage_packages_active_fifo", where: raw("((status = 'active'::text) AND (remaining_units > (0)::numeric))"))
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenant_usage_transactions {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String        @db.Uuid
+  metric_id        String        @db.Uuid
+  transaction_type String
+  units_delta      Decimal       @db.Decimal(18, 4)
+  reference_id     String?       @db.Uuid
+  created_at       DateTime      @default(now()) @db.Timestamptz(6)
+  usage_metrics    usage_metrics @relation(fields: [metric_id], references: [id], onUpdate: NoAction)
+  tenants          tenants       @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, created_at(sort: Desc)], map: "idx_tenant_usage_transactions_tenant_created")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tenants {
+  id                           String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_code                  String                         @unique
+  slug                         String                         @unique
+  company_name                 String
+  legal_name                   String
+  logo_url                     String?
+  email                        String
+  phone                        String?
+  country_id                   String?                        @db.Uuid
+  address_line1                String?
+  address_line2                String?
+  city                         String?
+  postal_code                  String?
+  tax_registration_number      String?
+  timezone                     String                         @default("UTC")
+  default_currency_code        String                         @default("USD") @db.Char(3)
+  owner_auth_user_id           String?                        @db.Uuid
+  owner_name                   String?
+  owner_email                  String?
+  status                       String                         @default("pending")
+  is_public_reference          Boolean                        @default(false)
+  public_reference_approved_at DateTime?                      @db.Timestamptz(6)
+  public_reference_approved_by String?                        @db.Uuid
+  public_reference_opted_out   Boolean                        @default(false)
+  public_website_url           String?
+  registered_at                DateTime                       @default(now()) @db.Timestamptz(6)
+  deleted_at                   DateTime?                      @db.Timestamptz(6)
+  created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  billing_customers            billing_customers?
+  billing_documents            billing_documents[]
+  coupon_redemptions           coupon_redemptions[]
+  credit_notes                 credit_notes[]
+  entitlement_history          entitlement_history[]
+  invoices                     invoices[]
+  payments                     payments[]
+  subscriptions                subscriptions?
+  support_tickets              support_tickets[]
+  tenant_addons                tenant_addons[]
+  tenant_business_activities   tenant_business_activities[]
+  tenant_contacts              tenant_contacts[]
+  tenant_data_exports          tenant_data_exports[]
+  tenant_deletion_requests     tenant_deletion_requests[]
+  tenant_deployments           tenant_deployments?
+  tenant_domains               tenant_domains[]
+  tenant_entitlement_overrides tenant_entitlement_overrides[]
+  tenant_entitlements          tenant_entitlements[]
+  tenant_metadata              tenant_metadata[]
+  tenant_onboarding_steps      tenant_onboarding_steps[]
+  tenant_payment_methods       tenant_payment_methods[]
+  tenant_products              tenant_products[]
+  tenant_registration_requests tenant_registration_requests?
+  tenant_settings              tenant_settings?
+  tenant_status_history        tenant_status_history[]
+  tenant_usage_balances        tenant_usage_balances[]
+  tenant_usage_packages        tenant_usage_packages[]
+  tenant_usage_transactions    tenant_usage_transactions[]
+  countries                    countries?                     @relation(fields: [country_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  currencies                   currencies                     @relation(fields: [default_currency_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  platform_users               platform_users?                @relation(fields: [public_reference_approved_by], references: [id], onUpdate: NoAction)
+  usage_aggregations           usage_aggregations[]
+  usage_alerts                 usage_alerts[]
+  usage_events                 usage_events[]
+  usage_limits                 usage_limits[]
+  usage_overages               usage_overages[]
+  usage_records                usage_records[]
+
+  @@index([company_name], map: "idx_tenants_public_ref", where: raw("((is_public_reference = true) AND (public_reference_approved_at IS NOT NULL) AND (public_reference_opted_out = false) AND (deleted_at IS NULL))"))
+  @@index([status, deleted_at], map: "idx_tenants_status_deleted")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usage_aggregations {
+  id                    String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id             String          @db.Uuid
+  metric_id             String          @db.Uuid
+  period_start          DateTime        @db.Timestamptz(6)
+  period_end            DateTime        @db.Timestamptz(6)
+  total_quantity        Decimal         @default(0) @db.Decimal(18, 4)
+  included_quantity     Decimal         @default(0) @db.Decimal(18, 4)
+  prepaid_used_quantity Decimal         @default(0) @db.Decimal(18, 4)
+  overage_quantity      Decimal         @default(0) @db.Decimal(18, 4)
+  overage_amount        Decimal         @default(0) @db.Decimal(18, 4)
+  invoice_id            String?         @db.Uuid
+  created_at            DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime        @default(now()) @db.Timestamptz(6)
+  invoices              invoices?       @relation(fields: [invoice_id], references: [id], onUpdate: NoAction)
+  usage_metrics         usage_metrics   @relation(fields: [metric_id], references: [id], onUpdate: NoAction)
+  tenants               tenants         @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  usage_overages        usage_overages?
+
+  @@unique([tenant_id, metric_id, period_start, period_end])
+  @@index([tenant_id, period_start(sort: Desc)], map: "idx_usage_aggregations_tenant_period")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usage_alerts {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String        @db.Uuid
+  metric_id         String        @db.Uuid
+  threshold_percent Int
+  period_start      DateTime      @db.Timestamptz(6)
+  triggered_at      DateTime      @default(now()) @db.Timestamptz(6)
+  notification_id   String?       @db.Uuid
+  created_at        DateTime      @default(now()) @db.Timestamptz(6)
+  usage_metrics     usage_metrics @relation(fields: [metric_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants           tenants       @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, metric_id, threshold_percent, period_start])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usage_events {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String         @db.Uuid
+  product_id      String?        @db.Uuid
+  metric_id       String         @db.Uuid
+  idempotency_key String
+  quantity        Decimal        @db.Decimal(18, 4)
+  occurred_at     DateTime       @db.Timestamptz(6)
+  source_system   String
+  metadata        Json           @default("{}")
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  usage_metrics   usage_metrics  @relation(fields: [metric_id], references: [id], onUpdate: NoAction)
+  products        products?      @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+  tenants         tenants        @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  usage_records   usage_records?
+
+  @@unique([tenant_id, metric_id, idempotency_key])
+  @@index([tenant_id, metric_id, occurred_at(sort: Desc)], map: "idx_usage_events_tenant_metric_occurred")
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usage_limits {
+  id                    String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id             String        @db.Uuid
+  metric_id             String        @db.Uuid
+  hard_limit            Decimal?      @db.Decimal(18, 4)
+  soft_alert_thresholds Int[]         @default([80, 100])
+  enforcement_mode      String        @default("bill_overage")
+  created_at            DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime      @default(now()) @db.Timestamptz(6)
+  usage_metrics         usage_metrics @relation(fields: [metric_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants               tenants       @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, metric_id])
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usage_metrics {
+  id                        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                      String                      @unique
+  name                      String
+  product_id                String?                     @db.Uuid
+  unit_label                String
+  aggregation_method        String                      @default("sum")
+  is_active                 Boolean                     @default(true)
+  created_at                DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime                    @default(now()) @db.Timestamptz(6)
+  tenant_usage_balances     tenant_usage_balances[]
+  tenant_usage_packages     tenant_usage_packages[]
+  tenant_usage_transactions tenant_usage_transactions[]
+  usage_aggregations        usage_aggregations[]
+  usage_alerts              usage_alerts[]
+  usage_events              usage_events[]
+  usage_limits              usage_limits[]
+  products                  products?                   @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+  usage_overages            usage_overages[]
+  usage_pricing_rules       usage_pricing_rules[]
+  usage_records             usage_records[]
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usage_overages {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  aggregation_id     String             @unique @db.Uuid
+  tenant_id          String             @db.Uuid
+  metric_id          String             @db.Uuid
+  overage_quantity   Decimal            @default(0) @db.Decimal(18, 4)
+  unit_price         Decimal            @default(0) @db.Decimal(18, 4)
+  total_amount       Decimal            @default(0) @db.Decimal(18, 4)
+  currency_code      String             @db.Char(3)
+  billed_invoice_id  String?            @db.Uuid
+  created_at         DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime           @default(now()) @db.Timestamptz(6)
+  usage_aggregations usage_aggregations @relation(fields: [aggregation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  invoices           invoices?          @relation(fields: [billed_invoice_id], references: [id], onUpdate: NoAction)
+  currencies         currencies         @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  usage_metrics      usage_metrics      @relation(fields: [metric_id], references: [id], onUpdate: NoAction)
+  tenants            tenants            @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@index([tenant_id, billed_invoice_id], map: "idx_usage_overages_unbilled", where: raw("(billed_invoice_id IS NULL)"))
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model usage_pricing_rules {
+  id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metric_id          String         @db.Uuid
+  plan_version_id    String?        @db.Uuid
+  currency_code      String         @db.Char(3)
+  included_quantity  Decimal        @default(0) @db.Decimal(18, 4)
+  overage_unit_price Decimal        @default(0) @db.Decimal(18, 4)
+  overage_block_size Decimal        @default(1) @db.Decimal(18, 4)
+  enforcement_mode   String         @default("bill_overage")
+  is_active          Boolean        @default(true)
+  created_at         DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime       @default(now()) @db.Timestamptz(6)
+  currencies         currencies     @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  usage_metrics      usage_metrics  @relation(fields: [metric_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  plan_versions      plan_versions? @relation(fields: [plan_version_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usage_records {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usage_event_id    String        @unique @db.Uuid
+  tenant_id         String        @db.Uuid
+  metric_id         String        @db.Uuid
+  period_start      DateTime      @db.Timestamptz(6)
+  period_end        DateTime      @db.Timestamptz(6)
+  billable_quantity Decimal       @default(0) @db.Decimal(18, 4)
+  rated_amount      Decimal       @default(0) @db.Decimal(18, 4)
+  currency_code     String        @db.Char(3)
+  created_at        DateTime      @default(now()) @db.Timestamptz(6)
+  currencies        currencies    @relation(fields: [currency_code], references: [code], onUpdate: NoAction)
+  usage_metrics     usage_metrics @relation(fields: [metric_id], references: [id], onUpdate: NoAction)
+  tenants           tenants       @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  usage_events      usage_events  @relation(fields: [usage_event_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, period_start(sort: Desc)], map: "idx_usage_records_tenant_period")
+  @@schema("bluewave_core")
+}
+
+/// This view or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+view v_public_customers {
+  id                        String? @db.Uuid
+  company_name              String?
+  logo_url                  String?
+  public_website_url        String?
+  primary_business_activity String?
+
+  @@schema("bluewave_core")
+}
+
+/// This view or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+view v_public_plans {
+  id                String?   @db.Uuid
+  code              String?
+  name              String?
+  slug              String?
+  description       String?
+  pricing_model     String?
+  is_featured       Boolean?
+  trial_days        Int?
+  display_order     Int?
+  translations      Json?
+  active_version_id String?   @db.Uuid
+  version_number    Int?
+  effective_from    DateTime? @db.Timestamptz(6)
+  prices            Json?
+  features          Json?
+  limits            Json?
+  addons            Json?
+
+  @@schema("bluewave_core")
+}
+
+/// This view or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+view v_public_products {
+  id                   String?   @db.Uuid
+  code                 String?
+  name                 String?
+  slug                 String?
+  short_description    String?
+  detailed_description String?
+  logo_url             String?
+  cover_image_url      String?
+  product_type         String?
+  status               String?
+  is_featured          Boolean?
+  display_order        Int?
+  docs_url             String?
+  demo_url             String?
+  translations         Json?
+  updated_at           DateTime? @db.Timestamptz(6)
+  category             Json?
+  features             Json?
+  modules              Json?
+  screenshots          Json?
+  media                Json?
+  current_version      Json?
+  versions             Json?
+
+  @@schema("bluewave_core")
+}

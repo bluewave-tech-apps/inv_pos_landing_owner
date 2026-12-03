@@ -15,6 +15,7 @@ dist/
 .tanstack/
 .vite/
 src/routeTree.gen.ts
+src/generated/prisma/
 coverage/
 
 # Logs & TypeScript caches

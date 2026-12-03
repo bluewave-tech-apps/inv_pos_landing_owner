@@ -14,6 +14,7 @@ export default tseslint.config(
       '.nitro/**',
       'coverage/**',
       'src/routeTree.gen.ts',
+      'src/generated/**',
       'src/types/database.types.ts',
       'scripts/**',
       'tests/e2e/**',
