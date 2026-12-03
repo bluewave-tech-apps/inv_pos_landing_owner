@@ -35,9 +35,10 @@ export const enAuth = {
     toastError: 'Unable to request password reset.',
   },
   resetPassword: {
-    metaTitle: 'Set New Password | BlueWave Tech Control Plane',
-    title: 'Choose a new password',
-    subtitle: 'Update your BlueWave Tech staff password using a strong 8+ character passphrase.',
+    metaTitle: 'Set Staff Password | BlueWave Tech Control Plane',
+    title: 'Set your staff password',
+    subtitle:
+      'Activate your invited staff account or update your BlueWave Tech password using a strong 8+ character passphrase.',
     newPasswordLabel: 'New Password',
     confirmPasswordLabel: 'Confirm Password',
     passwordMin: 'Password must be at least 8 characters.',
@@ -47,7 +48,20 @@ export const enAuth = {
     submitting: 'Saving...',
     backToSignIn: 'Back to Sign In',
     toastSuccess: 'Password updated. Please sign in with your new credentials.',
+    toastActivated: 'Staff account activated! Please sign in with your new password.',
     toastError: 'Unable to update password.',
+  },
+  callback: {
+    metaTitle: 'Verifying Session | BlueWave Tech Control Plane',
+    verifyingTitle: 'Verifying your staff session',
+    verifyingSubtitle:
+      'Confirming your BlueWave Tech invitation or password recovery link...',
+    verifyingBody: 'You will be redirected automatically in a moment.',
+    errorTitle: 'Verification link expired or invalid',
+    errorFallback:
+      'Unable to verify your invitation or recovery link. Please request a new one.',
+    returnToSignIn: 'Return to Sign In',
+    requestNewLink: 'Request a new reset link',
   },
   verifyEmail: {
     metaTitle: 'Verify Email | BlueWave Tech Control Plane',

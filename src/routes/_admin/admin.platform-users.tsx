@@ -60,7 +60,7 @@ function PlatformUsersPage() {
     setEditing(null)
     setEmail('')
     setFullName('')
-    setStatus('active')
+    setStatus('invited')
     setIsActive(true)
     setRoleIds(availableRoles[0] ? [availableRoles[0].id] : [])
     setTempPassword('')
@@ -82,9 +82,21 @@ function PlatformUsersPage() {
     setRoleIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
   }
 
+  function handleTempPasswordChange(value: string) {
+    setTempPassword(value)
+    if (!editing) {
+      if (value.trim().length > 0 && status === 'invited') {
+        setStatus('active')
+      } else if (value.trim().length === 0 && status === 'active') {
+        setStatus('invited')
+      }
+    }
+  }
+
   async function handleSave() {
     setSaving(true)
     try {
+      const trimmedTempPassword = tempPassword.trim()
       await inviteOrUpdatePlatformUser({
         data: {
           platformUserId: editing?.id ?? null,
@@ -93,7 +105,7 @@ function PlatformUsersPage() {
           status,
           isActive,
           roleIds,
-          ...(tempPassword.trim().length >= 8 ? { temporaryPassword: tempPassword.trim() } : {}),
+          ...(trimmedTempPassword.length > 0 ? { temporaryPassword: trimmedTempPassword } : {}),
         },
       })
       toast.success(
@@ -222,8 +234,13 @@ function PlatformUsersPage() {
                   type="password"
                   dir="ltr"
                   value={tempPassword}
-                  onChange={(e) => setTempPassword(e.target.value)}
+                  onChange={(e) => handleTempPasswordChange(e.target.value)}
                 />
+                {tempPassword.trim().length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t('admin.platformUsers.inviteHint')}
+                  </p>
+                ) : null}
               </div>
             ) : null}
             <div className="grid gap-4 sm:grid-cols-2">

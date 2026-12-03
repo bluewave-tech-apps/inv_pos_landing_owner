@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
 import { writeAuditLog } from '@/server/audit'
+import { getServerEnv } from '@/server/env'
 import type { AuthenticatedPlatformContext } from '@/server/middleware/auth'
 import {
   AppError,
@@ -334,24 +335,33 @@ export async function inviteOrUpdatePlatformUserHandler(
   }
 
   let authUserId: string
+  let effectiveStatus: PlatformUserStatus = input.status
   if (input.temporaryPassword) {
     const { data: createdAuth, error: authErr } = await admin.auth.admin.createUser({
       email: input.email,
       password: input.temporaryPassword,
       email_confirm: true,
+      user_metadata: { full_name: input.fullName },
     })
     if (authErr || !createdAuth.user) {
       throw new ValidationError(authErr?.message ?? 'Unable to create Supabase auth user.')
     }
     authUserId = createdAuth.user.id
   } else {
+    const env = getServerEnv()
+    const redirectTo = `${env.APP_URL.replace(/\/+$/, '')}/auth/callback?next=/auth/reset-password`
     const { data: invitedAuth, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(
       input.email,
+      {
+        redirectTo,
+        data: { full_name: input.fullName },
+      },
     )
     if (inviteErr || !invitedAuth.user) {
       throw new ValidationError(inviteErr?.message ?? 'Unable to invite staff user via email.')
     }
     authUserId = invitedAuth.user.id
+    effectiveStatus = 'invited'
   }
 
   const { data: newStaff, error: insertErr } = await admin
@@ -360,7 +370,7 @@ export async function inviteOrUpdatePlatformUserHandler(
       auth_user_id: authUserId,
       email: input.email,
       full_name: input.fullName,
-      status: input.status,
+      status: effectiveStatus,
       is_active: input.isActive,
     })
     .select('id, auth_user_id, email, full_name, avatar_url, status, is_active, last_login_at')

@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { normalizeLocale } from '@/i18n'
-import { resolveServerLocale } from '@/i18n/server'
+import { resolveServerLocale } from '@/i18n/locale.server'
 import { rateLimitMiddleware } from '@/server/middleware/rate-limit'
 import { requestContextMiddleware } from '@/server/middleware/request-context'
 import {

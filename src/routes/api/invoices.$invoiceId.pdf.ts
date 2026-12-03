@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { isSupportedLocale } from '@/i18n/config'
-import { resolveServerLocale } from '@/i18n/server'
+import { resolveServerLocale } from '@/i18n/locale.server'
 import { PERMISSIONS } from '@/lib/permissions'
 import { requireStaffPermission, resolveAuthenticatedPlatformContext } from '@/server/functions/auth.server'
 import { generateAndCacheInvoicePdf } from '@/server/functions/invoices.server'

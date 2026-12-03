@@ -48,8 +48,10 @@ function ResetPasswordPage() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
-      await completePlatformPasswordReset({ data: { password: values.password } })
-      toast.success(t('auth.resetPassword.toastSuccess'))
+      const result = await completePlatformPasswordReset({ data: { password: values.password } })
+      toast.success(
+        result.activated ? t('auth.resetPassword.toastActivated') : t('auth.resetPassword.toastSuccess'),
+      )
       await navigate({
         to: '/auth/login',
         search: { redirect: undefined, reason: undefined },

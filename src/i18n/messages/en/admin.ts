@@ -818,6 +818,8 @@ export const enAdmin = {
     fullName: 'Full Name',
     staffEmail: 'Staff Email',
     initialPassword: 'Initial Password (optional; leave blank to email invite)',
+    inviteHint:
+      'Leaving password blank sends an email invite with invited status; the account activates automatically once the staff member sets their password.',
     status: 'Status',
     accountActive: 'Account Active',
     assignedRoles: 'Assigned Roles',

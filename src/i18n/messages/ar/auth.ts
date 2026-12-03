@@ -37,9 +37,10 @@ export const arAuth: Messages['auth'] = {
     toastError: 'مقدرناش نبعت طلب تغيير كلمة المرور.',
   },
   resetPassword: {
-    metaTitle: 'كلمة مرور جديدة | لوحة تحكم BlueWave Tech',
-    title: 'اختار كلمة مرور جديدة',
-    subtitle: 'حدّث كلمة مرور حسابك بكلمة قوية لا تقل عن 8 حروف.',
+    metaTitle: 'تعيين كلمة مرور الموظف | لوحة تحكم BlueWave Tech',
+    title: 'عيّن كلمة مرور حسابك',
+    subtitle:
+      'فعّل حساب الموظف المدعو أو حدّث كلمة مرورك في BlueWave Tech بكلمة قوية لا تقل عن 8 حروف.',
     newPasswordLabel: 'كلمة المرور الجديدة',
     confirmPasswordLabel: 'تأكيد كلمة المرور',
     passwordMin: 'كلمة المرور لازم تكون 8 حروف على الأقل.',
@@ -49,7 +50,18 @@ export const arAuth: Messages['auth'] = {
     submitting: 'بنحفظ...',
     backToSignIn: 'ارجع لتسجيل الدخول',
     toastSuccess: 'تم تحديث كلمة المرور. اتفضل سجّل دخول بالبيانات الجديدة.',
+    toastActivated: 'تم تفعيل حساب الموظف بنجاح! اتفضل سجّل دخول بكلمة المرور الجديدة.',
     toastError: 'مقدرناش نحدّث كلمة المرور.',
+  },
+  callback: {
+    metaTitle: 'جاري التحقق من الجلسة | لوحة تحكم BlueWave Tech',
+    verifyingTitle: 'بنتحقق من جلسة الموظف',
+    verifyingSubtitle: 'بنأكد رابط الدعوة أو استعادة كلمة المرور من BlueWave Tech...',
+    verifyingBody: 'هيتم تحويلك تلقائياً خلال لحظات.',
+    errorTitle: 'رابط التحقق منتهي أو غير صالح',
+    errorFallback: 'مقدرناش نتحقق من رابط الدعوة أو الاستعادة. اطلب رابط جديد لو سمحت.',
+    returnToSignIn: 'ارجع لتسجيل الدخول',
+    requestNewLink: 'اطلب رابط استعادة جديد',
   },
   verifyEmail: {
     metaTitle: 'تأكيد البريد الإلكتروني | لوحة تحكم BlueWave Tech',

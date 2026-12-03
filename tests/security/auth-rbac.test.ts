@@ -4,6 +4,7 @@ import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getServerEnv } from '@/server/env'
 import {
+  handleUpdatePassword,
   requireStaffPermission,
   resolveAuthenticatedPlatformContext,
   resolveCurrentPlatformSession,
@@ -438,5 +439,108 @@ describe('US3 internal platform auth, identity separation & RBAC enforcement (T0
     // 6. Verify sys_admin can view audit logs
     const logs = await listAuditLogsHandler(sysCtx, { moduleCode: 'settings', pageSize: 10 })
     expect(logs.items.some((l) => l.action === 'settings.updated')).toBe(true)
+  })
+
+  it('authenticates default seeded sys_admin (admin@bluewavetech.io) with full permissions', async () => {
+    const defaultAdminClient = createClient<Database, 'bluewave_core'>(
+      env.VITE_SUPABASE_URL,
+      env.supabaseAnonKey,
+      {
+        db: { schema: 'bluewave_core' },
+        auth: { persistSession: false, autoRefreshToken: false },
+      },
+    )
+
+    const { data: signInData, error: signInErr } = await defaultAdminClient.auth.signInWithPassword({
+      email: 'admin@bluewavetech.io',
+      password: 'BlueWaveAdmin!2026',
+    })
+    expect(signInErr).toBeNull()
+    expect(signInData.user?.email).toBe('admin@bluewavetech.io')
+
+    const sessionRes = await resolveCurrentPlatformSession(defaultAdminClient)
+    expect(sessionRes.authenticated).toBe(true)
+    if (!sessionRes.authenticated) return
+
+    expect(sessionRes.session.platformUser.roles.some((r) => r.code === 'sys_admin')).toBe(true)
+    expect(sessionRes.session.permissions).toContain('platform_users.manage')
+    expect(sessionRes.session.permissions).toContain('registrations.approve')
+    expect(sessionRes.session.permissions).toContain('roles.manage')
+    expect(sessionRes.session.permissions).toContain('audit.view')
+  })
+
+  it('activates invited active staff on handleUpdatePassword while leaving suspended staff blocked', async () => {
+    const invitedStaff = await createAuthAndStaffUser({
+      slug: 'invited_app_owner',
+      roleCode: 'app_owner',
+      status: 'invited',
+      isActive: true,
+    })
+
+    const invitedClient = createClient<Database, 'bluewave_core'>(
+      env.VITE_SUPABASE_URL,
+      env.supabaseAnonKey,
+      {
+        db: { schema: 'bluewave_core' },
+        auth: { persistSession: false, autoRefreshToken: false },
+      },
+    )
+    const { error: invSignInErr } = await invitedClient.auth.signInWithPassword({
+      email: invitedStaff.email,
+      password: PASSWORD,
+    })
+    expect(invSignInErr).toBeNull()
+
+    // Before password setup, invited user is still blocked
+    const beforeSession = await resolveCurrentPlatformSession(invitedClient)
+    expect(beforeSession).toMatchObject({
+      authenticated: false,
+      reason: 'NOT_PLATFORM_STAFF',
+    })
+
+    // Completing password setup transitions status: 'invited' -> 'active' and logs audit event
+    const updateRes = await handleUpdatePassword(invitedClient, 'UpdatedStaffPass!2026#')
+    expect(updateRes).toEqual({ ok: true, activated: true })
+
+    const afterSession = await resolveCurrentPlatformSession(invitedClient)
+    expect(afterSession.authenticated).toBe(true)
+    if (afterSession.authenticated) {
+      expect(afterSession.session.platformUser.status).toBe('active')
+      expect(afterSession.session.permissions).toContain('registrations.approve')
+    }
+
+    const [auditRow] = await sql<{ action: string }[]>`
+      SELECT action
+      FROM bluewave_core.platform_audit_logs
+      WHERE entity_id = ${invitedStaff.platformUserId}
+        AND action = 'platform_user.invite_activated'
+      ORDER BY created_at DESC
+      LIMIT 1
+    `
+    expect(auditRow?.action).toBe('platform_user.invite_activated')
+
+    // Suspended staff member updating password must NOT be activated
+    const suspendedClient = createClient<Database, 'bluewave_core'>(
+      env.VITE_SUPABASE_URL,
+      env.supabaseAnonKey,
+      {
+        db: { schema: 'bluewave_core' },
+        auth: { persistSession: false, autoRefreshToken: false },
+      },
+    )
+    const { error: suspSignInErr } = await suspendedClient.auth.signInWithPassword({
+      email: disabledStaffUser.email,
+      password: PASSWORD,
+    })
+    expect(suspSignInErr).toBeNull()
+
+    const suspUpdateRes = await handleUpdatePassword(suspendedClient, 'SuspendedPass!2026#')
+    expect(suspUpdateRes).toEqual({ ok: true, activated: false })
+
+    const suspAfter = await resolveCurrentPlatformSession(suspendedClient)
+    expect(suspAfter).toMatchObject({
+      authenticated: false,
+      reason: 'NOT_PLATFORM_STAFF',
+    })
   })
 })

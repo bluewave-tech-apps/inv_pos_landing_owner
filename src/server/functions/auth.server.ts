@@ -327,6 +327,81 @@ export async function handlePlatformLogout(
   return { ok: true }
 }
 
+export interface AuthCallbackInput {
+  code?: string
+  tokenHash?: string
+  type?: 'invite' | 'recovery' | 'email' | 'magiclink'
+  accessToken?: string
+  refreshToken?: string
+}
+
+async function exchangeCallbackCredentials(
+  supabase: BluewaveSupabaseClient,
+  input: AuthCallbackInput,
+): Promise<{ message: string } | null> {
+  if (input.code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(input.code)
+    return error
+  }
+  if (input.tokenHash && input.type) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: input.tokenHash,
+      type: input.type,
+    })
+    return error
+  }
+  if (input.accessToken && input.refreshToken) {
+    const { error } = await supabase.auth.setSession({
+      access_token: input.accessToken,
+      refresh_token: input.refreshToken,
+    })
+    return error
+  }
+  throw new ValidationError('Missing authentication callback token.')
+}
+
+export async function handleAuthCallback(
+  supabase: BluewaveSupabaseClient,
+  input: AuthCallbackInput,
+): Promise<
+  { status: 'authenticated'; staffStatus: PlatformUserStatus } | { status: 'unauthorized' }
+> {
+  const authError = await exchangeCallbackCredentials(supabase, input)
+  if (authError) {
+    throw new ValidationError(authError.message)
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (userError || !userData.user) {
+    throw new AuthenticationError('Unable to verify authenticated session.')
+  }
+
+  const admin = createSupabaseAdminClient()
+  const { data: staffRow, error: staffError } = await admin
+    .from('platform_users')
+    .select('id, status, is_active')
+    .eq('auth_user_id', userData.user.id)
+    .maybeSingle()
+
+  if (staffError) {
+    throw new AuthorizationError('Unable to verify platform staff membership.', 'STAFF_CHECK_FAILED')
+  }
+
+  if (
+    !staffRow ||
+    !staffRow.is_active ||
+    (staffRow.status !== 'active' && staffRow.status !== 'invited')
+  ) {
+    await supabase.auth.signOut()
+    return { status: 'unauthorized' }
+  }
+
+  return {
+    status: 'authenticated',
+    staffStatus: staffRow.status as PlatformUserStatus,
+  }
+}
+
 export async function handleRequestPasswordReset(
   supabase: BluewaveSupabaseClient,
   email: string,
@@ -334,7 +409,7 @@ export async function handleRequestPasswordReset(
   const env = getServerEnv()
   const normalizedEmail = email.trim().toLowerCase()
   const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-    redirectTo: `${env.APP_URL.replace(/\/+$/, '')}/auth/reset-password`,
+    redirectTo: `${env.APP_URL.replace(/\/+$/, '')}/auth/callback?next=/auth/reset-password`,
   })
   if (error) {
     throw new ValidationError(error.message)
@@ -345,10 +420,46 @@ export async function handleRequestPasswordReset(
 export async function handleUpdatePassword(
   supabase: BluewaveSupabaseClient,
   newPassword: string,
-): Promise<{ ok: true }> {
+  meta: StaffRequestMeta = {},
+): Promise<{ ok: true; activated: boolean }> {
   const { error } = await supabase.auth.updateUser({ password: newPassword })
   if (error) {
     throw new ValidationError(error.message)
   }
-  return { ok: true }
+
+  let activated = false
+  const { data: userData } = await supabase.auth.getUser()
+  if (userData.user) {
+    const admin = createSupabaseAdminClient()
+    const { data: staffRow } = await admin
+      .from('platform_users')
+      .select('id, status, is_active')
+      .eq('auth_user_id', userData.user.id)
+      .maybeSingle()
+
+    if (staffRow && staffRow.is_active && staffRow.status === 'invited') {
+      const { error: activateErr } = await admin
+        .from('platform_users')
+        .update({ status: 'active' })
+        .eq('id', staffRow.id)
+
+      if (!activateErr) {
+        activated = true
+        await writeAuditLog({
+          actorPlatformUserId: staffRow.id,
+          action: 'platform_user.invite_activated',
+          moduleCode: 'rbac',
+          entityType: 'platform_user',
+          entityId: staffRow.id,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+          correlationId: meta.correlationId,
+          beforeData: { status: 'invited' },
+          afterData: { status: 'active' },
+        }).catch(() => {})
+      }
+    }
+  }
+
+  return { ok: true, activated }
 }

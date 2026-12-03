@@ -28,7 +28,7 @@ import {
   translateProductField,
   translateProductModuleField,
 } from '@/i18n'
-import { resolveServerLocale } from '@/i18n/server'
+import { resolveServerLocale } from '@/i18n/locale.server'
 import { AppError } from '@/server/middleware/error'
 import { requestContextMiddleware } from '@/server/middleware/request-context'
 import { createSupabaseAdminClient, type BluewaveSupabaseClient } from '@/server/supabase'
