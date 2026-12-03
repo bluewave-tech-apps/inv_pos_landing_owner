@@ -2809,14 +2809,14 @@ isOneToOne: false
                   ]
                 },"tenant_registration_requests": {
                   Row: {
-                    "additional_notes": string | null,"approved_tenant_id": string | null,"company_name": string,"contact_name": string,"country_id": string | null,"created_at": string,"desired_plan_id": string | null,"email": string,"employee_count_range": string | null,"id": string,"phone": string,"rejection_reason": string | null,"request_code": string,"reviewed_at": string | null,"reviewed_by": string | null,"source_ip": unknown,"status": string,"updated_at": string
+                    "additional_notes": string | null,"approved_tenant_id": string | null,"company_name": string,"contact_name": string,"country_id": string | null,"created_at": string,"desired_plan_id": string | null,"email": string,"employee_count_range": string | null,"first_name": string | null,"id": string,"last_name": string | null,"phone": string,"rejection_reason": string | null,"request_code": string,"reviewed_at": string | null,"reviewed_by": string | null,"source_ip": unknown,"status": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name": string,"contact_name": string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email": string,"employee_count_range"?: string | null,"id"?: string,"phone": string,"rejection_reason"?: string | null,"request_code": string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"updated_at"?: string
+                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name": string,"contact_name": string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email": string,"employee_count_range"?: string | null,"first_name"?: string | null,"id"?: string,"last_name"?: string | null,"phone": string,"rejection_reason"?: string | null,"request_code": string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name"?: string,"contact_name"?: string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email"?: string,"employee_count_range"?: string | null,"id"?: string,"phone"?: string,"rejection_reason"?: string | null,"request_code"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"updated_at"?: string
+                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name"?: string,"contact_name"?: string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email"?: string,"employee_count_range"?: string | null,"first_name"?: string | null,"id"?: string,"last_name"?: string | null,"phone"?: string,"rejection_reason"?: string | null,"request_code"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -3399,6 +3399,9 @@ isOneToOne: true
                            },
 "current_platform_user_id":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"enqueue_due_background_jobs":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "finalize_invoice":
 { Args: { "p_actor_platform_user_id": string,"p_invoice_id": string }; Returns: {

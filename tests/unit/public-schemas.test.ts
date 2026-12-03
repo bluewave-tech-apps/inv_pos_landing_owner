@@ -7,10 +7,11 @@ import {
 } from '@/features/public/schemas'
 
 describe('public registration & inquiry Zod schemas (T040)', () => {
-  it('validates workspace registration with desiredPlanId, normalizes email, and accepts empty optional strings', () => {
+  it('validates workspace registration with firstName/lastName, desiredPlanId, normalizes email, and accepts empty optional strings', () => {
     const parsed = workspaceRegistrationSchema.parse({
       companyName: '  BlueWave Logistics  ',
-      contactName: '  Sarah Connor  ',
+      firstName: '  Sarah  ',
+      lastName: '  Connor  ',
       email: '  OPS@BlueWaveTest.COM ',
       phone: ' +1 555 234 5678 ',
       countryId: '550e8400-e29b-41d4-a716-446655440000',
@@ -24,17 +25,20 @@ describe('public registration & inquiry Zod schemas (T040)', () => {
     })
 
     expect(parsed.companyName).toBe('BlueWave Logistics')
+    expect(parsed.firstName).toBe('Sarah')
+    expect(parsed.lastName).toBe('Connor')
     expect(parsed.email).toBe('ops@bluwavetest.com'.replace('bluwavetest', 'bluewavetest'))
     expect(parsed.desiredPlanId).toBe('')
     expect(parsed.employeeCountRange).toBe('11-50')
   })
 
-  it('rejects invalid registration fields including non-UUID plan and invalid employee count range', () => {
+  it('rejects invalid registration fields including missing first/last name, long phone, non-UUID plan, and invalid employee count range', () => {
     const res = workspaceRegistrationSchema.safeParse({
       companyName: 'A',
-      contactName: 'B',
+      firstName: 'S',
+      lastName: '',
       email: 'invalid-email',
-      phone: '123',
+      phone: '1234567890123456789012345678901',
       countryId: 'not-a-uuid',
       activityIds: [],
       productIds: [],
@@ -46,7 +50,10 @@ describe('public registration & inquiry Zod schemas (T040)', () => {
     if (!res.success) {
       const fields = res.error.flatten().fieldErrors
       expect(fields.companyName).toBeDefined()
+      expect(fields.firstName).toBeDefined()
+      expect(fields.lastName).toBeDefined()
       expect(fields.email).toBeDefined()
+      expect(fields.phone).toBeDefined()
       expect(fields.countryId).toBeDefined()
       expect(fields.activityIds).toBeDefined()
       expect(fields.productIds).toBeDefined()

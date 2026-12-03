@@ -1,20 +1,20 @@
 import crypto from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RateLimitError } from '@/server/middleware/error'
+import { rateLimitMiddleware } from '@/server/middleware/rate-limit'
 import {
   MAX_SLIDING_WINDOW_ENTRIES,
   checkSlidingWindowRateLimit,
   getRateLimitStoreSize,
   pruneExpiredRateLimits,
-  rateLimitMiddleware,
   resetRateLimitsForTest,
-} from '@/server/middleware/rate-limit'
+} from '@/server/middleware/rate-limit.server'
+import { requestContextMiddleware } from '@/server/middleware/request-context'
 import {
   normalizeIpAddress,
-  requestContextMiddleware,
   resolveCorrelationId,
   type RequestContextData,
-} from '@/server/middleware/request-context'
+} from '@/server/middleware/request-context.server'
 
 const serverMocks = vi.hoisted(() => ({
   headers: new Map<string, string | undefined>(),

@@ -2228,6 +2228,8 @@ model tenant_registration_requests {
   created_at                             DateTime                                 @default(now()) @db.Timestamptz(6)
   updated_at                             DateTime                                 @default(now()) @db.Timestamptz(6)
   desired_plan_id                        String?                                  @db.Uuid
+  first_name                             String?
+  last_name                              String?
   tenant_registration_attachments        tenant_registration_attachments[]
   tenant_registration_request_activities tenant_registration_request_activities[]
   tenant_registration_request_history    tenant_registration_request_history[]

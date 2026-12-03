@@ -7,6 +7,17 @@ import {
   NotFoundError,
   ValidationError,
 } from '@/server/middleware/error'
+import {
+  assertEmailAvailableForProvisioning,
+  provisionOperationalWorkspaceAdmin,
+  PUBLIC_SUPER_ADMIN_ROLE_ID,
+  splitContactName,
+  type WorkspaceProvisioningResult,
+} from '@/server/services/workspace-provisioning.server'
+import {
+  dispatchNotificationEvent,
+  resolveActiveStaffIdsWithPermission,
+} from '@/server/notifications/dispatcher'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { DeploymentMode, PaginatedResult, RegistrationStatus } from '@/types/domain'
 import { requireStaffPermission } from './auth.server'
@@ -31,10 +42,13 @@ export interface RegistrationRequestDetail {
   id: string
   requestCode: string
   companyName: string
+  firstName: string
+  lastName: string
   contactName: string
   email: string
   phone: string
   country: { id: string; iso2: string; name: string } | null
+  desiredPlan: { id: string; code: string; name: string; slug: string } | null
   employeeCountRange: string | null
   additionalNotes: string | null
   status: RegistrationStatus
@@ -87,25 +101,28 @@ export const rejectRegistrationSchema = z.object({
     .max(1000),
 })
 
-async function emitRegistrationNotificationBestEffort(
-  eventCode: string,
-  entityId: string,
-  payload: Record<string, unknown>,
-): Promise<void> {
+async function emitRegistrationNotificationBestEffort(params: {
+  eventType: 'registration.approved' | 'registration.rejected'
+  entityId: string
+  actionUrl: string
+  severity: 'success' | 'warning'
+  payload: Record<string, unknown>
+}): Promise<void> {
   try {
-    const admin = createSupabaseAdminClient() as unknown as {
-      from: (table: string) => {
-        insert: (row: Record<string, unknown>) => Promise<{ error: unknown }>
-      }
-    }
-    await admin.from('notification_events').insert({
-      event_code: eventCode,
-      entity_type: 'tenant_registration_request',
-      entity_id: entityId,
-      payload,
+    const recipientPlatformUserIds = await resolveActiveStaffIdsWithPermission(
+      PERMISSIONS.REGISTRATIONS_APPROVE,
+    )
+    await dispatchNotificationEvent({
+      eventType: params.eventType,
+      entityType: 'tenant_registration_requests',
+      entityId: params.entityId,
+      severity: params.severity,
+      actionUrl: params.actionUrl,
+      recipientPlatformUserIds,
+      payload: params.payload,
     })
-  } catch {
-    // Non-blocking until 0017_notifications.sql is deployed
+  } catch (err) {
+    console.error('[registrations] Failed to dispatch notification:', err)
   }
 }
 
@@ -208,7 +225,7 @@ export async function getRegistrationDetailHandler(
     throw new NotFoundError('Registration request was not found.')
   }
 
-  const [actRes, prodRes, histRes] = await Promise.all([
+  const [actRes, prodRes, histRes, planRes] = await Promise.all([
     admin
       .from('tenant_registration_request_activities')
       .select('business_activities(id, code, name)')
@@ -224,21 +241,43 @@ export async function getRegistrationDetailHandler(
       )
       .eq('request_id', requestId)
       .order('created_at', { ascending: true }),
+    reqRow.desired_plan_id
+      ? admin
+          .from('plans')
+          .select('id, code, name, slug')
+          .eq('id', reqRow.desired_plan_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ])
 
   const country = Array.isArray(reqRow.countries) ? reqRow.countries[0] : reqRow.countries
   const reviewer = Array.isArray(reqRow.platform_users)
     ? reqRow.platform_users[0]
     : reqRow.platform_users
+  const { firstName, lastName } = splitContactName(
+    reqRow.first_name,
+    reqRow.last_name,
+    reqRow.contact_name,
+  )
 
   return {
     id: reqRow.id,
     requestCode: reqRow.request_code,
     companyName: reqRow.company_name,
+    firstName,
+    lastName,
     contactName: reqRow.contact_name,
     email: reqRow.email,
     phone: reqRow.phone,
     country: country ? { id: country.id, iso2: country.iso2, name: country.name } : null,
+    desiredPlan: planRes.data
+      ? {
+          id: planRes.data.id,
+          code: planRes.data.code,
+          name: planRes.data.name,
+          slug: planRes.data.slug,
+        }
+      : null,
     employeeCountRange: reqRow.employee_count_range,
     additionalNotes: reqRow.additional_notes,
     status: reqRow.status as RegistrationStatus,
@@ -280,7 +319,7 @@ export async function markRegistrationUnderReviewHandler(
     !ctx.permissions.has(PERMISSIONS.REGISTRATIONS_REJECT)
   ) {
     throw new AuthorizationError(
-      'Only sys_admin staff can move a registration request into review.',
+      'Only sys_admin or app_owner staff can move a registration request into review.',
       'PERMISSION_DENIED',
     )
   }
@@ -354,6 +393,7 @@ export async function approveRegistrationRequestHandler(
   requestStatus: 'approved'
   wasAlreadyApproved: boolean
   deploymentMode: DeploymentMode
+  provisioning: WorkspaceProvisioningResult
 }> {
   requireStaffPermission(ctx, PERMISSIONS.REGISTRATIONS_APPROVE)
 
@@ -363,6 +403,28 @@ export async function approveRegistrationRequestHandler(
   }
   const { requestId, deploymentMode } = parsed.data
   const admin = createSupabaseAdminClient()
+
+  const { data: reqRow, error: reqFetchError } = await admin
+    .from('tenant_registration_requests')
+    .select(
+      'id, request_code, status, company_name, first_name, last_name, contact_name, email, phone, country_id',
+    )
+    .eq('id', requestId)
+    .maybeSingle()
+
+  if (reqFetchError) {
+    throw new AppError(`Failed to load registration request: ${reqFetchError.message}`, {
+      statusCode: 500,
+      code: 'REGISTRATION_FETCH_FAILED',
+    })
+  }
+  if (!reqRow) {
+    throw new NotFoundError(`Registration request ${requestId} was not found.`)
+  }
+
+  if (reqRow.status !== 'approved') {
+    await assertEmailAvailableForProvisioning(reqRow.email)
+  }
 
   const { data, error } = await admin.rpc('approve_tenant_registration', {
     p_request_id: requestId,
@@ -394,7 +456,25 @@ export async function approveRegistrationRequestHandler(
     })
   }
 
-  if (!row.was_already_approved) {
+  const { firstName, lastName } = splitContactName(
+    reqRow.first_name,
+    reqRow.last_name,
+    reqRow.contact_name,
+  )
+
+  const provisioning = await provisionOperationalWorkspaceAdmin({
+    tenantId: row.tenant_id,
+    tenantCode: row.tenant_code,
+    companyName: reqRow.company_name,
+    firstName,
+    lastName,
+    email: reqRow.email,
+    phone: reqRow.phone,
+    bluewaveCountryId: reqRow.country_id,
+    requestCode: reqRow.request_code,
+  })
+
+  if (!row.was_already_approved || !provisioning.alreadyProvisioned) {
     await writeAuditLog({
       actorPlatformUserId: ctx.platformUser.id,
       actorRoleCode: ctx.roles[0]?.code ?? null,
@@ -409,14 +489,29 @@ export async function approveRegistrationRequestHandler(
         tenantId: row.tenant_id,
         tenantCode: row.tenant_code,
         deploymentMode,
+        authUserId: provisioning.authUserId,
+        companyId: provisioning.companyId,
+        branchId: provisioning.branchId,
+        employeeId: provisioning.employeeId,
+        employeeNumber: provisioning.employeeNumber,
+        roleId: PUBLIC_SUPER_ADMIN_ROLE_ID,
       },
     })
 
-    await emitRegistrationNotificationBestEffort('registration.approved', requestId, {
-      requestId,
-      tenantId: row.tenant_id,
-      tenantCode: row.tenant_code,
-      deploymentMode,
+    await emitRegistrationNotificationBestEffort({
+      eventType: 'registration.approved',
+      entityId: requestId,
+      actionUrl: `/admin/tenants/${row.tenant_id}`,
+      severity: 'success',
+      payload: {
+        requestId,
+        requestCode: reqRow.request_code,
+        companyName: reqRow.company_name,
+        tenantId: row.tenant_id,
+        tenantCode: row.tenant_code,
+        deploymentMode,
+        employeeNumber: provisioning.employeeNumber,
+      },
     })
   }
 
@@ -426,6 +521,7 @@ export async function approveRegistrationRequestHandler(
     requestStatus: 'approved',
     wasAlreadyApproved: Boolean(row.was_already_approved),
     deploymentMode,
+    provisioning,
   }
 }
 
@@ -480,9 +576,23 @@ export async function rejectRegistrationRequestHandler(
     },
   })
 
-  await emitRegistrationNotificationBestEffort('registration.rejected', requestId, {
-    requestId,
-    rejectionReason,
+  const { data: rejectedMeta } = await admin
+    .from('tenant_registration_requests')
+    .select('company_name, request_code')
+    .eq('id', requestId)
+    .maybeSingle()
+
+  await emitRegistrationNotificationBestEffort({
+    eventType: 'registration.rejected',
+    entityId: requestId,
+    actionUrl: `/admin/registrations/${requestId}`,
+    severity: 'warning',
+    payload: {
+      requestId,
+      requestCode: rejectedMeta?.request_code ?? null,
+      companyName: rejectedMeta?.company_name ?? null,
+      rejectionReason,
+    },
   })
 
   return {

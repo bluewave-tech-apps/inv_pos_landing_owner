@@ -111,8 +111,10 @@ describe('M1 database isolation, seed integrity, PostgREST exposure, and /api/he
       JOIN bluewave_core.platform_permissions p ON p.id = rp.permission_id
       WHERE p.code IN ('registrations.approve', 'registrations.reject')
     `
-    expect(approveHolders.length).toBe(2)
-    expect(approveHolders.every((row) => row.role_code === 'sys_admin')).toBe(true)
+    expect(approveHolders.length).toBe(4)
+    expect(
+      approveHolders.every((row) => row.role_code === 'sys_admin' || row.role_code === 'app_owner'),
+    ).toBe(true)
   })
 
   it('exposes bluewave_core on PostgREST (:8001) to service_role while denying anon base table reads', async () => {

@@ -6,9 +6,18 @@ import {
   type PublicInquiryInput,
   type WorkspaceRegistrationInput,
 } from '@/features/public/schemas'
+import { PERMISSIONS } from '@/lib/permissions'
 import { writeAuditLog } from '@/server/audit'
-import { AppError, RateLimitError, ValidationError } from '@/server/middleware/error'
-import { checkSlidingWindowRateLimit, type RateLimitBucket } from '@/server/middleware/rate-limit'
+import { AppError, ConflictError, RateLimitError, ValidationError } from '@/server/middleware/error'
+import {
+  checkSlidingWindowRateLimit,
+  type RateLimitBucket,
+} from '@/server/middleware/rate-limit.server'
+import {
+  dispatchNotificationEvent,
+  resolveActiveStaffIdsWithPermission,
+} from '@/server/notifications/dispatcher'
+import { getPrismaClient } from '@/server/prisma'
 import { createSupabaseAdminClient, type BluewaveSupabaseClient } from '@/server/supabase'
 
 const MIN_HUMAN_SUBMIT_AGE_MS = 1500
@@ -108,27 +117,30 @@ function uniqueStrings(values: readonly string[]): string[] {
   return [...new Set(values)]
 }
 
-async function emitNotificationEventBestEffort(
-  admin: BluewaveSupabaseClient,
-  eventCode: string,
-  entityType: string,
-  entityId: string,
-  payload: Record<string, unknown>,
-): Promise<void> {
+async function dispatchPublicFormNotificationBestEffort(params: {
+  eventType: 'registration.submitted' | 'inquiry.submitted'
+  entityType: 'tenant_registration_requests' | 'public_inquiries'
+  entityId: string
+  actionUrl: string
+  permissionCode: string
+  payload: Record<string, unknown>
+}): Promise<void> {
   try {
-    const adminUntyped = admin as unknown as {
-      from: (table: string) => {
-        insert: (row: Record<string, unknown>) => Promise<{ error: { code?: string } | null }>
-      }
-    }
-    await adminUntyped.from('notification_events').insert({
-      event_code: eventCode,
-      entity_type: entityType,
-      entity_id: entityId,
-      payload,
+    const recipientPlatformUserIds = await resolveActiveStaffIdsWithPermission(
+      params.permissionCode,
+    )
+    await dispatchNotificationEvent({
+      eventType: params.eventType,
+      entityType: params.entityType,
+      entityId: params.entityId,
+      severity: 'info',
+      actionUrl: params.actionUrl,
+      recipientPlatformUserIds,
+      payload: params.payload,
     })
-  } catch {
-    // Non-blocking notification emission before 0017_notifications.sql exists (M5 T089)
+  } catch (err) {
+    // Notification delivery must never fail a valid public submission
+    console.error('[public-forms] Failed to dispatch notification:', err)
   }
 }
 
@@ -291,13 +303,48 @@ export async function handleSubmitWorkspaceRegistration(
   }
 
   const requestCode = generateReferenceCode('BW-REQ')
+  const contactName = `${input.firstName} ${input.lastName}`
+  const prisma = getPrismaClient()
+
+  const [existingEmployee, existingTenant, existingRequest] = await Promise.all([
+    prisma.employees.findFirst({
+      where: { email: { equals: input.email, mode: 'insensitive' } },
+      select: { id: true },
+    }),
+    prisma.tenants.findFirst({
+      where: {
+        deleted_at: null,
+        OR: [
+          { email: { equals: input.email, mode: 'insensitive' } },
+          { owner_email: { equals: input.email, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true },
+    }),
+    prisma.tenant_registration_requests.findFirst({
+      where: {
+        email: { equals: input.email, mode: 'insensitive' },
+        status: { in: ['pending', 'under_review', 'approved'] },
+      },
+      select: { id: true, status: true },
+    }),
+  ])
+
+  if (existingEmployee || existingTenant) {
+    throw new ConflictError('An account with this email already exists.')
+  }
+  if (existingRequest) {
+    throw new ConflictError('A workspace request for this email is already pending or approved.')
+  }
 
   const { data: insertedReq, error: insertError } = await admin
     .from('tenant_registration_requests')
     .insert({
       request_code: requestCode,
       company_name: input.companyName,
-      contact_name: input.contactName,
+      first_name: input.firstName,
+      last_name: input.lastName,
+      contact_name: contactName,
       email: input.email,
       phone: input.phone,
       country_id: input.countryId,
@@ -361,6 +408,9 @@ export async function handleSubmitWorkspaceRegistration(
     afterData: {
       requestCode: insertedReq.request_code,
       companyName: input.companyName,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      contactName,
       email: input.email,
       countryId: input.countryId,
       desiredPlanId,
@@ -369,20 +419,23 @@ export async function handleSubmitWorkspaceRegistration(
     },
   })
 
-  await emitNotificationEventBestEffort(
-    admin,
-    'registration.submitted',
-    'tenant_registration_requests',
-    insertedReq.id,
-    {
+  await dispatchPublicFormNotificationBestEffort({
+    eventType: 'registration.submitted',
+    entityType: 'tenant_registration_requests',
+    entityId: insertedReq.id,
+    actionUrl: `/admin/registrations/${insertedReq.id}`,
+    permissionCode: PERMISSIONS.REGISTRATIONS_APPROVE,
+    payload: {
       requestId: insertedReq.id,
       requestCode: insertedReq.request_code,
       companyName: input.companyName,
-      contactName: input.contactName,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      contactName,
       email: input.email,
       desiredPlanId,
     },
-  )
+  })
 
   return {
     requestId: insertedReq.id,
@@ -483,12 +536,13 @@ export async function handleSubmitPublicInquiry(
     },
   })
 
-  await emitNotificationEventBestEffort(
-    admin,
-    'inquiry.submitted',
-    'public_inquiries',
-    insertedInq.id,
-    {
+  await dispatchPublicFormNotificationBestEffort({
+    eventType: 'inquiry.submitted',
+    entityType: 'public_inquiries',
+    entityId: insertedInq.id,
+    actionUrl: '/admin/inquiries',
+    permissionCode: PERMISSIONS.INQUIRIES_VIEW,
+    payload: {
       inquiryId: insertedInq.id,
       inquiryCode: insertedInq.inquiry_code,
       inquiryType: input.inquiryType,
@@ -496,7 +550,7 @@ export async function handleSubmitPublicInquiry(
       email: input.email,
       subject: input.subject,
     },
-  )
+  })
 
   return {
     inquiryId: insertedInq.id,

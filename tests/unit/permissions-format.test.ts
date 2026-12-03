@@ -3,7 +3,7 @@ import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/
 import { PERMISSIONS, hasAllPermissions, hasAnyPermission, hasPermission } from '@/lib/permissions'
 import { sanitizeAuditValue } from '@/server/audit'
 import { AppError, ValidationError, serializeError } from '@/server/middleware/error'
-import { checkSlidingWindowRateLimit, resetRateLimitsForTest } from '@/server/middleware/rate-limit'
+import { checkSlidingWindowRateLimit, resetRateLimitsForTest } from '@/server/middleware/rate-limit.server'
 import { useUiStore } from '@/stores/ui-store'
 
 describe('permissions helpers', () => {

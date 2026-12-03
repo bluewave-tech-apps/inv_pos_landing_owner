@@ -153,7 +153,7 @@ ON CONFLICT (code) DO UPDATE SET
 INSERT INTO bluewave_core.platform_roles (code, name, description, is_system, is_active)
 VALUES
   ('sys_admin', 'System Administrator', 'Full control-plane authority including registration approval/rejection, RBAC, settings, and audit logs.', true, true),
-  ('app_owner', 'Application Owner', 'Commercial and product leadership across catalog, plans, tenants, and billing without registration approval or audit/RBAC mutation.', true, true),
+  ('app_owner', 'Application Owner', 'Commercial and product leadership across catalog, plans, tenants, billing, and registration approvals without audit/RBAC mutation.', true, true),
   ('billing_manager', 'Billing Manager', 'Manages subscriptions, finalized invoices, credit notes, payments, refunds, and metered usage billing.', true, true),
   ('support_agent', 'Support Agent', 'Handles tenant support tickets, SLA responses, internal notes, and public inquiry triage.', true, true),
   ('sales_manager', 'Sales Manager', 'Reviews prospects, public inquiries, trials, plans, and sales reporting.', true, true),
@@ -186,8 +186,8 @@ FROM (
     ('tenants', 'tenants.export', 'export', 'Request and download tenant data exports'),
     ('tenants', 'tenants.delete', 'delete', 'Request or execute tenant deletion'),
     ('registrations', 'registrations.view', 'view', 'View tenant registration requests'),
-    ('registrations', 'registrations.approve', 'approve', 'Approve workspace registration requests (sys_admin exclusive)'),
-    ('registrations', 'registrations.reject', 'reject', 'Reject workspace registration requests with reason (sys_admin exclusive)'),
+    ('registrations', 'registrations.approve', 'approve', 'Approve workspace registration requests (sys_admin or app_owner)'),
+    ('registrations', 'registrations.reject', 'reject', 'Reject workspace registration requests with reason (sys_admin or app_owner)'),
     ('products', 'products.view', 'view', 'View product catalog and versions'),
     ('products', 'products.create', 'create', 'Create products and modules'),
     ('products', 'products.update', 'update', 'Update products, modules, media, and status'),
@@ -239,14 +239,14 @@ ON CONFLICT (code) DO UPDATE SET
   description = EXCLUDED.description;
 
 -- =============================================================================
--- 7. ROLE-TO-PERMISSION MATRIX (registrations.approve/reject EXCLUSIVE to sys_admin)
+-- 7. ROLE-TO-PERMISSION MATRIX (registrations.approve/reject for sys_admin & app_owner)
 -- =============================================================================
--- Defensive cleanup ensuring registrations.approve/reject never belong to non-sys_admin system roles
+-- Defensive cleanup ensuring registrations.approve/reject never belong to non-approver system roles
 DELETE FROM bluewave_core.platform_role_permissions prp
 USING bluewave_core.platform_roles r, bluewave_core.platform_permissions p
 WHERE prp.role_id = r.id
   AND prp.permission_id = p.id
-  AND r.code <> 'sys_admin'
+  AND r.code NOT IN ('sys_admin', 'app_owner')
   AND p.code IN ('registrations.approve', 'registrations.reject');
 
 -- sys_admin gets ALL permissions
@@ -260,12 +260,14 @@ ON CONFLICT (role_id, permission_id) DO NOTHING;
 -- Granular matrix for remaining 5 roles
 WITH mapping(role_code, perm_code) AS (
   VALUES
-    -- app_owner (explicitly NO registrations.approve, registrations.reject, tenants.create/export/delete, payments.refund, platform_users.manage, roles.manage, permissions.override, settings.update, audit.view)
+    -- app_owner (explicitly NO tenants.create/export/delete, payments.refund, platform_users.manage, roles.manage, permissions.override, settings.update, audit.view)
     ('app_owner', 'dashboard.view'),
     ('app_owner', 'tenants.view'),
     ('app_owner', 'tenants.update'),
     ('app_owner', 'tenants.suspend'),
     ('app_owner', 'registrations.view'),
+    ('app_owner', 'registrations.approve'),
+    ('app_owner', 'registrations.reject'),
     ('app_owner', 'products.view'),
     ('app_owner', 'products.create'),
     ('app_owner', 'products.update'),

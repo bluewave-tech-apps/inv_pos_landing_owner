@@ -254,7 +254,7 @@ describe('US3 internal platform auth, identity separation & RBAC enforcement (T0
     })
   })
 
-  it('denies app_owner registrations.approve, registrations.reject, and audit.view at both server RBAC and Postgres RLS layers', async () => {
+  it('allows app_owner registrations.approve and registrations.reject while denying audit.view, and denies auditor registration approvals at server RBAC and Postgres RLS layers', async () => {
     const appOwnerClient = createAuthedClient(appOwnerUser.accessToken)
     const sessionRes = await resolveCurrentPlatformSession(appOwnerClient)
     expect(sessionRes.authenticated).toBe(true)
@@ -262,13 +262,13 @@ describe('US3 internal platform auth, identity separation & RBAC enforcement (T0
 
     expect(sessionRes.session.permissions).toContain('dashboard.view')
     expect(sessionRes.session.permissions).toContain('registrations.view')
-    expect(sessionRes.session.permissions).not.toContain('registrations.approve')
-    expect(sessionRes.session.permissions).not.toContain('registrations.reject')
+    expect(sessionRes.session.permissions).toContain('registrations.approve')
+    expect(sessionRes.session.permissions).toContain('registrations.reject')
     expect(sessionRes.session.permissions).not.toContain('audit.view')
 
     const ctx = await resolveAuthenticatedPlatformContext(appOwnerClient)
-    expect(() => requireStaffPermission(ctx, 'registrations.approve')).toThrow(AuthorizationError)
-    expect(() => requireStaffPermission(ctx, 'registrations.reject')).toThrow(AuthorizationError)
+    expect(() => requireStaffPermission(ctx, 'registrations.approve')).not.toThrow()
+    expect(() => requireStaffPermission(ctx, 'registrations.reject')).not.toThrow()
     await expect(listAuditLogsHandler(ctx, {})).rejects.toMatchObject({
       statusCode: 403,
       code: 'PERMISSION_DENIED',
@@ -281,7 +281,27 @@ describe('US3 internal platform auth, identity separation & RBAC enforcement (T0
     const { data: rlsApprove } = await appOwnerClient.rpc('has_platform_permission', {
       p_permission_code: 'registrations.approve',
     })
-    expect(rlsApprove).toBe(false)
+    expect(rlsApprove).toBe(true)
+
+    const { data: rlsReject } = await appOwnerClient.rpc('has_platform_permission', {
+      p_permission_code: 'registrations.reject',
+    })
+    expect(rlsReject).toBe(true)
+
+    // Non-approver role (auditor) remains denied at both server RBAC and Postgres RLS layers
+    const auditorClient = createAuthedClient(extraStaffUser.accessToken)
+    const auditorCtx = await resolveAuthenticatedPlatformContext(auditorClient)
+    expect(() => requireStaffPermission(auditorCtx, 'registrations.approve')).toThrow(
+      AuthorizationError,
+    )
+    expect(() => requireStaffPermission(auditorCtx, 'registrations.reject')).toThrow(
+      AuthorizationError,
+    )
+
+    const { data: auditorRlsApprove } = await auditorClient.rpc('has_platform_permission', {
+      p_permission_code: 'registrations.approve',
+    })
+    expect(auditorRlsApprove).toBe(false)
   })
 
   it('allows sys_admin full RBAC management, permission overrides (deny > allow), typed settings updates, and audit visibility', async () => {

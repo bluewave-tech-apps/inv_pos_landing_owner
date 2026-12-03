@@ -1,0 +1,262 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e5]:
+          - link "BlueWave Tech" [ref=e6] [cursor=pointer]:
+            - /url: /
+          - navigation "Primary navigation" [ref=e13]:
+            - link "Products" [ref=e14] [cursor=pointer]:
+              - /url: /products
+            - link "Pricing" [ref=e15] [cursor=pointer]:
+              - /url: /pricing
+            - link "Services" [ref=e16] [cursor=pointer]:
+              - /url: /services
+            - link "About" [ref=e17] [cursor=pointer]:
+              - /url: /about
+            - link "Contact" [ref=e18] [cursor=pointer]:
+              - /url: /contact
+        - generic [ref=e19]:
+          - link "Staff Login" [ref=e20] [cursor=pointer]:
+            - /url: /auth/login
+          - link "Request Workspace" [ref=e21] [cursor=pointer]:
+            - /url: /request-workspace
+    - main [ref=e22]:
+      - generic [ref=e24]:
+        - generic [ref=e25]:
+          - generic [ref=e26]: Guided Workspace Onboarding
+          - heading "Request your BlueWave Tech workspace" [level=1] [ref=e27]
+          - paragraph [ref=e28]: Choose the vertical applications and business activities that fit your organization. Every approved workspace can leverage native Built-In Shipping & Delivery metering.
+          - generic [ref=e29]:
+            - generic [ref=e34]:
+              - paragraph [ref=e35]: Governed Approval Workflow
+              - paragraph [ref=e36]: Applications enter our control-plane queue for verification by a BlueWave system administrator prior to workspace provisioning.
+            - generic [ref=e42]:
+              - paragraph [ref=e43]: Multi-Product Ready
+              - paragraph [ref=e44]: Combine Inventory, POS, ERP, Clinic, Gym, Property, and Shipping under one centralized account.
+        - generic [ref=e46]:
+          - generic [ref=e47]:
+            - generic [ref=e48]: Organization & Application Details
+            - generic [ref=e49]: Fields marked with * are required.
+          - generic [ref=e51]:
+            - generic [aria-hidden] [ref=e52]:
+              - text: Leave this field empty
+              - textbox [ref=e53]
+            - generic [ref=e54]:
+              - generic [ref=e55]: Company / Organization Name *
+              - textbox "Company / Organization Name *" [ref=e56]:
+                - /placeholder: Apex Retail & Logistics LLC
+            - generic [ref=e57]:
+              - generic [ref=e58]:
+                - generic [ref=e59]: First Name *
+                - textbox "First Name *" [ref=e60]:
+                  - /placeholder: Sarah
+              - generic [ref=e61]:
+                - generic [ref=e62]: Last Name *
+                - textbox "Last Name *" [ref=e63]:
+                  - /placeholder: Connor
+            - generic [ref=e64]:
+              - generic [ref=e65]:
+                - generic [ref=e66]: Business Email *
+                - textbox "Business Email *" [ref=e67]:
+                  - /placeholder: ops@apexlogistics.com
+              - generic [ref=e68]:
+                - generic [ref=e69]: Phone Number *
+                - textbox "Phone Number *" [ref=e70]:
+                  - /placeholder: +1 555 234 5678
+            - generic [ref=e71]:
+              - generic [ref=e72]:
+                - generic [ref=e73]: Country *
+                - combobox "Country *" [ref=e74]:
+                  - option "Bahrain (BH)" [selected]
+                  - option "Canada (CA)"
+                  - option "Egypt (EG)"
+                  - option "France (FR)"
+                  - option "Germany (DE)"
+                  - option "Japan (JP)"
+                  - option "Jordan (JO)"
+                  - option "Kuwait (KW)"
+                  - option "Oman (OM)"
+                  - option "Qatar (QA)"
+                  - option "Saudi Arabia (SA)"
+                  - option "United Arab Emirates (AE)"
+                  - option "United Kingdom (GB)"
+                  - option "United States (US)"
+              - generic [ref=e75]:
+                - text: Team Size
+                - combobox "Team Size" [ref=e76]:
+                  - option "1-10 employees" [selected]
+                  - option "11-50 employees"
+                  - option "51-200 employees"
+                  - option "201-500 employees"
+                  - option "500+ employees"
+              - generic [ref=e77]:
+                - text: Preferred Plan
+                - combobox "Preferred Plan" [ref=e78]:
+                  - option "Undecided / Recommend for me" [selected]
+                  - option "Starter (14-day trial)"
+                  - option "Growth (14-day trial)"
+                  - option "Enterprise (14-day trial)"
+            - generic [ref=e79]:
+              - generic [ref=e80]:
+                - generic [ref=e81]: Business Activities *
+                - generic [ref=e82]: 0 selected
+              - generic [ref=e83]:
+                - generic [ref=e84] [cursor=pointer]:
+                  - checkbox "Retail & Wholesale Multi-branch retail stores, supermarkets, and wholesale distributors." [ref=e85]
+                  - generic [ref=e86]:
+                    - paragraph [ref=e87]: Retail & Wholesale
+                    - paragraph [ref=e88]: Multi-branch retail stores, supermarkets, and wholesale distributors.
+                - generic [ref=e89] [cursor=pointer]:
+                  - checkbox "Restaurants & Cafes Quick-service dining, cafes, and cloud kitchens." [ref=e90]
+                  - generic [ref=e91]:
+                    - paragraph [ref=e92]: Restaurants & Cafes
+                    - paragraph [ref=e93]: Quick-service dining, cafes, and cloud kitchens.
+                - generic [ref=e94] [cursor=pointer]:
+                  - checkbox "Healthcare & Clinics Outpatient clinics, dental centers, and diagnostic labs." [ref=e95]
+                  - generic [ref=e96]:
+                    - paragraph [ref=e97]: Healthcare & Clinics
+                    - paragraph [ref=e98]: Outpatient clinics, dental centers, and diagnostic labs.
+                - generic [ref=e99] [cursor=pointer]:
+                  - checkbox "Fitness & Wellness Gyms, health clubs, and member training studios." [ref=e100]
+                  - generic [ref=e101]:
+                    - paragraph [ref=e102]: Fitness & Wellness
+                    - paragraph [ref=e103]: Gyms, health clubs, and member training studios.
+                - generic [ref=e104] [cursor=pointer]:
+                  - checkbox "Real Estate & Property Commercial leasing, residential portfolios, and brokerage agencies." [ref=e105]
+                  - generic [ref=e106]:
+                    - paragraph [ref=e107]: Real Estate & Property
+                    - paragraph [ref=e108]: Commercial leasing, residential portfolios, and brokerage agencies.
+                - generic [ref=e109] [cursor=pointer]:
+                  - checkbox "Logistics & Last-Mile Delivery Fleet operators, fulfillment hubs, and courier dispatch teams." [ref=e110]
+                  - generic [ref=e111]:
+                    - paragraph [ref=e112]: Logistics & Last-Mile Delivery
+                    - paragraph [ref=e113]: Fleet operators, fulfillment hubs, and courier dispatch teams.
+                - generic [ref=e114] [cursor=pointer]:
+                  - checkbox "Manufacturing & Distribution Light assembly, batch tracking, and regional distribution." [ref=e115]
+                  - generic [ref=e116]:
+                    - paragraph [ref=e117]: Manufacturing & Distribution
+                    - paragraph [ref=e118]: Light assembly, batch tracking, and regional distribution.
+                - generic [ref=e119] [cursor=pointer]:
+                  - checkbox "E-Commerce & Omnichannel Direct-to-consumer storefronts synchronized with physical inventory." [ref=e120]
+                  - generic [ref=e121]:
+                    - paragraph [ref=e122]: E-Commerce & Omnichannel
+                    - paragraph [ref=e123]: Direct-to-consumer storefronts synchronized with physical inventory.
+            - generic [ref=e124]:
+              - generic [ref=e125]:
+                - generic [ref=e126]: Requested Products *
+                - generic [ref=e127]: 0 selected
+              - generic [ref=e128]:
+                - generic [ref=e129] [cursor=pointer]:
+                  - checkbox "Inventory Management Published Real-time multi-warehouse stock control, batch/serial tracking, and automated replenishment." [ref=e130]
+                  - generic [ref=e131]:
+                    - generic [ref=e132]:
+                      - paragraph [ref=e133]: Inventory Management
+                      - generic [ref=e134]: Published
+                    - paragraph [ref=e135]: Real-time multi-warehouse stock control, batch/serial tracking, and automated replenishment.
+                - generic [ref=e136] [cursor=pointer]:
+                  - checkbox "Point of Sale (POS) Published High-speed omnichannel checkout with offline resilience, shifts, and instant stock sync." [ref=e137]
+                  - generic [ref=e138]:
+                    - generic [ref=e139]:
+                      - paragraph [ref=e140]: Point of Sale (POS)
+                      - generic [ref=e141]: Published
+                    - paragraph [ref=e142]: High-speed omnichannel checkout with offline resilience, shifts, and instant stock sync.
+                - generic [ref=e143] [cursor=pointer]:
+                  - checkbox "Enterprise ERP Published Unified procurement, general ledger accounting, multi-branch approvals, and financial reporting." [ref=e144]
+                  - generic [ref=e145]:
+                    - generic [ref=e146]:
+                      - paragraph [ref=e147]: Enterprise ERP
+                      - generic [ref=e148]: Published
+                    - paragraph [ref=e149]: Unified procurement, general ledger accounting, multi-branch approvals, and financial reporting.
+                - generic [ref=e150] [cursor=pointer]:
+                  - checkbox "Built-In Shipping & Delivery Published Native dispatch orchestration, driver routing, live tracking, and metered shipment billing." [ref=e151]
+                  - generic [ref=e152]:
+                    - generic [ref=e153]:
+                      - paragraph [ref=e154]: Built-In Shipping & Delivery
+                      - generic [ref=e155]: Published
+                    - paragraph [ref=e156]: Native dispatch orchestration, driver routing, live tracking, and metered shipment billing.
+                - generic [ref=e157] [cursor=pointer]:
+                  - checkbox "Clinic Management Published Patient scheduling, EMR workflows, pharmacy stock linkage, and clinic billing." [ref=e158]
+                  - generic [ref=e159]:
+                    - generic [ref=e160]:
+                      - paragraph [ref=e161]: Clinic Management
+                      - generic [ref=e162]: Published
+                    - paragraph [ref=e163]: Patient scheduling, EMR workflows, pharmacy stock linkage, and clinic billing.
+                - generic [ref=e164] [cursor=pointer]:
+                  - checkbox "Gym & Fitness Management Published Membership plans, access control check-ins, trainer schedules, and recurring renewals." [ref=e165]
+                  - generic [ref=e166]:
+                    - generic [ref=e167]:
+                      - paragraph [ref=e168]: Gym & Fitness Management
+                      - generic [ref=e169]: Published
+                    - paragraph [ref=e170]: Membership plans, access control check-ins, trainer schedules, and recurring renewals.
+                - generic [ref=e171] [cursor=pointer]:
+                  - checkbox "Property Management Coming Soon Lease lifecycle, maintenance work orders, utility metering, and automated rent invoicing." [ref=e172]
+                  - generic [ref=e173]:
+                    - generic [ref=e174]:
+                      - paragraph [ref=e175]: Property Management
+                      - generic [ref=e176]: Coming Soon
+                    - paragraph [ref=e177]: Lease lifecycle, maintenance work orders, utility metering, and automated rent invoicing.
+                - generic [ref=e178] [cursor=pointer]:
+                  - checkbox "Real Estate Management Coming Soon Listing pipelines, commission splits, reservation deposits, and developer installment plans." [ref=e179]
+                  - generic [ref=e180]:
+                    - generic [ref=e181]:
+                      - paragraph [ref=e182]: Real Estate Management
+                      - generic [ref=e183]: Coming Soon
+                    - paragraph [ref=e184]: Listing pipelines, commission splits, reservation deposits, and developer installment plans.
+            - generic [ref=e185]:
+              - text: Rollout & Integration Notes
+              - textbox "Rollout & Integration Notes" [ref=e186]:
+                - /placeholder: Share branch count, preferred plan, carrier integrations, or migration timeline...
+            - generic [ref=e187]:
+              - paragraph [ref=e188]:
+                - text: Prefer to speak with sales first?
+                - link "Contact our team" [ref=e189] [cursor=pointer]:
+                  - /url: /contact?type=sales
+                - text: .
+              - button "Submit Workspace Request" [ref=e190] [cursor=pointer]
+    - contentinfo [ref=e191]:
+      - generic [ref=e192]:
+        - generic [ref=e193]:
+          - generic [ref=e194]:
+            - generic [ref=e195]: BlueWave Tech
+            - paragraph [ref=e202]: BlueWave Tech powers retail, hospitality, healthcare, property, and logistics businesses across the region with modular SaaS software.
+          - generic [ref=e203]:
+            - heading "Platform" [level=3] [ref=e204]
+            - list [ref=e205]:
+              - listitem [ref=e206]:
+                - link "Product Suite" [ref=e207] [cursor=pointer]:
+                  - /url: /products
+              - listitem [ref=e208]:
+                - link "Built-In Shipping & Delivery" [ref=e209] [cursor=pointer]:
+                  - /url: /products/shipping-delivery
+              - listitem [ref=e210]:
+                - link "Plans & Pricing" [ref=e211] [cursor=pointer]:
+                  - /url: /pricing
+              - listitem [ref=e212]:
+                - link "Implementation Services" [ref=e213] [cursor=pointer]:
+                  - /url: /services
+          - generic [ref=e214]:
+            - heading "Company" [level=3] [ref=e215]
+            - list [ref=e216]:
+              - listitem [ref=e217]:
+                - link "About BlueWave Tech" [ref=e218] [cursor=pointer]:
+                  - /url: /about
+              - listitem [ref=e219]:
+                - link "Request Workspace" [ref=e220] [cursor=pointer]:
+                  - /url: /request-workspace
+              - listitem [ref=e221]:
+                - link "Contact Sales & Demo" [ref=e222] [cursor=pointer]:
+                  - /url: /contact
+              - listitem [ref=e223]:
+                - link "Control Plane Portal" [ref=e224] [cursor=pointer]:
+                  - /url: /auth/login
+          - generic [ref=e225]:
+            - heading "Contact" [level=3] [ref=e226]
+            - list [ref=e227]:
+              - listitem [ref=e228]:
+                - link "hello@bluewavetech.io" [ref=e229] [cursor=pointer]:
+                  - /url: mailto:hello@bluewavetech.io
+        - generic [ref=e230]:
+          - paragraph [ref=e231]: © 2026 BlueWave Tech. All rights reserved.
+          - paragraph [ref=e232]: English (en) · RTL-ready workspace architecture
+  - region "Notifications alt+T"

@@ -36,11 +36,16 @@ export const workspaceRegistrationSchema = z.object({
     .trim()
     .min(2, 'Company name must be at least 2 characters.')
     .max(160, 'Company name cannot exceed 160 characters.'),
-  contactName: z
+  firstName: z
     .string()
     .trim()
-    .min(2, 'Contact full name must be at least 2 characters.')
-    .max(120, 'Contact name cannot exceed 120 characters.'),
+    .min(2, 'First name must be at least 2 characters.')
+    .max(100, 'First name cannot exceed 100 characters.'),
+  lastName: z
+    .string()
+    .trim()
+    .min(2, 'Last name must be at least 2 characters.')
+    .max(100, 'Last name cannot exceed 100 characters.'),
   email: z
     .string()
     .trim()
@@ -51,7 +56,7 @@ export const workspaceRegistrationSchema = z.object({
     .string()
     .trim()
     .min(6, 'Please enter a valid contact phone number.')
-    .max(40, 'Phone number cannot exceed 40 characters.'),
+    .max(30, 'Phone number cannot exceed 30 characters.'),
   countryId: z.string().uuid('Please select a valid country.'),
   activityIds: z
     .array(z.string().uuid('Invalid business activity selection.'))

@@ -93,8 +93,8 @@ function RegistrationsQueuePage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Workspace Registration Queue</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Review incoming workspace applications. Approval and rejection are restricted exclusively
-            to <code>sys_admin</code>.
+            Review incoming workspace applications. Approval and rejection are restricted to{' '}
+            <code>sys_admin</code> or <code>app_owner</code>.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void router.invalidate()}>

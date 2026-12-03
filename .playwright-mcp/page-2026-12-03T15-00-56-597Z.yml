@@ -1,0 +1,93 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e5]:
+          - link "BlueWave Tech" [ref=e6] [cursor=pointer]:
+            - /url: /
+          - navigation "Primary navigation" [ref=e13]:
+            - link "Products" [ref=e14] [cursor=pointer]:
+              - /url: /products
+            - link "Pricing" [ref=e15] [cursor=pointer]:
+              - /url: /pricing
+            - link "Services" [ref=e16] [cursor=pointer]:
+              - /url: /services
+            - link "About" [ref=e17] [cursor=pointer]:
+              - /url: /about
+            - link "Contact" [ref=e18] [cursor=pointer]:
+              - /url: /contact
+        - generic [ref=e19]:
+          - link "Staff Login" [ref=e20] [cursor=pointer]:
+            - /url: /auth/login
+          - link "Request Workspace" [ref=e21] [cursor=pointer]:
+            - /url: /request-workspace
+    - main [ref=e22]:
+      - generic [ref=e239]:
+        - generic [ref=e245]:
+          - generic [ref=e246]: Workspace Request Submitted
+          - generic [ref=e247]: Your application is now queued for system administrator review.
+        - generic [ref=e248]:
+          - generic [ref=e249]:
+            - generic [ref=e250]:
+              - paragraph [ref=e251]: Request Code
+              - paragraph [ref=e252]: BW-REQ-20261203-394816
+            - generic [ref=e253]:
+              - paragraph [ref=e254]: Review Status
+              - generic [ref=e255]: Pending
+          - paragraph [ref=e257]: Once a BlueWave Tech system administrator approves your request, your control-plane tenant workspace, primary owner profile, and onboarding steps are provisioned automatically.
+          - generic [ref=e258]:
+            - link "Return to Home" [ref=e259] [cursor=pointer]:
+              - /url: /
+            - link "Explore Products" [ref=e260] [cursor=pointer]:
+              - /url: /products
+            - link "Compare Plans" [ref=e261] [cursor=pointer]:
+              - /url: /pricing
+    - contentinfo [ref=e193]:
+      - generic [ref=e194]:
+        - generic [ref=e195]:
+          - generic [ref=e196]:
+            - generic [ref=e197]: BlueWave Tech
+            - paragraph [ref=e204]: BlueWave Tech powers retail, hospitality, healthcare, property, and logistics businesses across the region with modular SaaS software.
+          - generic [ref=e205]:
+            - heading "Platform" [level=3] [ref=e206]
+            - list [ref=e207]:
+              - listitem [ref=e208]:
+                - link "Product Suite" [ref=e209] [cursor=pointer]:
+                  - /url: /products
+              - listitem [ref=e210]:
+                - link "Built-In Shipping & Delivery" [ref=e211] [cursor=pointer]:
+                  - /url: /products/shipping-delivery
+              - listitem [ref=e212]:
+                - link "Plans & Pricing" [ref=e213] [cursor=pointer]:
+                  - /url: /pricing
+              - listitem [ref=e214]:
+                - link "Implementation Services" [ref=e215] [cursor=pointer]:
+                  - /url: /services
+          - generic [ref=e216]:
+            - heading "Company" [level=3] [ref=e217]
+            - list [ref=e218]:
+              - listitem [ref=e219]:
+                - link "About BlueWave Tech" [ref=e220] [cursor=pointer]:
+                  - /url: /about
+              - listitem [ref=e221]:
+                - link "Request Workspace" [ref=e222] [cursor=pointer]:
+                  - /url: /request-workspace
+              - listitem [ref=e223]:
+                - link "Contact Sales & Demo" [ref=e224] [cursor=pointer]:
+                  - /url: /contact
+              - listitem [ref=e225]:
+                - link "Control Plane Portal" [ref=e226] [cursor=pointer]:
+                  - /url: /auth/login
+          - generic [ref=e227]:
+            - heading "Contact" [level=3] [ref=e228]
+            - list [ref=e229]:
+              - listitem [ref=e230]:
+                - link "hello@bluewavetech.io" [ref=e231] [cursor=pointer]:
+                  - /url: mailto:hello@bluewavetech.io
+        - generic [ref=e232]:
+          - paragraph [ref=e233]: © 2026 BlueWave Tech. All rights reserved.
+          - paragraph [ref=e234]: English (en) · RTL-ready workspace architecture
+  - region "Notifications alt+T":
+    - list:
+      - listitem [ref=e262]:
+        - generic [ref=e266]: Workspace request BW-REQ-20261203-394816 submitted.

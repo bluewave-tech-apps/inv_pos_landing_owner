@@ -8,7 +8,7 @@ import {
   loadWorkspaceFormCatalog,
 } from '@/server/functions/public-forms.server'
 import { RateLimitError, ValidationError } from '@/server/middleware/error'
-import { resetRateLimitsForTest } from '@/server/middleware/rate-limit'
+import { resetRateLimitsForTest } from '@/server/middleware/rate-limit.server'
 import { createSupabaseAdminClient } from '@/server/supabase'
 
 const env = getServerEnv()
@@ -69,6 +69,24 @@ async function cleanupFixtures(): Promise<void> {
       `
       const reqIds = reqRows.map((r) => r.id)
       if (reqIds.length > 0) {
+        const evtRows = await tx<{ id: string }[]>`
+          SELECT id FROM bluewave_core.notification_events
+          WHERE entity_id IN ${tx(reqIds)}
+        `
+        const evtIds = evtRows.map((e) => e.id)
+        if (evtIds.length > 0) {
+          const notifRows = await tx<{ id: string }[]>`
+            SELECT id FROM bluewave_core.notifications
+            WHERE event_id IN ${tx(evtIds)}
+          `
+          const notifIds = notifRows.map((n) => n.id)
+          if (notifIds.length > 0) {
+            await tx`DELETE FROM bluewave_core.notification_delivery_logs WHERE notification_id IN ${tx(notifIds)}`
+            await tx`DELETE FROM bluewave_core.notification_recipients WHERE notification_id IN ${tx(notifIds)}`
+            await tx`DELETE FROM bluewave_core.notifications WHERE id IN ${tx(notifIds)}`
+          }
+          await tx`DELETE FROM bluewave_core.notification_events WHERE id IN ${tx(evtIds)}`
+        }
         await tx`
           DELETE FROM bluewave_core.platform_audit_logs
           WHERE entity_id IN ${tx(reqIds)}
@@ -106,6 +124,24 @@ async function cleanupFixtures(): Promise<void> {
       `
       const inqIds = inqRows.map((r) => r.id)
       if (inqIds.length > 0) {
+        const evtRows = await tx<{ id: string }[]>`
+          SELECT id FROM bluewave_core.notification_events
+          WHERE entity_id IN ${tx(inqIds)}
+        `
+        const evtIds = evtRows.map((e) => e.id)
+        if (evtIds.length > 0) {
+          const notifRows = await tx<{ id: string }[]>`
+            SELECT id FROM bluewave_core.notifications
+            WHERE event_id IN ${tx(evtIds)}
+          `
+          const notifIds = notifRows.map((n) => n.id)
+          if (notifIds.length > 0) {
+            await tx`DELETE FROM bluewave_core.notification_delivery_logs WHERE notification_id IN ${tx(notifIds)}`
+            await tx`DELETE FROM bluewave_core.notification_recipients WHERE notification_id IN ${tx(notifIds)}`
+            await tx`DELETE FROM bluewave_core.notifications WHERE id IN ${tx(notifIds)}`
+          }
+          await tx`DELETE FROM bluewave_core.notification_events WHERE id IN ${tx(evtIds)}`
+        }
         await tx`
           DELETE FROM bluewave_core.platform_audit_logs
           WHERE entity_id IN ${tx(inqIds)}
@@ -319,7 +355,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
     const result = await handleSubmitWorkspaceRegistration(
       {
         companyName: `${PREFIX}Apex Logistics LLC`,
-        contactName: 'Sarah Connor',
+        firstName: 'Sarah',
+        lastName: 'Connor',
         email,
         phone: '+1 555 234 5678',
         countryId: fixtureIds.countryId,
@@ -344,22 +381,64 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
       {
         id: string
         request_code: string
+        first_name: string | null
+        last_name: string | null
+        contact_name: string
         email: string
         status: string
         desired_plan_id: string | null
         source_ip: string | null
       }[]
     >`
-      SELECT id, request_code, email, status, desired_plan_id, host(source_ip) AS source_ip
+      SELECT id, request_code, first_name, last_name, contact_name, email, status, desired_plan_id, host(source_ip) AS source_ip
       FROM bluewave_core.tenant_registration_requests
       WHERE id = ${result.requestId}
     `
     expect(reqRow).toBeDefined()
     expect(reqRow?.request_code).toBe(result.requestCode)
+    expect(reqRow?.first_name).toBe('Sarah')
+    expect(reqRow?.last_name).toBe('Connor')
+    expect(reqRow?.contact_name).toBe('Sarah Connor')
     expect(reqRow?.email).toBe(email.toLowerCase())
     expect(reqRow?.status).toBe('pending')
     expect(reqRow?.desired_plan_id).toBe(fixtureIds.publicPlanId || null)
     expect(reqRow?.source_ip).toBe('203.0.113.10')
+
+    // Duplicate email (including mixed-case) with active/pending request must return ConflictError (409)
+    await expect(
+      handleSubmitWorkspaceRegistration(
+        {
+          companyName: `${PREFIX}Apex Duplicate LLC`,
+          firstName: 'Sarah',
+          lastName: 'Connor',
+          email: email.toUpperCase(),
+          phone: '+1 555 234 5678',
+          countryId: fixtureIds.countryId,
+          activityIds: fixtureIds.activityIds,
+          productIds: fixtureIds.publicProductIds,
+          honeypot: '',
+          formStartedAt: Date.now() - 5000,
+        },
+        makeContext('203.0.113.11'),
+      ),
+    ).rejects.toMatchObject({ statusCode: 409, code: 'CONFLICT' })
+
+    const notifEventRows = await sql<{ id: string; event_type: string; status: string }[]>`
+      SELECT id, event_type, status
+      FROM bluewave_core.notification_events
+      WHERE entity_id = ${result.requestId}
+    `
+    expect(notifEventRows).toHaveLength(1)
+    expect(notifEventRows[0]?.event_type).toBe('registration.submitted')
+    expect(notifEventRows[0]?.status).toBe('dispatched')
+
+    const notifRows = await sql<{ action_url: string | null; title: string }[]>`
+      SELECT action_url, title
+      FROM bluewave_core.notifications
+      WHERE event_id = ${notifEventRows[0]!.id}
+    `
+    expect(notifRows).toHaveLength(1)
+    expect(notifRows[0]?.action_url).toBe(`/admin/registrations/${result.requestId}`)
 
     const actRows = await sql<{ business_activity_id: string }[]>`
       SELECT business_activity_id FROM bluewave_core.tenant_registration_request_activities
@@ -396,7 +475,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
   it('TC4: rejects invalid registration payloads with ValidationError (400) and leaves zero orphan rows', async () => {
     const baseValid = {
       companyName: `${PREFIX}Invalid Test Co`,
-      contactName: 'Jane Doe',
+      firstName: 'Jane',
+      lastName: 'Doe',
       email: `${PREFIX}invalid_case@example.com`,
       phone: '+1 555 999 0000',
       countryId: fixtureIds.countryId,
@@ -541,7 +621,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
       handleSubmitWorkspaceRegistration(
         {
           companyName: `${PREFIX}Spam Corp`,
-          contactName: 'Bot User',
+          firstName: 'Bot',
+          lastName: 'User',
           email: spamRegEmail,
           phone: '+15551112222',
           countryId: fixtureIds.countryId,
@@ -559,7 +640,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
       handleSubmitWorkspaceRegistration(
         {
           companyName: `${PREFIX}Fast Corp`,
-          contactName: 'Bot Fast',
+          firstName: 'Bot',
+          lastName: 'Fast',
           email: spamRegEmail,
           phone: '+15551112222',
           countryId: fixtureIds.countryId,
@@ -577,7 +659,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
       handleSubmitWorkspaceRegistration(
         {
           companyName: `${PREFIX}Future Corp`,
-          contactName: 'Bot Future',
+          firstName: 'Bot',
+          lastName: 'Future',
           email: spamRegEmail,
           phone: '+15551112222',
           countryId: fixtureIds.countryId,
@@ -655,7 +738,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
       await handleSubmitWorkspaceRegistration(
         {
           companyName: `${PREFIX}Rate IP Co ${i}`,
-          contactName: 'Rate Tester',
+          firstName: 'Rate',
+          lastName: 'Tester',
           email: `${PREFIX}rate_ip_${i}@example.com`,
           phone: '+15552223333',
           countryId: fixtureIds.countryId,
@@ -673,7 +757,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
       await handleSubmitWorkspaceRegistration(
         {
           companyName: `${PREFIX}Rate IP Blocked`,
-          contactName: 'Rate Tester',
+          firstName: 'Rate',
+          lastName: 'Tester',
           email: `${PREFIX}rate_ip_6@example.com`,
           phone: '+15552223333',
           countryId: fixtureIds.countryId,
@@ -696,7 +781,8 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
     const isolatedReg = await handleSubmitWorkspaceRegistration(
       {
         companyName: `${PREFIX}Rate IP Isolated Co`,
-        contactName: 'Isolated Tester',
+        firstName: 'Isolated',
+        lastName: 'Tester',
         email: `${PREFIX}rate_ip_isolated@example.com`,
         phone: '+15552223334',
         countryId: fixtureIds.countryId,
@@ -716,12 +802,14 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
     expect(Number(blockedIpRegRow?.count)).toBe(0)
 
     // 2. Registration per-email rate limit with rotating IPs (5 allowed, 6th blocked)
+    // Mark prior attempt rejected so duplicate-active-request check allows retry submissions
     const sharedRegEmail = `${PREFIX}rate_email@example.com`
     for (let i = 1; i <= 5; i += 1) {
-      await handleSubmitWorkspaceRegistration(
+      const created = await handleSubmitWorkspaceRegistration(
         {
           companyName: `${PREFIX}Rate Email Co ${i}`,
-          contactName: 'Rate Email Tester',
+          firstName: 'Rate Email',
+          lastName: 'Tester',
           email: sharedRegEmail,
           phone: '+15552224444',
           countryId: fixtureIds.countryId,
@@ -732,13 +820,19 @@ describe('US2 public workspace registration & inquiry forms (T037)', () => {
         },
         makeContext(`203.0.113.${80 + i}`),
       )
+      await sql`
+        UPDATE bluewave_core.tenant_registration_requests
+        SET status = 'rejected', rejection_reason = 'Rate limit test reset'
+        WHERE id = ${created.requestId}
+      `
     }
 
     await expect(
       handleSubmitWorkspaceRegistration(
         {
           companyName: `${PREFIX}Rate Email Blocked`,
-          contactName: 'Rate Email Tester',
+          firstName: 'Rate Email',
+          lastName: 'Tester',
           email: sharedRegEmail,
           phone: '+15552224444',
           countryId: fixtureIds.countryId,

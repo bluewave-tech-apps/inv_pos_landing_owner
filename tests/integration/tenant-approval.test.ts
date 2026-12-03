@@ -27,14 +27,16 @@ const createdAuthUserIds: string[] = []
 const createdPlatformUserIds: string[] = []
 const createdRequestIds: string[] = []
 const createdTenantIds: string[] = []
+const createdProvisionedEmails: string[] = []
 
 let sysAdminContext: Awaited<ReturnType<typeof resolveAuthenticatedPlatformContext>>
 let appOwnerContext: Awaited<ReturnType<typeof resolveAuthenticatedPlatformContext>>
+let salesManagerContext: Awaited<ReturnType<typeof resolveAuthenticatedPlatformContext>>
 let seededActivityId = ''
 let seededProductId = ''
 let seededCountryId = ''
 
-async function createStaffContext(roleCode: 'sys_admin' | 'app_owner') {
+async function createStaffContext(roleCode: 'sys_admin' | 'app_owner' | 'sales_manager') {
   const email = `${PREFIX}${roleCode}_${crypto.randomBytes(3).toString('hex')}@example.com`
   const { data: authRes, error } = await admin.auth.admin.createUser({
     email,
@@ -79,17 +81,25 @@ async function createStaffContext(roleCode: 'sys_admin' | 'app_owner') {
   return resolveAuthenticatedPlatformContext(authed)
 }
 
-async function createPendingRequest(tag: string): Promise<string> {
+async function createPendingRequest(
+  tag: string,
+  firstName = 'Owner',
+  lastName = 'Contact',
+): Promise<string> {
   const code = `BW-REQ-T052-${tag}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`
+  const email = `${PREFIX}${tag}_${crypto.randomBytes(2).toString('hex')}@example.com`
+  createdProvisionedEmails.push(email)
   const [req] = await sql<{ id: string }[]>`
     INSERT INTO bluewave_core.tenant_registration_requests (
-      request_code, company_name, contact_name, email, phone, country_id, status
+      request_code, company_name, first_name, last_name, contact_name, email, phone, country_id, status
     )
     VALUES (
       ${code},
       ${`${PREFIX}Company ${tag}`},
-      'Owner Contact',
-      ${`${PREFIX}${tag}@example.com`},
+      ${firstName},
+      ${lastName},
+      ${`${firstName} ${lastName}`},
+      ${email},
       '+15550001122',
       ${seededCountryId},
       'pending'
@@ -118,6 +128,35 @@ async function cleanup() {
   await sql.begin(async (tx) => {
     await tx`SET LOCAL session_replication_role = 'replica'`
 
+    if (createdProvisionedEmails.length > 0) {
+      const empRows = await tx<{ id: string; auth_user_id: string | null; primary_branch_id: string }[]>`
+        SELECT id, auth_user_id, primary_branch_id
+        FROM public.employees
+        WHERE email IN ${tx(createdProvisionedEmails)}
+      `
+      for (const emp of empRows) {
+        if (emp.auth_user_id) {
+          createdAuthUserIds.push(emp.auth_user_id)
+        }
+      }
+      const empIds = empRows.map((e) => e.id)
+      const branchIds = empRows.map((e) => e.primary_branch_id)
+      if (empIds.length > 0) {
+        await tx`DELETE FROM public.employee_role_assignments WHERE employee_id IN ${tx(empIds)}`
+        await tx`DELETE FROM public.employees WHERE id IN ${tx(empIds)}`
+      }
+      if (branchIds.length > 0) {
+        const branches = await tx<{ company_id: string }[]>`
+          SELECT DISTINCT company_id FROM public.branches WHERE id IN ${tx(branchIds)}
+        `
+        await tx`DELETE FROM public.branches WHERE id IN ${tx(branchIds)}`
+        const companyIds = branches.map((b) => b.company_id)
+        if (companyIds.length > 0) {
+          await tx`DELETE FROM public.companies WHERE id IN ${tx(companyIds)}`
+        }
+      }
+    }
+
     if (createdTenantIds.length > 0) {
       await tx`DELETE FROM bluewave_core.platform_audit_logs WHERE entity_id IN ${tx(createdTenantIds)}`
       await tx`DELETE FROM bluewave_core.tenant_status_history WHERE tenant_id IN ${tx(createdTenantIds)}`
@@ -130,11 +169,58 @@ async function cleanup() {
     }
 
     if (createdRequestIds.length > 0) {
+      const evtRows = await tx<{ id: string }[]>`
+        SELECT id FROM bluewave_core.notification_events
+        WHERE entity_id IN ${tx(createdRequestIds)}
+      `
+      const evtIds = evtRows.map((e) => e.id)
+      if (evtIds.length > 0) {
+        const notifRows = await tx<{ id: string }[]>`
+          SELECT id FROM bluewave_core.notifications
+          WHERE event_id IN ${tx(evtIds)}
+        `
+        const notifIds = notifRows.map((n) => n.id)
+        if (notifIds.length > 0) {
+          await tx`DELETE FROM bluewave_core.notification_delivery_logs WHERE notification_id IN ${tx(notifIds)}`
+          await tx`DELETE FROM bluewave_core.notification_recipients WHERE notification_id IN ${tx(notifIds)}`
+          await tx`DELETE FROM bluewave_core.notifications WHERE id IN ${tx(notifIds)}`
+        }
+        await tx`DELETE FROM bluewave_core.notification_events WHERE id IN ${tx(evtIds)}`
+      }
       await tx`DELETE FROM bluewave_core.platform_audit_logs WHERE entity_id IN ${tx(createdRequestIds)}`
       await tx`DELETE FROM bluewave_core.tenant_registration_request_history WHERE request_id IN ${tx(createdRequestIds)}`
       await tx`DELETE FROM bluewave_core.tenant_registration_request_products WHERE request_id IN ${tx(createdRequestIds)}`
       await tx`DELETE FROM bluewave_core.tenant_registration_request_activities WHERE request_id IN ${tx(createdRequestIds)}`
       await tx`DELETE FROM bluewave_core.tenant_registration_requests WHERE id IN ${tx(createdRequestIds)}`
+    }
+
+    if (createdProvisionedEmails.length > 0) {
+      const empRows = await tx<{ id: string; auth_user_id: string | null; primary_branch_id: string }[]>`
+        SELECT id, auth_user_id, primary_branch_id
+        FROM public.employees
+        WHERE email IN ${tx(createdProvisionedEmails)}
+      `
+      for (const emp of empRows) {
+        if (emp.auth_user_id) {
+          createdAuthUserIds.push(emp.auth_user_id)
+        }
+      }
+      const empIds = empRows.map((e) => e.id)
+      const branchIds = empRows.map((e) => e.primary_branch_id)
+      if (empIds.length > 0) {
+        await tx`DELETE FROM public.employee_role_assignments WHERE employee_id IN ${tx(empIds)}`
+        await tx`DELETE FROM public.employees WHERE id IN ${tx(empIds)}`
+      }
+      if (branchIds.length > 0) {
+        const branches = await tx<{ company_id: string }[]>`
+          SELECT DISTINCT company_id FROM public.branches WHERE id IN ${tx(branchIds)}
+        `
+        await tx`DELETE FROM public.branches WHERE id IN ${tx(branchIds)}`
+        const companyIds = branches.map((b) => b.company_id)
+        if (companyIds.length > 0) {
+          await tx`DELETE FROM public.companies WHERE id IN ${tx(companyIds)}`
+        }
+      }
     }
 
     if (createdTenantIds.length > 0) {
@@ -169,6 +255,7 @@ beforeAll(async () => {
 
   sysAdminContext = await createStaffContext('sys_admin')
   appOwnerContext = await createStaffContext('app_owner')
+  salesManagerContext = await createStaffContext('sales_manager')
 })
 
 afterAll(async () => {
@@ -180,8 +267,8 @@ afterAll(async () => {
 })
 
 describe('US4 registration approval idempotency & tenant lifecycle (T052)', () => {
-  it('approves a pending registration idempotently (concurrent + sequential) as sys_admin creating exactly 1 tenant', async () => {
-    const reqId = await createPendingRequest('idemp')
+  it('approves a pending registration idempotently (concurrent + sequential) as sys_admin creating exactly 1 tenant, auth user, company, branch, employee, and super_admin assignment', async () => {
+    const reqId = await createPendingRequest('idemp', 'Sarah', 'Connor')
 
     const [first, second] = await Promise.all([
       approveRegistrationRequestHandler(sysAdminContext, {
@@ -199,12 +286,77 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     expect(first.tenantCode).toBe(second.tenantCode)
     expect([first.wasAlreadyApproved, second.wasAlreadyApproved].sort()).toEqual([false, true])
 
+    const passwords = [first.provisioning.temporaryPassword, second.provisioning.temporaryPassword].filter(
+      Boolean,
+    )
+    expect(passwords).toHaveLength(1)
+    const tempPassword = passwords[0]!
+
     const third = await approveRegistrationRequestHandler(sysAdminContext, {
       requestId: reqId,
       deploymentMode: 'manual_pending',
     })
     expect(third.tenantId).toBe(first.tenantId)
     expect(third.wasAlreadyApproved).toBe(true)
+    expect(third.provisioning.alreadyProvisioned).toBe(true)
+    expect(third.provisioning.temporaryPassword).toBeNull()
+    expect(third.provisioning.authUserId).toBe(first.provisioning.authUserId)
+    expect(third.provisioning.employeeId).toBe(first.provisioning.employeeId)
+
+    const [tenantRow] = await sql<{ owner_auth_user_id: string | null }[]>`
+      SELECT owner_auth_user_id FROM bluewave_core.tenants WHERE id = ${first.tenantId}
+    `
+    expect(tenantRow?.owner_auth_user_id).toBe(first.provisioning.authUserId)
+
+    const [empRow] = await sql<{
+      id: string
+      auth_user_id: string | null
+      first_name: string
+      last_name: string
+      email: string
+      phone: string | null
+      primary_branch_id: string
+      status: string
+      is_password_changed: boolean
+    }[]>`
+      SELECT id, auth_user_id, first_name, last_name, email, phone, primary_branch_id, status, is_password_changed
+      FROM public.employees
+      WHERE id = ${first.provisioning.employeeId}
+    `
+    expect(empRow).toBeDefined()
+    expect(empRow?.auth_user_id).toBe(first.provisioning.authUserId)
+    expect(empRow?.first_name).toBe('Sarah')
+    expect(empRow?.last_name).toBe('Connor')
+    expect(empRow?.phone).toBe('+15550001122')
+    expect(empRow?.status).toBe('ACTIVE')
+    expect(empRow?.is_password_changed).toBe(false)
+
+    const [roleAssignRow] = await sql<{ role_id: string; scope_type: string; status: string }[]>`
+      SELECT role_id, scope_type, status
+      FROM public.employee_role_assignments
+      WHERE employee_id = ${first.provisioning.employeeId}
+    `
+    expect(roleAssignRow).toEqual({
+      role_id: '8a57074d-59cd-4eb5-a358-fa386088f4e5',
+      scope_type: 'COMPANY',
+      status: 'ACTIVE',
+    })
+
+    // Confirm newly provisioned Supabase Auth user can sign in with temporaryPassword
+    const loginClient = createClient<Database, 'bluewave_core'>(
+      env.VITE_SUPABASE_URL,
+      env.supabaseAnonKey,
+      {
+        db: { schema: 'bluewave_core' },
+        auth: { persistSession: false, autoRefreshToken: false },
+      },
+    )
+    const signInRes = await loginClient.auth.signInWithPassword({
+      email: first.provisioning.email,
+      password: tempPassword,
+    })
+    expect(signInRes.error).toBeNull()
+    expect(signInRes.data.user?.id).toBe(first.provisioning.authUserId)
 
     const [tenantCount] = await sql<{ count: string }[]>`
       SELECT count(*)::text AS count FROM bluewave_core.tenants WHERE id = ${first.tenantId}
@@ -224,28 +376,42 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     expect(depRow).toEqual({ deployment_mode: 'manual_pending', provision_status: 'pending' })
   })
 
-  it('denies app_owner from approving or rejecting at both server and RPC layers', async () => {
-    const reqId = await createPendingRequest('appowner_deny')
+  it('allows app_owner to approve and provision operational employee, while denying sales_manager at both server and RPC layers', async () => {
+    const appOwnerReqId = await createPendingRequest('appowner_allow', 'Nadia', 'Hassan')
+    const approved = await approveRegistrationRequestHandler(appOwnerContext, {
+      requestId: appOwnerReqId,
+      deploymentMode: 'manual_pending',
+    })
+    createdTenantIds.push(approved.tenantId)
+    expect(approved.requestStatus).toBe('approved')
+    expect(approved.provisioning.temporaryPassword).toBeTruthy()
+
+    const [roleAssign] = await sql<{ role_id: string }[]>`
+      SELECT role_id FROM public.employee_role_assignments WHERE id = ${approved.provisioning.roleAssignmentId}
+    `
+    expect(roleAssign?.role_id).toBe('8a57074d-59cd-4eb5-a358-fa386088f4e5')
+
+    const deniedReqId = await createPendingRequest('sales_deny')
 
     await expect(
-      approveRegistrationRequestHandler(appOwnerContext, {
-        requestId: reqId,
+      approveRegistrationRequestHandler(salesManagerContext, {
+        requestId: deniedReqId,
         deploymentMode: 'manual_pending',
       }),
     ).rejects.toBeInstanceOf(AuthorizationError)
 
     await expect(
-      rejectRegistrationRequestHandler(appOwnerContext, {
-        requestId: reqId,
-        rejectionReason: 'App owner attempt',
+      rejectRegistrationRequestHandler(salesManagerContext, {
+        requestId: deniedReqId,
+        rejectionReason: 'Sales manager attempt',
       }),
     ).rejects.toBeInstanceOf(AuthorizationError)
 
     await expect(
       sql`
         SELECT * FROM bluewave_core.approve_tenant_registration(
-          ${reqId}::uuid,
-          ${appOwnerContext.platformUser.id}::uuid,
+          ${deniedReqId}::uuid,
+          ${salesManagerContext.platformUser.id}::uuid,
           'manual_pending'
         )
       `,

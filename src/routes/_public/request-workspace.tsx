@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { AlertCircle, Building2, CheckCircle2, Loader2, ShieldCheck, Sparkles } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { type FieldErrors, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -19,6 +20,7 @@ import {
   getPublicRegistrationFormData,
   submitWorkspaceRegistration,
 } from '@/server/functions/public-forms'
+import type { WorkspaceFormCatalog } from '@/server/functions/public-forms.server'
 
 export const Route = createFileRoute('/_public/request-workspace')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -39,11 +41,52 @@ export const Route = createFileRoute('/_public/request-workspace')({
   component: RequestWorkspacePage,
 })
 
+const FIELD_ORDER: ReadonlyArray<keyof WorkspaceRegistrationInput> = [
+  'companyName',
+  'firstName',
+  'lastName',
+  'email',
+  'phone',
+  'countryId',
+  'employeeCountRange',
+  'desiredPlanId',
+  'activityIds',
+  'productIds',
+  'additionalNotes',
+]
+
+const FIELD_ELEMENT_IDS: Partial<Record<keyof WorkspaceRegistrationInput, string>> = {
+  companyName: 'companyName',
+  firstName: 'firstName',
+  lastName: 'lastName',
+  email: 'reg-email',
+  phone: 'reg-phone',
+  countryId: 'countryId',
+  employeeCountRange: 'employeeCountRange',
+  desiredPlanId: 'desiredPlanId',
+  activityIds: 'section-activityIds',
+  productIds: 'section-productIds',
+  additionalNotes: 'additionalNotes',
+}
+
+export interface RequestWorkspaceFormProps {
+  catalog: WorkspaceFormCatalog
+  search?: {
+    product?: string
+    plan?: string
+  }
+}
+
 function RequestWorkspacePage() {
   const catalog = Route.useLoaderData()
   const search = Route.useSearch()
+  return <RequestWorkspaceForm catalog={catalog} search={search} />
+}
+
+export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceFormProps) {
   const [formStartedAt] = useState<number>(() => Date.now())
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const submitErrorRef = useRef<HTMLDivElement | null>(null)
   const [submitted, setSubmitted] = useState<{
     requestId: string
     requestCode: string
@@ -58,32 +101,89 @@ function RequestWorkspacePage() {
     ? catalog.plans.find((pl) => pl.slug === search.plan || pl.code === search.plan)
     : undefined
 
+  const defaultCountryId = catalog.countries[0]?.id ?? ''
+  const defaultProductIds = preselectedProduct ? [preselectedProduct.id] : []
+  const defaultDesiredPlanId = preselectedPlan?.id ?? ''
+  const defaultEmployeeCountRange = '11-50' as const
+
   const form = useForm<WorkspaceRegistrationInput>({
     resolver: zodResolver(workspaceRegistrationSchema),
     defaultValues: {
       companyName: '',
-      contactName: '',
+      firstName: '',
+      lastName: '',
       email: '',
       phone: '',
-      countryId: catalog.countries[0]?.id ?? '',
+      countryId: defaultCountryId,
       activityIds: [],
-      productIds: preselectedProduct ? [preselectedProduct.id] : [],
-      desiredPlanId: preselectedPlan?.id ?? '',
-      employeeCountRange: '11-50',
+      productIds: defaultProductIds,
+      desiredPlanId: defaultDesiredPlanId,
+      employeeCountRange: defaultEmployeeCountRange,
       additionalNotes: search.plan && !preselectedPlan ? `Interested in plan: ${search.plan}` : '',
       honeypot: '',
       formStartedAt,
     },
   })
 
-  const selectedActivities = form.watch('activityIds')
-  const selectedProducts = form.watch('productIds')
+  const selectedActivities =
+    useWatch({
+      control: form.control,
+      name: 'activityIds',
+      defaultValue: [],
+    }) ?? []
 
-  function toggleSelection(field: 'activityIds' | 'productIds', id: string) {
-    const current = form.getValues(field)
-    const exists = current.includes(id)
-    const next = exists ? current.filter((item) => item !== id) : [...current, id]
-    form.setValue(field, next, { shouldValidate: true, shouldDirty: true })
+  const selectedProducts =
+    useWatch({
+      control: form.control,
+      name: 'productIds',
+      defaultValue: defaultProductIds,
+    }) ?? []
+
+  const selectedActivitySet = new Set(selectedActivities)
+  const selectedProductSet = new Set(selectedProducts)
+
+  function setSelectionItem(field: 'activityIds' | 'productIds', id: string, checked: boolean) {
+    const current = form.getValues(field) ?? []
+    const nextSet = new Set(current)
+    if (checked) {
+      nextSet.add(id)
+    } else {
+      nextSet.delete(id)
+    }
+    form.setValue(field, Array.from(nextSet), { shouldValidate: true, shouldDirty: true })
+    if (submitError) {
+      setSubmitError(null)
+    }
+  }
+
+  function clearSelection(field: 'activityIds' | 'productIds') {
+    form.setValue(field, [], { shouldValidate: true, shouldDirty: true })
+    if (submitError) {
+      setSubmitError(null)
+    }
+  }
+
+  function handleInvalidSubmit(errors: FieldErrors<WorkspaceRegistrationInput>) {
+    toast.error('Please review the highlighted fields before submitting.')
+    const firstKey = FIELD_ORDER.find((key) => Boolean(errors[key]))
+    if (!firstKey || typeof document === 'undefined') return
+
+    const elementId = FIELD_ELEMENT_IDS[firstKey]
+    if (!elementId) return
+
+    const target = document.getElementById(elementId)
+    if (!target) return
+
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLSelectElement ||
+      target instanceof HTMLTextAreaElement
+    ) {
+      target.focus({ preventScroll: true })
+    }
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -92,6 +192,8 @@ function RequestWorkspacePage() {
       const result = await submitWorkspaceRegistration({
         data: {
           ...values,
+          activityIds: Array.from(new Set(values.activityIds)),
+          productIds: Array.from(new Set(values.productIds)),
           desiredPlanId: values.desiredPlanId || null,
           employeeCountRange: values.employeeCountRange || null,
           formStartedAt,
@@ -104,8 +206,11 @@ function RequestWorkspacePage() {
         err instanceof Error ? err.message : 'Unable to submit workspace registration.'
       setSubmitError(message)
       toast.error(message)
+      requestAnimationFrame(() => {
+        submitErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
     }
-  })
+  }, handleInvalidSubmit)
 
   if (submitted) {
     return (
@@ -215,6 +320,7 @@ function RequestWorkspacePage() {
               <form onSubmit={onSubmit} noValidate className="space-y-6">
                 {submitError ? (
                   <div
+                    ref={submitErrorRef}
                     role="alert"
                     className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive"
                   >
@@ -235,37 +341,54 @@ function RequestWorkspacePage() {
                   />
                 </div>
 
+                <div className="space-y-1.5">
+                  <label htmlFor="companyName" className="text-sm font-medium text-foreground">
+                    Company / Organization Name <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    id="companyName"
+                    placeholder="Apex Retail & Logistics LLC"
+                    {...form.register('companyName')}
+                    aria-invalid={Boolean(form.formState.errors.companyName)}
+                  />
+                  {form.formState.errors.companyName ? (
+                    <p className="text-xs text-destructive">
+                      {form.formState.errors.companyName.message}
+                    </p>
+                  ) : null}
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <label htmlFor="companyName" className="text-sm font-medium text-foreground">
-                      Company / Organization Name <span className="text-destructive">*</span>
+                    <label htmlFor="firstName" className="text-sm font-medium text-foreground">
+                      First Name <span className="text-destructive">*</span>
                     </label>
                     <Input
-                      id="companyName"
-                      placeholder="Apex Retail & Logistics LLC"
-                      {...form.register('companyName')}
-                      aria-invalid={Boolean(form.formState.errors.companyName)}
+                      id="firstName"
+                      placeholder="Sarah"
+                      {...form.register('firstName')}
+                      aria-invalid={Boolean(form.formState.errors.firstName)}
                     />
-                    {form.formState.errors.companyName ? (
+                    {form.formState.errors.firstName ? (
                       <p className="text-xs text-destructive">
-                        {form.formState.errors.companyName.message}
+                        {form.formState.errors.firstName.message}
                       </p>
                     ) : null}
                   </div>
 
                   <div className="space-y-1.5">
-                    <label htmlFor="contactName" className="text-sm font-medium text-foreground">
-                      Primary Contact Name <span className="text-destructive">*</span>
+                    <label htmlFor="lastName" className="text-sm font-medium text-foreground">
+                      Last Name <span className="text-destructive">*</span>
                     </label>
                     <Input
-                      id="contactName"
-                      placeholder="Sarah Connor"
-                      {...form.register('contactName')}
-                      aria-invalid={Boolean(form.formState.errors.contactName)}
+                      id="lastName"
+                      placeholder="Connor"
+                      {...form.register('lastName')}
+                      aria-invalid={Boolean(form.formState.errors.lastName)}
                     />
-                    {form.formState.errors.contactName ? (
+                    {form.formState.errors.lastName ? (
                       <p className="text-xs text-destructive">
-                        {form.formState.errors.contactName.message}
+                        {form.formState.errors.lastName.message}
                       </p>
                     ) : null}
                   </div>
@@ -316,6 +439,7 @@ function RequestWorkspacePage() {
                     </label>
                     <select
                       id="countryId"
+                      defaultValue={defaultCountryId}
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       {...form.register('countryId')}
                     >
@@ -341,6 +465,7 @@ function RequestWorkspacePage() {
                     </label>
                     <select
                       id="employeeCountRange"
+                      defaultValue={defaultEmployeeCountRange}
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       {...form.register('employeeCountRange')}
                     >
@@ -358,6 +483,7 @@ function RequestWorkspacePage() {
                     </label>
                     <select
                       id="desiredPlanId"
+                      defaultValue={defaultDesiredPlanId}
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       {...form.register('desiredPlanId')}
                     >
@@ -378,32 +504,53 @@ function RequestWorkspacePage() {
                 </div>
 
                 {/* Multi-select Business Activities */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
+                <div id="section-activityIds" className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-foreground">
                       Business Activities <span className="text-destructive">*</span>
                     </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {selectedActivities.length} selected
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {selectedActivitySet.size > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => clearSelection('activityIds')}
+                          className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          aria-label="Clear selected business activities"
+                        >
+                          Clear
+                        </button>
+                      ) : null}
+                      <Badge
+                        variant={selectedActivitySet.size > 0 ? 'default' : 'secondary'}
+                        className="tabular-nums"
+                        aria-live="polite"
+                        data-testid="activities-selected-count"
+                      >
+                        {selectedActivitySet.size} selected
+                      </Badge>
+                    </div>
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {catalog.businessActivities.map((activity) => {
-                      const checked = selectedActivities.includes(activity.id)
+                      const checked = selectedActivitySet.has(activity.id)
+                      const checkboxId = `activity-${activity.id}`
                       return (
                         <label
                           key={activity.id}
+                          htmlFor={checkboxId}
                           className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
                             checked
-                              ? 'border-primary bg-accent/50'
+                              ? 'border-primary bg-accent/50 shadow-xs'
                               : 'border-border hover:bg-muted/40'
                           }`}
                         >
-                          <input
-                            type="checkbox"
-                            className="mt-1 size-4 accent-primary"
+                          <Checkbox
+                            id={checkboxId}
+                            className="mt-0.5"
                             checked={checked}
-                            onChange={() => toggleSelection('activityIds', activity.id)}
+                            onCheckedChange={(state) =>
+                              setSelectionItem('activityIds', activity.id, state === true)
+                            }
                           />
                           <div className="text-start">
                             <p className="text-sm font-medium text-foreground">{activity.name}</p>
@@ -425,32 +572,53 @@ function RequestWorkspacePage() {
                 </div>
 
                 {/* Multi-select BlueWave Products */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
+                <div id="section-productIds" className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-foreground">
                       Requested Products <span className="text-destructive">*</span>
                     </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {selectedProducts.length} selected
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {selectedProductSet.size > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => clearSelection('productIds')}
+                          className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          aria-label="Clear selected products"
+                        >
+                          Clear
+                        </button>
+                      ) : null}
+                      <Badge
+                        variant={selectedProductSet.size > 0 ? 'default' : 'secondary'}
+                        className="tabular-nums"
+                        aria-live="polite"
+                        data-testid="products-selected-count"
+                      >
+                        {selectedProductSet.size} selected
+                      </Badge>
+                    </div>
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {catalog.products.map((product) => {
-                      const checked = selectedProducts.includes(product.id)
+                      const checked = selectedProductSet.has(product.id)
+                      const checkboxId = `product-${product.id}`
                       return (
                         <label
                           key={product.id}
+                          htmlFor={checkboxId}
                           className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
                             checked
-                              ? 'border-primary bg-accent/50'
+                              ? 'border-primary bg-accent/50 shadow-xs'
                               : 'border-border hover:bg-muted/40'
                           }`}
                         >
-                          <input
-                            type="checkbox"
-                            className="mt-1 size-4 accent-primary"
+                          <Checkbox
+                            id={checkboxId}
+                            className="mt-0.5"
                             checked={checked}
-                            onChange={() => toggleSelection('productIds', product.id)}
+                            onCheckedChange={(state) =>
+                              setSelectionItem('productIds', product.id, state === true)
+                            }
                           />
                           <div className="flex-1 text-start">
                             <div className="flex items-center justify-between gap-2">

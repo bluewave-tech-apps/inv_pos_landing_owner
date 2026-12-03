@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, CheckCircle2, Clock, ShieldAlert, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, Copy, KeyRound, ShieldAlert, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -49,6 +49,12 @@ function RegistrationDetailPage() {
   const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>('manual_pending')
   const [rejectionReason, setRejectionReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [provisionedCredentials, setProvisionedCredentials] = useState<{
+    tenantCode: string
+    employeeNumber: string
+    email: string
+    temporaryPassword: string
+  } | null>(null)
 
   const isActionable = req.status === 'pending' || req.status === 'under_review'
 
@@ -77,6 +83,14 @@ function RegistrationDetailPage() {
           : `Approved and provisioned tenant ${result.tenantCode}.`,
       )
       setApproveOpen(false)
+      if (result.provisioning?.temporaryPassword) {
+        setProvisionedCredentials({
+          tenantCode: result.tenantCode,
+          employeeNumber: result.provisioning.employeeNumber,
+          email: result.provisioning.email,
+          temporaryPassword: result.provisioning.temporaryPassword,
+        })
+      }
       await router.invalidate()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Approval failed.')
@@ -99,6 +113,15 @@ function RegistrationDetailPage() {
       toast.error(err instanceof Error ? err.message : 'Rejection failed.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function copyText(label: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast.success(`${label} copied to clipboard.`)
+    } catch {
+      toast.error(`Unable to copy ${label.toLowerCase()}.`)
     }
   }
 
@@ -162,8 +185,8 @@ function RegistrationDetailPage() {
         <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
           <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
           <span>
-            Read-only view: approving or rejecting tenant registration requests is restricted
-            exclusively to <code>sys_admin</code>.
+            Read-only view: approving or rejecting tenant registration requests is restricted to{' '}
+            <code>sys_admin</code> or <code>app_owner</code>.
           </span>
         </div>
       ) : null}
@@ -176,8 +199,12 @@ function RegistrationDetailPage() {
           </CardHeader>
           <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
             <div>
-              <p className="text-xs text-muted-foreground">Primary Contact</p>
-              <p className="font-medium">{req.contactName}</p>
+              <p className="text-xs text-muted-foreground">First Name</p>
+              <p className="font-medium">{req.firstName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Last Name</p>
+              <p className="font-medium">{req.lastName}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Email</p>
@@ -196,6 +223,12 @@ function RegistrationDetailPage() {
             <div>
               <p className="text-xs text-muted-foreground">Team Size</p>
               <p className="font-medium">{req.employeeCountRange ?? 'Not specified'}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Preferred Plan</p>
+              <p className="font-medium">
+                {req.desiredPlan ? req.desiredPlan.name : 'Undecided / Recommend'}
+              </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Source IP</p>
@@ -285,8 +318,9 @@ function RegistrationDetailPage() {
           <DialogHeader>
             <DialogTitle>Approve &amp; Provision Tenant</DialogTitle>
             <DialogDescription>
-              Transactional idempotent approval creates the control-plane tenant, owner contact,
-              onboarding steps, and deployment record for {req.companyName}.
+              Transactional approval provisions the control-plane tenant, Supabase Auth owner
+              account, operational company &amp; HQ branch, employee profile, and{' '}
+              <code>super_admin</code> role assignment for {req.companyName}.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
@@ -346,6 +380,98 @@ function RegistrationDetailPage() {
               onClick={() => void handleReject()}
             >
               {submitting ? 'Rejecting...' : 'Confirm Rejection'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* One-time Provisioned Credentials Modal */}
+      <Dialog
+        open={Boolean(provisionedCredentials)}
+        onOpenChange={(open) => {
+          if (!open) setProvisionedCredentials(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="size-5 text-primary" aria-hidden="true" />
+              Workspace Owner Credentials Provisioned
+            </DialogTitle>
+            <DialogDescription>
+              Share these one-time credentials securely with the tenant owner. The temporary
+              password is not stored in plaintext and cannot be retrieved again after closing this
+              dialog.
+            </DialogDescription>
+          </DialogHeader>
+          {provisionedCredentials ? (
+            <div className="space-y-3 py-2 text-start text-sm">
+              <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3">
+                <div>
+                  <p className="text-xs text-muted-foreground">Tenant Code</p>
+                  <p className="font-mono font-semibold">{provisionedCredentials.tenantCode}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Employee Number</p>
+                  <p className="font-mono font-semibold">{provisionedCredentials.employeeNumber}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-lg border bg-background p-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Login Email</p>
+                  <p className="truncate font-mono font-medium">{provisionedCredentials.email}</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void copyText('Email', provisionedCredentials.email)}
+                >
+                  <Copy className="me-1 size-3.5" aria-hidden="true" />
+                  Copy
+                </Button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/40 bg-accent/30 p-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">One-Time Temporary Password</p>
+                  <p className="truncate font-mono font-semibold text-foreground">
+                    {provisionedCredentials.temporaryPassword}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    void copyText('Temporary password', provisionedCredentials.temporaryPassword)
+                  }
+                >
+                  <Copy className="me-1 size-3.5" aria-hidden="true" />
+                  Copy
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          <DialogFooter>
+            {provisionedCredentials ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  void copyText(
+                    'Credentials',
+                    `Tenant: ${provisionedCredentials.tenantCode}\nEmployee: ${provisionedCredentials.employeeNumber}\nEmail: ${provisionedCredentials.email}\nTemporary Password: ${provisionedCredentials.temporaryPassword}`,
+                  )
+                }
+              >
+                <Copy className="me-1.5 size-4" aria-hidden="true" />
+                Copy All
+              </Button>
+            ) : null}
+            <Button type="button" onClick={() => setProvisionedCredentials(null)}>
+              Done
             </Button>
           </DialogFooter>
         </DialogContent>

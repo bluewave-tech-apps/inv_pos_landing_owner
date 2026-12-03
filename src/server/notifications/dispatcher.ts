@@ -1,6 +1,68 @@
+import type { PermissionCode } from '@/lib/permissions'
 import { getServerEnv } from '@/server/env'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { Json } from '@/types/domain'
+
+export async function resolveActiveStaffIdsWithPermission(
+  permissionCode: PermissionCode | string,
+): Promise<string[]> {
+  const admin = createSupabaseAdminClient()
+
+  const [{ data: activeUsers }, { data: permRow }] = await Promise.all([
+    admin.from('platform_users').select('id').eq('is_active', true).eq('status', 'active'),
+    admin.from('platform_permissions').select('id').eq('code', permissionCode).maybeSingle(),
+  ])
+
+  const activeUserIds = new Set((activeUsers ?? []).map((u) => u.id))
+  if (activeUserIds.size === 0 || !permRow) {
+    return []
+  }
+
+  const [{ data: rolePermRows }, { data: overrideRows }] = await Promise.all([
+    admin
+      .from('platform_role_permissions')
+      .select('role_id, platform_roles!inner(id, is_active)')
+      .eq('permission_id', permRow.id)
+      .eq('platform_roles.is_active', true),
+    admin
+      .from('platform_user_permission_overrides')
+      .select('platform_user_id, effect, expires_at')
+      .eq('permission_id', permRow.id),
+  ])
+
+  const activeRoleIds = (rolePermRows ?? []).map((rp) => rp.role_id)
+  const eligibleUserIds = new Set<string>()
+
+  if (activeRoleIds.length > 0) {
+    const { data: userRoleRows } = await admin
+      .from('platform_user_roles')
+      .select('platform_user_id')
+      .in('role_id', activeRoleIds)
+
+    for (const ur of userRoleRows ?? []) {
+      if (activeUserIds.has(ur.platform_user_id)) {
+        eligibleUserIds.add(ur.platform_user_id)
+      }
+    }
+  }
+
+  const nowMs = Date.now()
+  for (const ov of overrideRows ?? []) {
+    if (ov.expires_at && new Date(ov.expires_at).getTime() <= nowMs) {
+      continue
+    }
+    if (!activeUserIds.has(ov.platform_user_id)) {
+      continue
+    }
+    if (ov.effect === 'allow') {
+      eligibleUserIds.add(ov.platform_user_id)
+    } else if (ov.effect === 'deny') {
+      eligibleUserIds.delete(ov.platform_user_id)
+    }
+  }
+
+  return Array.from(eligibleUserIds)
+}
 
 export interface DispatchNotificationInput {
   eventType: string
@@ -80,18 +142,23 @@ export async function dispatchNotificationEvent(input: DispatchNotificationInput
   }
 
   // Resolve target active staff recipients
-  let recipientsQuery = admin
-    .from('platform_users')
-    .select('id, email')
-    .eq('is_active', true)
-    .eq('status', 'active')
-
-  if (input.recipientPlatformUserIds && input.recipientPlatformUserIds.length > 0) {
-    recipientsQuery = recipientsQuery.in('id', input.recipientPlatformUserIds)
+  let targetUsers: Array<{ id: string; email: string }> = []
+  if (input.recipientPlatformUserIds === undefined) {
+    const { data: recipients } = await admin
+      .from('platform_users')
+      .select('id, email')
+      .eq('is_active', true)
+      .eq('status', 'active')
+    targetUsers = recipients ?? []
+  } else if (input.recipientPlatformUserIds.length > 0) {
+    const { data: recipients } = await admin
+      .from('platform_users')
+      .select('id, email')
+      .eq('is_active', true)
+      .eq('status', 'active')
+      .in('id', input.recipientPlatformUserIds)
+    targetUsers = recipients ?? []
   }
-
-  const { data: recipients } = await recipientsQuery
-  const targetUsers = recipients ?? []
 
   let deliveryCount = 0
   if (targetUsers.length > 0) {
