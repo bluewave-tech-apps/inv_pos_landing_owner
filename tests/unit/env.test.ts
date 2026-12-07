@@ -6,9 +6,9 @@ const BASE_VALID_ENV = {
   VITE_SUPABASE_KEY: 'sb_publishable_test_key',
   SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test_key',
   DATABASE_URL: 'postgresql://postgres:password@localhost:5433/inventory',
-  PORT: '3055',
+  PORT: '3066',
   NODE_ENV: 'test',
-  APP_URL: 'http://localhost:3055',
+  APP_URL: 'http://localhost:3066',
 } as const
 
 afterEach(() => {
@@ -20,7 +20,7 @@ describe('validateEnv', () => {
     const env = validateEnv({ ...BASE_VALID_ENV })
     expect(env.VITE_SUPABASE_URL).toBe('http://localhost:8001')
     expect(env.supabaseAnonKey).toBe('sb_publishable_test_key')
-    expect(env.PORT).toBe(3055)
+    expect(env.PORT).toBe(3066)
     expect(env.NODE_ENV).toBe('test')
   })
 
