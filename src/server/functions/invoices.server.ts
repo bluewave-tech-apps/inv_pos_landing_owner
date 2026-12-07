@@ -59,7 +59,16 @@ export interface AdminInvoiceDetailDTO {
   companyName: string
   legalName: string
   billingEmail: string
+  customerPhone: string | null
+  billingAddressLines: string[]
   taxId: string | null
+  taxExempt: boolean
+  issuer: {
+    name: string
+    supportEmail: string | null
+    supportPhone: string | null
+    defaultDueDays: number | null
+  }
   subscriptionId: string | null
   subscriptionSummary: InvoiceSubscriptionSummaryDTO | null
   invoiceType: InvoiceType
@@ -360,6 +369,59 @@ export async function listInvoicesHandler(
   }
 }
 
+function readAddressField(record: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const val = record[key]
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim()
+    }
+  }
+  return null
+}
+
+function buildBillingAddressLines(
+  billingAddressJson: Json | undefined,
+  fallback: {
+    addressLine1: string | null
+    addressLine2: string | null
+    city: string | null
+    postalCode: string | null
+    countryName: string | null
+  },
+): string[] {
+  const addr =
+    billingAddressJson &&
+    typeof billingAddressJson === 'object' &&
+    !Array.isArray(billingAddressJson)
+      ? (billingAddressJson as Record<string, unknown>)
+      : {}
+
+  const line1 =
+    readAddressField(addr, ['line1', 'address_line1', 'street']) ??
+    fallback.addressLine1?.trim() ??
+    null
+  const line2 =
+    readAddressField(addr, ['line2', 'address_line2']) ?? fallback.addressLine2?.trim() ?? null
+  const city = readAddressField(addr, ['city']) ?? fallback.city?.trim() ?? null
+  const state = readAddressField(addr, ['state', 'governorate', 'region'])
+  const postal =
+    readAddressField(addr, ['postalCode', 'postal_code', 'zip']) ??
+    fallback.postalCode?.trim() ??
+    null
+  const country =
+    readAddressField(addr, ['country', 'countryName', 'country_name']) ??
+    fallback.countryName?.trim() ??
+    null
+
+  const lines: string[] = []
+  if (line1) lines.push(line1)
+  if (line2) lines.push(line2)
+  const cityLine = [city, state, postal].filter(Boolean).join(', ')
+  if (cityLine) lines.push(cityLine)
+  if (country) lines.push(country)
+  return lines
+}
+
 export async function getInvoiceDetailHandler(
   ctx: StaffActionContext,
   rawInvoiceId: unknown,
@@ -372,7 +434,9 @@ export async function getInvoiceDetailHandler(
 
   const { data: inv, error } = await admin
     .from('invoices')
-    .select('*, tenants(tenant_code, company_name, legal_name, email, tax_registration_number)')
+    .select(
+      '*, tenants(tenant_code, company_name, legal_name, email, phone, tax_registration_number, address_line1, address_line2, city, postal_code, countries(name))',
+    )
     .eq('id', invoiceId)
     .maybeSingle()
 
@@ -384,40 +448,63 @@ export async function getInvoiceDetailHandler(
   }
   if (!inv) throw new NotFoundError('Invoice was not found.')
 
-  const [linesRes, taxesRes, cnRes, evtRes, allocRes, profileRes, subRes] = await Promise.all([
-    admin.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('created_at'),
-    admin.from('invoice_taxes').select('*').eq('invoice_id', invoiceId),
-    admin
-      .from('credit_notes')
-      .select('*')
-      .eq('invoice_id', invoiceId)
-      .order('created_at', { ascending: false }),
-    admin
-      .from('invoice_events')
-      .select('*')
-      .eq('invoice_id', invoiceId)
-      .order('created_at', { ascending: false }),
-    admin
-      .from('payment_allocations')
-      .select('id, payment_id, amount, allocated_at, payments(payment_number)')
-      .eq('invoice_id', invoiceId),
-    admin
-      .from('billing_profiles')
-      .select('billing_name, billing_email, tax_id')
-      .eq('billing_customer_id', inv.billing_customer_id)
-      .maybeSingle(),
-    inv.subscription_id
-      ? admin
-          .from('subscriptions')
-          .select(
-            'id, plan_version_id, billing_interval_code, current_period_start, current_period_end, plans(code, name), plan_versions(version_number)',
-          )
-          .eq('id', inv.subscription_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-  ])
+  const [linesRes, taxesRes, cnRes, evtRes, allocRes, profileRes, customerRes, settingsRes, subRes] =
+    await Promise.all([
+      admin.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('created_at'),
+      admin.from('invoice_taxes').select('*').eq('invoice_id', invoiceId),
+      admin
+        .from('credit_notes')
+        .select('*')
+        .eq('invoice_id', invoiceId)
+        .order('created_at', { ascending: false }),
+      admin
+        .from('invoice_events')
+        .select('*')
+        .eq('invoice_id', invoiceId)
+        .order('created_at', { ascending: false }),
+      admin
+        .from('payment_allocations')
+        .select('id, payment_id, amount, allocated_at, payments(payment_number)')
+        .eq('invoice_id', invoiceId),
+      admin
+        .from('billing_profiles')
+        .select('billing_name, billing_email, billing_address, tax_id')
+        .eq('billing_customer_id', inv.billing_customer_id)
+        .maybeSingle(),
+      admin
+        .from('billing_customers')
+        .select('tax_exempt')
+        .eq('id', inv.billing_customer_id)
+        .maybeSingle(),
+      admin
+        .from('platform_settings')
+        .select('platform_name, support_email, support_phone, default_invoice_due_days')
+        .eq('setting_key', 'default')
+        .maybeSingle(),
+      inv.subscription_id
+        ? admin
+            .from('subscriptions')
+            .select(
+              'id, plan_version_id, billing_interval_code, current_period_start, current_period_end, plans(code, name), plan_versions(version_number)',
+            )
+            .eq('id', inv.subscription_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ])
 
   const tenant = Array.isArray(inv.tenants) ? inv.tenants[0] : inv.tenants
+  const tenantCountry = tenant
+    ? Array.isArray(tenant.countries)
+      ? tenant.countries[0]
+      : tenant.countries
+    : null
+  const billingAddressLines = buildBillingAddressLines(profileRes.data?.billing_address, {
+    addressLine1: tenant?.address_line1 ?? null,
+    addressLine2: tenant?.address_line2 ?? null,
+    city: tenant?.city ?? null,
+    postalCode: tenant?.postal_code ?? null,
+    countryName: tenantCountry?.name ?? null,
+  })
   const mappedLines = (linesRes.data ?? []).map((l) => ({
     id: l.id,
     lineType: l.line_type,
@@ -470,7 +557,16 @@ export async function getInvoiceDetailHandler(
     companyName: tenant?.company_name ?? '',
     legalName: profileRes.data?.billing_name ?? tenant?.legal_name ?? '',
     billingEmail: profileRes.data?.billing_email ?? tenant?.email ?? '',
+    customerPhone: tenant?.phone ?? null,
+    billingAddressLines,
     taxId: profileRes.data?.tax_id ?? tenant?.tax_registration_number ?? null,
+    taxExempt: Boolean(customerRes.data?.tax_exempt),
+    issuer: {
+      name: settingsRes.data?.platform_name || 'BlueWave Tech',
+      supportEmail: settingsRes.data?.support_email ?? null,
+      supportPhone: settingsRes.data?.support_phone ?? null,
+      defaultDueDays: settingsRes.data?.default_invoice_due_days ?? null,
+    },
     subscriptionId: inv.subscription_id,
     subscriptionSummary,
     invoiceType: inv.invoice_type as InvoiceType,
@@ -1540,14 +1636,22 @@ export async function generateAndCacheInvoicePdf(
   const invoiceNumber = detail.invoiceNumber ?? `DRAFT-${detail.id.slice(0, 8).toUpperCase()}`
   const bytes = await generateInvoicePdfBytes({
     invoiceNumber,
+    invoiceType: detail.invoiceType,
     status: detail.status,
     currencyCode: detail.currencyCode,
     issuedAt: detail.issuedAt,
     dueAt: detail.dueAt,
+    paidAt: detail.paidAt,
+    isDraft: !detail.finalizedAt,
+    tenantCode: detail.tenantCode,
     companyName: detail.companyName,
     legalName: detail.legalName,
     billingEmail: detail.billingEmail,
+    customerPhone: detail.customerPhone,
+    billingAddressLines: detail.billingAddressLines,
     taxId: detail.taxId,
+    taxExempt: detail.taxExempt,
+    issuer: detail.issuer,
     subtotalAmount: detail.subtotalAmount,
     discountAmount: detail.discountAmount,
     taxAmount: detail.taxAmount,
@@ -1565,11 +1669,37 @@ export async function generateAndCacheInvoicePdf(
           includedProducts: detail.subscriptionSummary.includedProducts.map((p) => p.name),
         }
       : null,
+    taxes: detail.taxes.map((t) => ({
+      taxName: t.taxName,
+      ratePercent: t.ratePercent,
+      taxableAmount: t.taxableAmount,
+      taxAmount: t.taxAmount,
+    })),
+    allocations: detail.allocations.map((a) => ({
+      paymentNumber: a.paymentNumber,
+      amount: a.amount,
+      allocatedAt: a.allocatedAt,
+    })),
+    creditNotes: detail.creditNotes.map((cn) => ({
+      creditNoteNumber: cn.creditNoteNumber,
+      reason: cn.reason,
+      totalAmount: cn.totalAmount,
+      issuedAt: cn.issuedAt,
+    })),
     lines: detail.lines.map((l) => ({
+      lineType: l.lineType,
       description: l.description,
       quantity: l.quantity,
       unitAmount: l.unitAmount,
+      discountAmount: l.discountAmount,
+      taxAmount: l.taxAmount,
       lineTotal: l.lineTotal,
+      periodStart: l.periodStart,
+      periodEnd: l.periodEnd,
+      metadata:
+        l.metadata && typeof l.metadata === 'object' && !Array.isArray(l.metadata)
+          ? (l.metadata as Record<string, unknown>)
+          : undefined,
     })),
   })
 

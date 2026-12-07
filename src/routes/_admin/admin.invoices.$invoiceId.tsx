@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Ban, CheckCircle2, FileDown, FileMinus2 } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, ExternalLink, Eye, FileDown, FileMinus2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { DEFAULT_LOCALE, translate, translateInterval, useI18n } from '@/i18n'
+import { DEFAULT_LOCALE, translate, translateInterval, useI18n, type UiLocale } from '@/i18n'
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
@@ -61,7 +61,37 @@ function AdminInvoiceDetailPage() {
   const [cnAmount, setCnAmount] = useState(
     String(inv.amountDue > 0 ? inv.amountDue : inv.totalAmount),
   )
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false)
+  const [pdfPreviewLocale, setPdfPreviewLocale] = useState<UiLocale>(locale)
   const [busy, setBusy] = useState(false)
+
+  const previewQuerySuffix = inv.finalizedAt ? '' : '&preview=true'
+  const buildPdfUrl = (lang: UiLocale) => `/api/invoices/${inv.id}/pdf?lang=${lang}${previewQuerySuffix}`
+
+  const knownInvoiceTypes = new Set([
+    'subscription',
+    'renewal',
+    'addon',
+    'usage',
+    'one_time',
+    'adjustment',
+  ])
+  const invoiceTypeLabel = knownInvoiceTypes.has(inv.invoiceType)
+    ? t(`common.pdf.invoiceTypes.${inv.invoiceType}` as Parameters<typeof t>[0])
+    : inv.invoiceType
+
+  const knownLineTypes = new Set([
+    'subscription',
+    'addon',
+    'usage',
+    'one_time',
+    'discount',
+    'proration',
+    'adjustment',
+  ])
+  const showSeparateCompany =
+    Boolean(inv.companyName) &&
+    inv.companyName.trim().toLowerCase() !== inv.legalName.trim().toLowerCase()
 
   async function handleFinalize() {
     setBusy(true)
@@ -142,14 +172,34 @@ function AdminInvoiceDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setPdfPreviewLocale(locale)
+              setPdfPreviewOpen(true)
+            }}
+          >
+            <Eye className="me-1.5 size-3.5" aria-hidden="true" />
+            {t('admin.invoices.previewPdfBtn')}
+          </Button>
           <a
-            href={`/api/invoices/${inv.id}/pdf?lang=${locale}${inv.finalizedAt ? '' : '&preview=true'}`}
+            href={buildPdfUrl(locale)}
             target="_blank"
             rel="noreferrer"
             className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-xs font-medium hover:bg-muted"
           >
             <FileDown className="me-1.5 size-3.5" aria-hidden="true" />
             {t('admin.invoices.downloadPdf')}
+          </a>
+          <a
+            href={buildPdfUrl(locale === 'ar' ? 'en' : 'ar')}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <FileDown className="me-1.5 size-3.5" aria-hidden="true" />
+            {locale === 'ar' ? t('admin.invoices.downloadPdfEn') : t('admin.invoices.downloadPdfAr')}
           </a>
           {inv.status === 'draft' && canFinalize ? (
             <Button size="sm" disabled={busy} onClick={handleFinalize}>
@@ -169,6 +219,94 @@ function AdminInvoiceDetailPage() {
               {t('admin.invoices.voidBtn')}
             </Button>
           ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[11px] font-semibold tracking-wider text-primary uppercase">
+              {t('admin.invoices.billedToTitle')}
+            </h2>
+            {inv.taxExempt ? (
+              <Badge variant="secondary" className="text-[10px]">
+                {t('common.pdf.taxExempt')}
+              </Badge>
+            ) : null}
+          </div>
+          <p className="text-sm font-semibold text-foreground">{inv.legalName || inv.companyName}</p>
+          {showSeparateCompany ? (
+            <p className="text-muted-foreground">{inv.companyName}</p>
+          ) : null}
+          <div className="space-y-1 pt-1 text-muted-foreground">
+            <p>
+              <span className="font-medium text-foreground">{t('admin.invoices.accountCodeLabel')}:</span>{' '}
+              <span dir="ltr" className="inline-block font-mono">
+                {inv.tenantCode}
+              </span>
+            </p>
+            {inv.billingAddressLines.map((addrLine) => (
+              <p key={addrLine}>{addrLine}</p>
+            ))}
+            <p>
+              <span className="font-medium text-foreground">{t('common.pdf.billingEmail')}:</span>{' '}
+              <span dir="ltr" className="inline-block">
+                {inv.billingEmail}
+              </span>
+            </p>
+            {inv.customerPhone ? (
+              <p>
+                <span className="font-medium text-foreground">{t('common.pdf.phone')}:</span>{' '}
+                <span dir="ltr" className="inline-block font-mono">
+                  {inv.customerPhone}
+                </span>
+              </p>
+            ) : null}
+            {inv.taxId ? (
+              <p>
+                <span className="font-medium text-foreground">{t('admin.invoices.taxIdLabel')}:</span>{' '}
+                <span dir="ltr" className="inline-block font-mono">
+                  {inv.taxId}
+                </span>
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
+          <h2 className="text-[11px] font-semibold tracking-wider text-primary uppercase">
+            {t('admin.invoices.invoiceMetadataTitle')}
+          </h2>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 pt-1">
+            <dt className="text-muted-foreground">{t('common.pdf.invoiceNumber')}</dt>
+            <dd className="text-end font-mono font-semibold text-foreground">
+              <span dir="ltr" className="inline-block">
+                {inv.invoiceNumber ?? t('common.pdf.draft')}
+              </span>
+            </dd>
+
+            <dt className="text-muted-foreground">{t('admin.invoices.invoiceTypeLabel')}</dt>
+            <dd className="text-end font-medium text-foreground">{invoiceTypeLabel}</dd>
+
+            <dt className="text-muted-foreground">{t('admin.invoices.issuedAtLabel')}</dt>
+            <dd className="text-end tabular-nums text-foreground">
+              {inv.issuedAt ? formatDate(inv.issuedAt, undefined, locale) : t('common.pdf.draft')}
+            </dd>
+
+            <dt className="text-muted-foreground">{t('admin.invoices.dueAtLabel')}</dt>
+            <dd className="text-end tabular-nums text-foreground">
+              {inv.dueAt ? formatDate(inv.dueAt, undefined, locale) : t('common.pdf.onReceipt')}
+            </dd>
+
+            {inv.paidAt ? (
+              <>
+                <dt className="text-muted-foreground">{t('admin.invoices.paidAtLabel')}</dt>
+                <dd className="text-end tabular-nums text-foreground">
+                  {formatDate(inv.paidAt, undefined, locale)}
+                </dd>
+              </>
+            ) : null}
+          </dl>
         </div>
       </div>
 
@@ -215,65 +353,84 @@ function AdminInvoiceDetailPage() {
         <div className="space-y-4 rounded-lg border border-border bg-card p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold">{t('admin.invoices.lineItemsTitle')}</h2>
           <div className="divide-y divide-border text-sm">
-            {inv.lines.map((line) => (
-              <div key={line.id} className="flex items-center justify-between py-2.5">
-                <div>
-                  <p className="font-medium">{line.description}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.invoices.lineItemMeta', {
-                      type: line.lineType,
-                      qty: formatNumber(line.quantity, locale),
-                      unit: formatCurrency(line.unitAmount, inv.currencyCode, locale),
-                    })}
-                    {line.periodStart && line.periodEnd
-                      ? ` · ${t('admin.invoices.linePeriodLabel', {
-                          start: formatDate(line.periodStart, undefined, locale),
-                          end: formatDate(line.periodEnd, undefined, locale),
-                        })}`
-                      : ''}
-                  </p>
+            {inv.lines.map((line) => {
+              const lineTypeLabel = knownLineTypes.has(line.lineType)
+                ? t(`common.pdf.lineTypes.${line.lineType}` as Parameters<typeof t>[0])
+                : line.lineType
+              return (
+                <div key={line.id} className="flex items-center justify-between gap-4 py-2.5">
+                  <div>
+                    <p className="font-medium">{line.description}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t('admin.invoices.lineItemMeta', {
+                        type: lineTypeLabel,
+                        qty: formatNumber(line.quantity, locale),
+                        unit: formatCurrency(line.unitAmount, inv.currencyCode, locale),
+                      })}
+                      {line.periodStart && line.periodEnd
+                        ? ` · ${t('admin.invoices.linePeriodLabel', {
+                            start: formatDate(line.periodStart, undefined, locale),
+                            end: formatDate(line.periodEnd, undefined, locale),
+                          })}`
+                        : ''}
+                    </p>
+                  </div>
+                  <span dir="ltr" className="inline-block font-mono text-xs font-medium tabular-nums">
+                    {formatCurrency(line.lineTotal, inv.currencyCode, locale)}
+                  </span>
                 </div>
-                <span className="font-mono text-xs font-medium tabular-nums">
-                  {formatCurrency(line.lineTotal, inv.currencyCode, locale)}
-                </span>
-              </div>
-            ))}
+              )
+            })}
           </div>
 
           <div className="space-y-1.5 border-t border-border pt-3 text-xs">
             <div className="flex justify-between">
               <span className="text-muted-foreground">{t('admin.invoices.subtotal')}</span>
-              <span className="font-mono tabular-nums">
+              <span dir="ltr" className="inline-block font-mono tabular-nums">
                 {formatCurrency(inv.subtotalAmount, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">{t('admin.invoices.discounts')}</span>
-              <span className="font-mono tabular-nums">
-                -{formatCurrency(inv.discountAmount, inv.currencyCode, locale)}
+              <span dir="ltr" className="inline-block font-mono tabular-nums">
+                {inv.discountAmount > 0 ? '-' : ''}
+                {formatCurrency(inv.discountAmount, inv.currencyCode, locale)}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{t('admin.invoices.tax')}</span>
-              <span className="font-mono tabular-nums">
-                {formatCurrency(inv.taxAmount, inv.currencyCode, locale)}
-              </span>
-            </div>
+            {inv.taxes.length > 0 ? (
+              inv.taxes.map((tax) => (
+                <div key={tax.id} className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    {tax.taxName} ({formatNumber(tax.ratePercent, locale)}%)
+                  </span>
+                  <span dir="ltr" className="inline-block font-mono tabular-nums">
+                    {formatCurrency(tax.taxAmount, inv.currencyCode, locale)}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">{t('admin.invoices.tax')}</span>
+                <span dir="ltr" className="inline-block font-mono tabular-nums">
+                  {formatCurrency(inv.taxAmount, inv.currencyCode, locale)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold">
               <span>{t('admin.invoices.total')}</span>
-              <span className="font-mono tabular-nums">
+              <span dir="ltr" className="inline-block font-mono tabular-nums">
                 {formatCurrency(inv.totalAmount, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between text-muted-foreground">
               <span>{t('admin.invoices.paid')}</span>
-              <span className="font-mono tabular-nums">
+              <span dir="ltr" className="inline-block font-mono tabular-nums">
                 {formatCurrency(inv.amountPaid, inv.currencyCode, locale)}
               </span>
             </div>
             <div className="flex justify-between font-medium">
               <span>{t('admin.invoices.balanceDue')}</span>
-              <span className="font-mono tabular-nums">
+              <span dir="ltr" className="inline-block font-mono tabular-nums">
                 {formatCurrency(inv.amountDue, inv.currencyCode, locale)}
               </span>
             </div>
@@ -333,6 +490,46 @@ function AdminInvoiceDetailPage() {
           </div>
         </div>
       </div>
+
+      <Dialog open={pdfPreviewOpen} onOpenChange={setPdfPreviewOpen}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center justify-between gap-3 pe-6">
+              <DialogTitle>{t('admin.invoices.pdfPreviewTitle')}</DialogTitle>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant={pdfPreviewLocale === 'ar' ? 'default' : 'outline'}
+                  onClick={() => setPdfPreviewLocale('ar')}
+                >
+                  {t('common.language.switchToAr')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={pdfPreviewLocale === 'en' ? 'default' : 'outline'}
+                  onClick={() => setPdfPreviewLocale('en')}
+                >
+                  {t('common.language.switchToEn')}
+                </Button>
+                <a
+                  href={buildPdfUrl(pdfPreviewLocale)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium hover:bg-muted"
+                >
+                  <ExternalLink className="me-1 size-3.5" aria-hidden="true" />
+                  {t('admin.invoices.openInNewTab')}
+                </a>
+              </div>
+            </div>
+          </DialogHeader>
+          <iframe
+            title={t('admin.invoices.pdfPreviewTitle')}
+            src={buildPdfUrl(pdfPreviewLocale)}
+            className="h-[72vh] w-full rounded-md border border-border bg-muted/20"
+          />
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={cnOpen} onOpenChange={setCnOpen}>
         <DialogContent>

@@ -27,7 +27,9 @@ declare module 'bidi-js' {
     getReorderedIndices: (text: string, embeddingLevels: { levels: Uint8Array }) => number[]
     getMirroredCharactersMap: (
       text: string,
-      embeddingLevels: { levels: Uint8Array },
+      embeddingLevels: Uint8Array,
+      start?: number,
+      end?: number,
     ) => Map<number, string>
   }
 
