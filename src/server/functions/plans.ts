@@ -8,6 +8,8 @@ import {
   listFeaturesHandler,
   listPlanAddonsAdminHandler,
   listPlansAdminHandler,
+  updateDraftPlanVersionHandler,
+  updatePlanMetadataHandler,
   upsertFeatureHandler,
   upsertPlanAddonHandler,
 } from './plans.server'
@@ -34,6 +36,16 @@ export const createPlan = createServerFn({ method: 'POST' })
   .middleware([requirePermission(PERMISSIONS.PLANS_CREATE)])
   .validator((data: unknown) => data)
   .handler(async ({ data, context }) => createPlanHandler(context, data))
+
+export const updatePlanMetadata = createServerFn({ method: 'POST' })
+  .middleware([requirePermission(PERMISSIONS.PLANS_UPDATE)])
+  .validator((data: unknown) => data)
+  .handler(async ({ data, context }) => updatePlanMetadataHandler(context, data))
+
+export const updateDraftPlanVersion = createServerFn({ method: 'POST' })
+  .middleware([requirePermission(PERMISSIONS.PLANS_UPDATE)])
+  .validator((data: unknown) => data)
+  .handler(async ({ data, context }) => updateDraftPlanVersionHandler(context, data))
 
 export const createPlanVersion = createServerFn({ method: 'POST' })
   .middleware([requirePermission(PERMISSIONS.PLANS_UPDATE)])

@@ -171,6 +171,8 @@ export const enPublic = {
     capabilityHeader: 'Capability / Quota',
     included: 'Included',
     notIncluded: 'Not included',
+    includedProductsLabel: 'Included Products & Modules',
+    modulesCount: '{{count}} modules',
     addonsTitle: 'Optional Capacity Add-ons',
     addonsSubtitle:
       'Expand branch seats, shipment allowances, or dedicated migration engineering anytime.',

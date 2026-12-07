@@ -5,9 +5,11 @@ import { writeAuditLog } from '@/server/audit'
 import { computeProrationAmount } from '@/server/billing/invoice-calculator'
 import { resolveTenantEntitlements } from '@/server/entitlements'
 import { AppError, ConflictError, NotFoundError, ValidationError } from '@/server/middleware/error'
+import { syncTenantProductsForPlanVersion } from '@/server/services/plan-products-sync.server'
 import { createSupabaseAdminClient } from '@/server/supabase'
-import type { SubscriptionStatus } from '@/types/domain'
+import type { Json, SubscriptionStatus } from '@/types/domain'
 import { requireStaffPermission } from './auth.server'
+import { createSubscriptionInvoiceCore, ensureBillingCustomer } from './invoices.server'
 import type { StaffActionContext } from './rbac.server'
 
 export interface SubscriptionListItem {
@@ -25,6 +27,25 @@ export interface SubscriptionListItem {
   currentPeriodEnd: string
   cancelAtPeriodEnd: boolean
   unitAmount: number
+}
+
+export interface SubscriptionPlanOption {
+  id: string
+  name: string
+  status: string
+  pricingModel: string
+  trialDays: number
+  activeVersionId: string | null
+  prices: Array<{
+    billingIntervalCode: string
+    currencyCode: string
+    unitAmount: number
+  }>
+  includedProducts: Array<{
+    id: string
+    code: string
+    name: string
+  }>
 }
 
 export interface SubscriptionDetailDTO {
@@ -49,6 +70,27 @@ export interface SubscriptionDetailDTO {
   cancelledAt: string | null
   endedAt: string | null
   prorationBehavior: string
+  includedProducts: Array<{
+    productId: string
+    productCode: string
+    productName: string
+    modules: Array<{
+      moduleId: string
+      moduleName: string
+      isCore: boolean
+      isEnabled: boolean
+    }>
+  }>
+  invoices: Array<{
+    id: string
+    invoiceNumber: string | null
+    invoiceType: string
+    status: string
+    totalAmount: number
+    currencyCode: string
+    issuedAt: string | null
+    createdAt: string
+  }>
   items: Array<{
     id: string
     itemType: string
@@ -79,6 +121,7 @@ export interface SubscriptionDetailDTO {
   availablePlans: Array<{
     planId: string
     planName: string
+    pricingModel: string
     planVersionId: string
     versionNumber: number
     prices: Array<{ billingIntervalCode: string; currencyCode: string; unitAmount: number }>
@@ -95,6 +138,8 @@ export const createSubscriptionSchema = z.object({
   currencyCode: z.string().trim().length(3).toUpperCase().default('USD'),
   startAsTrial: z.boolean().default(false),
   trialDays: z.number().int().min(0).max(365).optional(),
+  customUnitAmount: z.number().min(0).optional(),
+  generateDraftInvoice: z.boolean().default(false),
 })
 
 export const changeSubscriptionPlanSchema = z.object({
@@ -108,6 +153,7 @@ export const changeSubscriptionPlanSchema = z.object({
   prorationBehavior: z
     .enum(['create_prorations', 'none', 'always_invoice'])
     .default('create_prorations'),
+  generateProrationInvoice: z.boolean().default(false),
 })
 
 export const pauseOrResumeSubscriptionSchema = z.object({
@@ -137,7 +183,7 @@ export async function listSubscriptionsHandler(
 ): Promise<{
   items: SubscriptionListItem[]
   tenants: Array<{ id: string; tenantCode: string; companyName: string }>
-  plans: Array<{ id: string; name: string; activeVersionId: string | null }>
+  plans: SubscriptionPlanOption[]
 }> {
   requireStaffPermission(ctx, PERMISSIONS.SUBSCRIPTIONS_VIEW)
   const admin = createSupabaseAdminClient()
@@ -162,7 +208,9 @@ export async function listSubscriptionsHandler(
       .order('company_name'),
     admin
       .from('plans')
-      .select('id, name, plan_versions(id, version_number, is_active)')
+      .select(
+        'id, name, status, pricing_model, trial_days, plan_versions(id, version_number, is_active, plan_prices(billing_interval_code, currency_code, unit_amount, is_active), plan_version_products(products(id, code, name)))',
+      )
       .is('deleted_at', null)
       .order('display_order'),
   ])
@@ -205,8 +253,35 @@ export async function listSubscriptionsHandler(
     })),
     plans: (plansRes.data ?? []).map((p) => {
       const vers = Array.isArray(p.plan_versions) ? p.plan_versions : []
-      const active = vers.find((v) => v.is_active) ?? vers[0]
-      return { id: p.id, name: p.name, activeVersionId: active?.id ?? null }
+      const active =
+        vers.filter((v) => v.is_active).sort((a, b) => b.version_number - a.version_number)[0] ??
+        vers[0]
+      const prices = active && Array.isArray(active.plan_prices) ? active.plan_prices : []
+      const pvps =
+        active && Array.isArray(active.plan_version_products) ? active.plan_version_products : []
+      const includedProducts = pvps
+        .map((pvp) => {
+          const prod = Array.isArray(pvp.products) ? pvp.products[0] : pvp.products
+          return prod ? { id: prod.id, code: prod.code, name: prod.name } : null
+        })
+        .filter((x): x is { id: string; code: string; name: string } => Boolean(x))
+
+      return {
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        pricingModel: p.pricing_model,
+        trialDays: p.trial_days,
+        activeVersionId: active?.id ?? null,
+        prices: prices
+          .filter((pr) => pr.is_active)
+          .map((pr) => ({
+            billingIntervalCode: pr.billing_interval_code,
+            currencyCode: pr.currency_code,
+            unitAmount: Number(pr.unit_amount),
+          })),
+        includedProducts,
+      }
     }),
   }
 }
@@ -235,7 +310,7 @@ export async function getSubscriptionDetailHandler(
   }
   if (!s) throw new NotFoundError('Subscription was not found.')
 
-  const [itemsRes, histRes, chgRes, schRes, plansRes] = await Promise.all([
+  const [itemsRes, histRes, chgRes, schRes, plansRes, pvpRes, invRes] = await Promise.all([
     admin.from('subscription_items').select('*').eq('subscription_id', subId).order('created_at'),
     admin
       .from('subscription_history')
@@ -255,10 +330,22 @@ export async function getSubscriptionDetailHandler(
     admin
       .from('plans')
       .select(
-        'id, name, plan_versions(id, version_number, is_active, plan_prices(billing_interval_code, currency_code, unit_amount))',
+        'id, name, pricing_model, plan_versions(id, version_number, is_active, plan_prices(billing_interval_code, currency_code, unit_amount, is_active))',
       )
       .is('deleted_at', null)
       .order('display_order'),
+    admin
+      .from('plan_version_products')
+      .select(
+        'product_id, products(code, name), plan_version_product_modules(product_module_id, is_enabled, product_modules(name, is_core))',
+      )
+      .eq('plan_version_id', s.plan_version_id),
+    admin
+      .from('invoices')
+      .select('id, invoice_number, invoice_type, status, total_amount, currency_code, issued_at, created_at')
+      .eq('subscription_id', subId)
+      .order('created_at', { ascending: false })
+      .limit(10),
   ])
 
   const tenant = Array.isArray(s.tenants) ? s.tenants[0] : s.tenants
@@ -287,6 +374,36 @@ export async function getSubscriptionDetailHandler(
     cancelledAt: s.cancelled_at,
     endedAt: s.ended_at,
     prorationBehavior: s.proration_behavior,
+    includedProducts: (pvpRes.data ?? []).map((pvp) => {
+      const prod = Array.isArray(pvp.products) ? pvp.products[0] : pvp.products
+      const mods = Array.isArray(pvp.plan_version_product_modules)
+        ? pvp.plan_version_product_modules
+        : []
+      return {
+        productId: pvp.product_id,
+        productCode: prod?.code ?? '',
+        productName: prod?.name ?? '',
+        modules: mods.map((m) => {
+          const pm = Array.isArray(m.product_modules) ? m.product_modules[0] : m.product_modules
+          return {
+            moduleId: m.product_module_id,
+            moduleName: pm?.name ?? '',
+            isCore: Boolean(pm?.is_core),
+            isEnabled: Boolean(m.is_enabled),
+          }
+        }),
+      }
+    }),
+    invoices: (invRes.data ?? []).map((inv) => ({
+      id: inv.id,
+      invoiceNumber: inv.invoice_number,
+      invoiceType: inv.invoice_type,
+      status: inv.status,
+      totalAmount: Number(inv.total_amount),
+      currencyCode: inv.currency_code,
+      issuedAt: inv.issued_at,
+      createdAt: inv.created_at,
+    })),
     items: (itemsRes.data ?? []).map((i) => ({
       id: i.id,
       itemType: i.item_type,
@@ -317,19 +434,24 @@ export async function getSubscriptionDetailHandler(
     availablePlans: (plansRes.data ?? [])
       .map((pl) => {
         const vers = Array.isArray(pl.plan_versions) ? pl.plan_versions : []
-        const activeVer = vers.find((v) => v.is_active) ?? vers[0]
+        const activeVer =
+          vers.filter((v) => v.is_active).sort((a, b) => b.version_number - a.version_number)[0] ??
+          vers[0]
         if (!activeVer) return null
         const prices = Array.isArray(activeVer.plan_prices) ? activeVer.plan_prices : []
         return {
           planId: pl.id,
           planName: pl.name,
+          pricingModel: pl.pricing_model,
           planVersionId: activeVer.id,
           versionNumber: activeVer.version_number,
-          prices: prices.map((pr) => ({
-            billingIntervalCode: pr.billing_interval_code,
-            currencyCode: pr.currency_code,
-            unitAmount: Number(pr.unit_amount),
-          })),
+          prices: prices
+            .filter((pr) => pr.is_active)
+            .map((pr) => ({
+              billingIntervalCode: pr.billing_interval_code,
+              currencyCode: pr.currency_code,
+              unitAmount: Number(pr.unit_amount),
+            })),
         }
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x)),
@@ -339,7 +461,7 @@ export async function getSubscriptionDetailHandler(
 export async function createSubscriptionHandler(
   ctx: StaffActionContext,
   rawInput: unknown,
-): Promise<{ subscriptionId: string; status: SubscriptionStatus }> {
+): Promise<{ subscriptionId: string; status: SubscriptionStatus; invoiceId: string | null }> {
   requireStaffPermission(ctx, PERMISSIONS.SUBSCRIPTIONS_MANAGE)
 
   const parsed = createSubscriptionSchema.safeParse(rawInput)
@@ -351,7 +473,7 @@ export async function createSubscriptionHandler(
 
   const { data: planRow } = await admin
     .from('plans')
-    .select('id, trial_days')
+    .select('id, code, name, pricing_model, trial_days')
     .eq('id', input.planId)
     .is('deleted_at', null)
     .maybeSingle()
@@ -376,13 +498,28 @@ export async function createSubscriptionHandler(
 
   const { data: priceRow } = await admin
     .from('plan_prices')
-    .select('unit_amount')
+    .select('unit_amount, is_active')
     .eq('plan_version_id', versionId)
     .eq('billing_interval_code', input.billingIntervalCode)
     .eq('currency_code', input.currencyCode)
+    .eq('is_active', true)
     .maybeSingle()
 
-  const unitAmount = priceRow ? Number(priceRow.unit_amount) : 0
+  const requiresConfiguredPrice =
+    planRow.pricing_model === 'fixed' || planRow.pricing_model === 'hybrid'
+
+  if (!priceRow && requiresConfiguredPrice && !input.startAsTrial) {
+    throw new ValidationError(
+      `No active price configured on "${planRow.name}" for ${input.billingIntervalCode} (${input.currencyCode}).`,
+    )
+  }
+
+  const unitAmount = priceRow
+    ? Number(priceRow.unit_amount)
+    : planRow.pricing_model === 'custom_enterprise' && input.customUnitAmount !== undefined
+      ? input.customUnitAmount
+      : 0
+
   const now = new Date()
   const trialDays = input.trialDays ?? planRow.trial_days ?? 14
   const isTrial = input.startAsTrial && trialDays > 0
@@ -466,7 +603,23 @@ export async function createSubscriptionHandler(
     })
   }
 
+  await syncTenantProductsForPlanVersion(input.tenantId, versionId)
   await resolveTenantEntitlements(input.tenantId)
+
+  let invoiceId: string | null = null
+  if (input.generateDraftInvoice && !isTrial && unitAmount > 0) {
+    const createdInv = await createSubscriptionInvoiceCore({
+      ctx,
+      tenantId: input.tenantId,
+      subscriptionId: sub.id,
+      invoiceType: 'subscription',
+      includeAddons: true,
+      includeUnbilledUsage: false,
+      finalizeImmediately: false,
+      allowDuplicatePeriod: false,
+    })
+    invoiceId = createdInv.invoiceId
+  }
 
   await writeAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
@@ -483,16 +636,23 @@ export async function createSubscriptionHandler(
       planId: input.planId,
       planVersionId: versionId,
       status,
+      unitAmount,
+      invoiceId,
     },
   })
 
-  return { subscriptionId: sub.id, status }
+  return { subscriptionId: sub.id, status, invoiceId }
 }
 
 export async function changeSubscriptionPlanHandler(
   ctx: StaffActionContext,
   rawInput: unknown,
-): Promise<{ subscriptionId: string; prorationAmount: number; scheduled: boolean }> {
+): Promise<{
+  subscriptionId: string
+  prorationAmount: number
+  scheduled: boolean
+  prorationInvoiceId: string | null
+}> {
   requireStaffPermission(ctx, PERMISSIONS.SUBSCRIPTIONS_MANAGE)
 
   const parsed = changeSubscriptionPlanSchema.safeParse(rawInput)
@@ -512,6 +672,15 @@ export async function changeSubscriptionPlanHandler(
   if (sub.status === 'cancelled' || sub.status === 'expired') {
     throw new ValidationError(`Cannot change plan of ${sub.status} subscription.`)
   }
+
+  const { data: targetPlanRow } = await admin
+    .from('plans')
+    .select('id, code, name, pricing_model')
+    .eq('id', input.targetPlanId)
+    .is('deleted_at', null)
+    .maybeSingle()
+
+  if (!targetPlanRow) throw new NotFoundError('Target plan was not found.')
 
   let targetVersionId = input.targetPlanVersionId
   if (!targetVersionId) {
@@ -553,7 +722,12 @@ export async function changeSubscriptionPlanHandler(
       afterData: { targetPlanVersionId: targetVersionId, effectiveAt: sub.current_period_end },
     })
 
-    return { subscriptionId: sub.id, prorationAmount: 0, scheduled: true }
+    return {
+      subscriptionId: sub.id,
+      prorationAmount: 0,
+      scheduled: true,
+      prorationInvoiceId: null,
+    }
   }
 
   const { data: targetPrice } = await admin
@@ -562,7 +736,17 @@ export async function changeSubscriptionPlanHandler(
     .eq('plan_version_id', targetVersionId)
     .eq('billing_interval_code', targetInterval)
     .eq('currency_code', sub.currency_code)
+    .eq('is_active', true)
     .maybeSingle()
+
+  if (
+    !targetPrice &&
+    (targetPlanRow.pricing_model === 'fixed' || targetPlanRow.pricing_model === 'hybrid')
+  ) {
+    throw new ValidationError(
+      `No active price configured on "${targetPlanRow.name}" for ${targetInterval} (${sub.currency_code}).`,
+    )
+  }
 
   const newAmount = targetPrice ? Number(targetPrice.unit_amount) : 0
   const items = Array.isArray(sub.subscription_items) ? sub.subscription_items : []
@@ -581,7 +765,6 @@ export async function changeSubscriptionPlanHandler(
         })
 
   const changeType = newAmount >= oldAmount ? 'upgrade' : 'downgrade'
-
   const nextStatus = sub.status === 'trialing' ? 'active' : sub.status
 
   await admin
@@ -622,7 +805,63 @@ export async function changeSubscriptionPlanHandler(
     })
   }
 
+  await syncTenantProductsForPlanVersion(sub.tenant_id, targetVersionId)
   await resolveTenantEntitlements(sub.tenant_id)
+
+  let prorationInvoiceId: string | null = null
+  if (
+    (input.prorationBehavior === 'always_invoice' || input.generateProrationInvoice) &&
+    prorationAmount > 0
+  ) {
+    const customer = await ensureBillingCustomer(sub.tenant_id, sub.currency_code)
+    const nowIso = new Date().toISOString()
+    const { data: prInv } = await admin
+      .from('invoices')
+      .insert({
+        billing_customer_id: customer.id,
+        tenant_id: sub.tenant_id,
+        subscription_id: sub.id,
+        invoice_type: 'adjustment',
+        status: 'draft',
+        currency_code: sub.currency_code,
+        subtotal_amount: prorationAmount,
+        discount_amount: 0,
+        tax_amount: 0,
+        total_amount: prorationAmount,
+        amount_paid: 0,
+        amount_due: prorationAmount,
+      })
+      .select('id')
+      .single()
+
+    if (prInv) {
+      prorationInvoiceId = prInv.id
+      await admin.from('invoice_lines').insert({
+        invoice_id: prInv.id,
+        line_type: 'proration',
+        description: `Plan ${changeType} proration (${targetPlanRow.name})`,
+        quantity: 1,
+        unit_amount: prorationAmount,
+        discount_amount: 0,
+        tax_amount: 0,
+        line_total: prorationAmount,
+        period_start: nowIso,
+        period_end: sub.current_period_end,
+        metadata: {
+          planId: targetPlanRow.id,
+          planCode: targetPlanRow.code,
+          planVersionId: targetVersionId,
+          changeType,
+        } as NonNullable<Json>,
+      })
+      await admin.from('invoice_events').insert({
+        invoice_id: prInv.id,
+        event_type: 'invoice.draft_created',
+        actor_platform_user_id: ctx.platformUser.id,
+        payload: { prorationAmount, targetPlanCode: targetPlanRow.code },
+      })
+    }
+  }
 
   await writeAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
@@ -635,10 +874,15 @@ export async function changeSubscriptionPlanHandler(
     userAgent: ctx.userAgent,
     correlationId: ctx.correlationId,
     beforeData: { planVersionId: sub.plan_version_id, unitAmount: oldAmount },
-    afterData: { planVersionId: targetVersionId, unitAmount: newAmount, prorationAmount },
+    afterData: {
+      planVersionId: targetVersionId,
+      unitAmount: newAmount,
+      prorationAmount,
+      prorationInvoiceId,
+    },
   })
 
-  return { subscriptionId: sub.id, prorationAmount, scheduled: false }
+  return { subscriptionId: sub.id, prorationAmount, scheduled: false, prorationInvoiceId }
 }
 
 export async function pauseOrResumeSubscriptionHandler(

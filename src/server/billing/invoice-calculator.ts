@@ -11,6 +11,9 @@ export interface InvoiceLineDraftInput {
   quantity: number
   unitAmount: number
   discountAmount?: number
+  periodStart?: string | null
+  periodEnd?: string | null
+  metadata?: Record<string, unknown>
 }
 
 export interface InvoiceCouponInput {

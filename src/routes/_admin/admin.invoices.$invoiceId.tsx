@@ -15,8 +15,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
-import { formatCurrency, formatDateTime, formatNumber } from '@/lib/format'
+import { DEFAULT_LOCALE, translate, translateInterval, useI18n } from '@/i18n'
+import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
   finalizeInvoice,
@@ -143,7 +143,7 @@ function AdminInvoiceDetailPage() {
 
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/invoices/${inv.id}/pdf?lang=${locale}`}
+            href={`/api/invoices/${inv.id}/pdf?lang=${locale}${inv.finalizedAt ? '' : '&preview=true'}`}
             target="_blank"
             rel="noreferrer"
             className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-xs font-medium hover:bg-muted"
@@ -172,6 +172,45 @@ function AdminInvoiceDetailPage() {
         </div>
       </div>
 
+      {inv.subscriptionSummary ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-muted/20 p-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-semibold text-foreground">
+              {t('admin.invoices.subscriptionContextTitle')}: {inv.subscriptionSummary.planName} (v
+              {inv.subscriptionSummary.planVersionNumber}) &middot;{' '}
+              {translateInterval(locale, inv.subscriptionSummary.billingIntervalCode)}
+            </p>
+            {inv.subscriptionSummary.periodStart && inv.subscriptionSummary.periodEnd ? (
+              <p className="text-muted-foreground">
+                {t('admin.invoices.billingPeriodLabel')}:{' '}
+                {formatDate(inv.subscriptionSummary.periodStart, undefined, locale)} &ndash;{' '}
+                {formatDate(inv.subscriptionSummary.periodEnd, undefined, locale)}
+              </p>
+            ) : null}
+            {inv.subscriptionSummary.includedProducts.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-muted-foreground">
+                  {t('admin.invoices.includedProductsLabel')}:
+                </span>
+                {inv.subscriptionSummary.includedProducts.map((p) => (
+                  <Badge key={p.code} variant="secondary" className="text-[10px]">
+                    {p.name}
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <Button asChild size="sm" variant="outline">
+            <Link
+              to="/admin/subscriptions/$subscriptionId"
+              params={{ subscriptionId: inv.subscriptionSummary.subscriptionId }}
+            >
+              {t('admin.invoices.subscriptionContextLink')}
+            </Link>
+          </Button>
+        </div>
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-4 rounded-lg border border-border bg-card p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold">{t('admin.invoices.lineItemsTitle')}</h2>
@@ -186,6 +225,12 @@ function AdminInvoiceDetailPage() {
                       qty: formatNumber(line.quantity, locale),
                       unit: formatCurrency(line.unitAmount, inv.currencyCode, locale),
                     })}
+                    {line.periodStart && line.periodEnd
+                      ? ` · ${t('admin.invoices.linePeriodLabel', {
+                          start: formatDate(line.periodStart, undefined, locale),
+                          end: formatDate(line.periodEnd, undefined, locale),
+                        })}`
+                      : ''}
                   </p>
                 </div>
                 <span className="font-mono text-xs font-medium tabular-nums">

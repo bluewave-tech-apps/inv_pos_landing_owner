@@ -938,6 +938,7 @@ model plan_versions {
   plan_features                                                                 plan_features[]
   plan_limits                                                                   plan_limits[]
   plan_prices                                                                   plan_prices[]
+  plan_version_products                                                         plan_version_products[]
   platform_users                                                                platform_users?          @relation(fields: [created_by], references: [id], onUpdate: NoAction)
   plans                                                                         plans                    @relation(fields: [plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   subscription_changes_subscription_changes_from_plan_version_idToplan_versions subscription_changes[]   @relation("subscription_changes_from_plan_version_idToplan_versions")
@@ -1274,17 +1275,18 @@ model product_media {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model product_modules {
-  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  product_id             String                   @db.Uuid
-  code                   String
-  name                   String
-  description            String?
-  is_core                Boolean                  @default(false)
-  display_order          Int                      @default(0)
-  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
-  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
-  products               products                 @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  tenant_product_modules tenant_product_modules[]
+  id                           String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id                   String                         @db.Uuid
+  code                         String
+  name                         String
+  description                  String?
+  is_core                      Boolean                        @default(false)
+  display_order                Int                            @default(0)
+  created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  plan_version_product_modules plan_version_product_modules[]
+  products                     products                       @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenant_product_modules       tenant_product_modules[]
 
   @@unique([product_id, code])
   @@index([product_id, display_order], map: "idx_product_modules_product")
@@ -1367,6 +1369,7 @@ model products {
   created_at                           DateTime                               @default(now()) @db.Timestamptz(6)
   updated_at                           DateTime                               @default(now()) @db.Timestamptz(6)
   features                             features[]
+  plan_version_products                plan_version_products[]
   product_features                     product_features[]
   product_media                        product_media[]
   product_modules                      product_modules[]
@@ -11099,6 +11102,40 @@ model warehouses {
   @@schema("public")
 }
 
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_version_product_modules {
+  id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_version_product_id String                @db.Uuid
+  product_module_id       String                @db.Uuid
+  is_enabled              Boolean               @default(true)
+  created_at              DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime              @default(now()) @db.Timestamptz(6)
+  plan_version_products   plan_version_products @relation(fields: [plan_version_product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product_modules         product_modules       @relation(fields: [product_module_id], references: [id], onUpdate: NoAction)
+
+  @@unique([plan_version_product_id, product_module_id])
+  @@index([plan_version_product_id, product_module_id], map: "idx_plan_version_product_modules_pvp")
+  @@schema("bluewave_core")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model plan_version_products {
+  id                           String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_version_id              String                         @db.Uuid
+  product_id                   String                         @db.Uuid
+  created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  plan_version_product_modules plan_version_product_modules[]
+  plan_versions                plan_versions                  @relation(fields: [plan_version_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products                     products                       @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+
+  @@unique([plan_version_id, product_id])
+  @@index([plan_version_id, product_id], map: "idx_plan_version_products_version")
+  @@schema("bluewave_core")
+}
+
 /// This view or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 view v_public_customers {
   id                        String? @db.Uuid
@@ -11129,6 +11166,7 @@ view v_public_plans {
   features          Json?
   limits            Json?
   addons            Json?
+  products          Json?
 
   @@schema("bluewave_core")
 }

@@ -1,5 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { ArrowRight, Check, Minus, Sparkles, Truck } from 'lucide-react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowRight, Check, Layers, Minus, Sparkles, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -227,6 +227,70 @@ function PricingPage() {
                 </CardHeader>
 
                 <CardContent className="space-y-4 text-start">
+                  {plan.products.length > 0 ? (
+                    <div
+                      className={`space-y-2 border-t pt-4 ${
+                        inverted ? 'border-editorial-border' : ''
+                      }`}
+                    >
+                      <p
+                        className={`flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase ${
+                          inverted ? 'text-editorial-muted' : 'text-muted-foreground'
+                        }`}
+                      >
+                        <Layers className="size-3.5 text-primary" aria-hidden="true" />
+                        {t('public.pricing.includedProductsLabel')}
+                      </p>
+                      <div className="space-y-1.5">
+                        {plan.products.map((prod) => (
+                          <div
+                            key={prod.productId}
+                            className={`rounded-lg border px-2.5 py-2 text-xs ${
+                              inverted
+                                ? 'border-editorial-border bg-editorial-surface/50'
+                                : 'border-border bg-muted/30'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <Link
+                                to="/products/$slug"
+                                params={{ slug: prod.slug }}
+                                className={`font-medium hover:underline ${
+                                  inverted ? 'text-editorial-foreground' : 'text-foreground'
+                                }`}
+                              >
+                                {prod.name}
+                              </Link>
+                              {prod.modules.length > 0 ? (
+                                <span
+                                  className={`font-mono text-[10px] ${
+                                    inverted ? 'text-editorial-muted' : 'text-muted-foreground'
+                                  }`}
+                                >
+                                  {t('public.pricing.modulesCount', { count: prod.modules.length })}
+                                </span>
+                              ) : null}
+                            </div>
+                            {prod.modules.length > 0 ? (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {prod.modules.map((mod) => (
+                                  <Badge
+                                    key={mod.id}
+                                    variant={inverted ? 'outline' : 'secondary'}
+                                    className={`text-[10px] ${
+                                      inverted ? 'border-editorial-border text-editorial-muted' : ''
+                                    }`}
+                                  >
+                                    {mod.name}
+                                  </Badge>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   <div
                     className={`space-y-2 border-t pt-4 ${
                       inverted ? 'border-editorial-border' : ''

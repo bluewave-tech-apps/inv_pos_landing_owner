@@ -40,6 +40,7 @@ import type {
   PublicPlanFeatureJson,
   PublicPlanLimitJson,
   PublicPlanPriceJson,
+  PublicPlanProductJson,
   PublicPlanViewRow,
   PublicProductCategoryJson,
   PublicProductFeatureJson,
@@ -451,6 +452,7 @@ function mapPlanRow(
   const rawFeatures = asArray<PublicPlanFeatureJson>(row.features)
   const rawLimits = asArray<PublicPlanLimitJson>(row.limits)
   const rawAddons = asArray<PublicPlanAddonJson>(row.addons)
+  const rawProducts = asArray<PublicPlanProductJson>(row.products)
 
   const fallbackPlanName = translatePlanField(locale, row.code, 'name', row.name)
   const fallbackPlanDesc = translatePlanField(
@@ -513,6 +515,19 @@ function mapPlanRow(
       defaultUnit: l.default_unit
         ? translateFeatureField(locale, l.code, 'unit', l.default_unit)
         : null,
+    })),
+    products: rawProducts.map((prod) => ({
+      productId: prod.product_id,
+      code: prod.code,
+      name: translateProductField(locale, prod.code, 'name', prod.name),
+      slug: prod.slug,
+      productType: prod.product_type,
+      modules: (Array.isArray(prod.modules) ? prod.modules : []).map((m) => ({
+        id: m.id,
+        code: m.code,
+        name: translateProductModuleField(locale, m.code, 'name', m.name),
+        isCore: Boolean(m.is_core),
+      })),
     })),
   }
 

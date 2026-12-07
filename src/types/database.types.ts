@@ -1157,6 +1157,70 @@ isOneToOne: false
       referencedColumns: ["active_version_id"]
     }
                   ]
+                },"plan_version_product_modules": {
+                  Row: {
+                    "created_at": string,"id": string,"is_enabled": boolean,"plan_version_product_id": string,"product_module_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"is_enabled"?: boolean,"plan_version_product_id": string,"product_module_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"is_enabled"?: boolean,"plan_version_product_id"?: string,"product_module_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plan_version_product_modules_plan_version_product_id_fkey"
+      columns: ["plan_version_product_id"]
+isOneToOne: false
+      referencedRelation: "plan_version_products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "plan_version_product_modules_product_module_id_fkey"
+      columns: ["product_module_id"]
+isOneToOne: false
+      referencedRelation: "product_modules"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"plan_version_products": {
+                  Row: {
+                    "created_at": string,"id": string,"plan_version_id": string,"product_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"plan_version_id": string,"product_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"plan_version_id"?: string,"product_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plan_version_products_plan_version_id_fkey"
+      columns: ["plan_version_id"]
+isOneToOne: false
+      referencedRelation: "plan_versions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "plan_version_products_plan_version_id_fkey"
+      columns: ["plan_version_id"]
+isOneToOne: false
+      referencedRelation: "v_public_plans"
+      referencedColumns: ["active_version_id"]
+    },{
+      foreignKeyName: "plan_version_products_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "plan_version_products_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "v_public_products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"plan_versions": {
                   Row: {
                     "apply_to_existing_subscribers": boolean,"created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"is_active": boolean,"plan_id": string,"updated_at": string,"version_number": number
@@ -3372,7 +3436,7 @@ isOneToOne: true
                   ]
                 },"v_public_plans": {
                   Row: {
-                    "active_version_id": string,"addons": Json | null,"code": string,"description": string | null,"display_order": number,"effective_from": string,"features": Json | null,"id": string,"is_featured": boolean,"limits": Json | null,"name": string,"prices": Json | null,"pricing_model": string,"slug": string,"translations": NonNullable<Json>,"trial_days": number,"version_number": number
+                    "active_version_id": string,"addons": Json | null,"code": string,"description": string | null,"display_order": number,"effective_from": string,"features": Json | null,"id": string,"is_featured": boolean,"limits": Json | null,"name": string,"prices": Json | null,"pricing_model": string,"products": Json | null,"slug": string,"translations": NonNullable<Json>,"trial_days": number,"version_number": number
                   }
                   ComputedFields: never
                   Relationships: [

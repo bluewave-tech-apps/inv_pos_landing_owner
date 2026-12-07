@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { CreditCard, ExternalLink, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { DEFAULT_LOCALE, translate, translateInterval, useI18n } from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -49,7 +50,28 @@ function AdminSubscriptionsPage() {
   >('monthly')
   const [currencyCode, setCurrencyCode] = useState('USD')
   const [startAsTrial, setStartAsTrial] = useState(false)
+  const [customUnitAmount, setCustomUnitAmount] = useState('0')
+  const [generateDraftInvoice, setGenerateDraftInvoice] = useState(true)
   const [saving, setSaving] = useState(false)
+
+  const selectedPlan = useMemo(
+    () => data.plans.find((p) => p.id === planId) ?? null,
+    [data.plans, planId],
+  )
+
+  const matchedPrice = useMemo(
+    () =>
+      selectedPlan?.prices.find(
+        (pr) =>
+          pr.billingIntervalCode === billingIntervalCode && pr.currencyCode === currencyCode,
+      ) ?? null,
+    [selectedPlan, billingIntervalCode, currencyCode],
+  )
+
+  const requiresConfiguredPrice =
+    selectedPlan?.pricingModel === 'fixed' || selectedPlan?.pricingModel === 'hybrid'
+  const missingRequiredPrice =
+    Boolean(selectedPlan) && requiresConfiguredPrice && !startAsTrial && !matchedPrice
 
   async function handleCreate() {
     if (!tenantId || !planId) {
@@ -58,7 +80,6 @@ function AdminSubscriptionsPage() {
     }
     setSaving(true)
     try {
-      const selectedPlan = data.plans.find((p) => p.id === planId)
       await createSubscription({
         data: {
           tenantId,
@@ -67,6 +88,11 @@ function AdminSubscriptionsPage() {
           billingIntervalCode,
           currencyCode,
           startAsTrial,
+          customUnitAmount:
+            selectedPlan?.pricingModel === 'custom_enterprise'
+              ? Number(customUnitAmount) || 0
+              : undefined,
+          generateDraftInvoice: !startAsTrial && generateDraftInvoice,
         },
       })
       toast.success(t('admin.subscriptions.toastCreated'))
@@ -207,16 +233,37 @@ function AdminSubscriptionsPage() {
               <span className="text-xs font-medium">{t('admin.subscriptions.plan')}</span>
               <select
                 value={planId}
-                onChange={(e) => setPlanId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value
+                  setPlanId(nextId)
+                  const nextPlan = data.plans.find((p) => p.id === nextId)
+                  const firstPrice = nextPlan?.prices[0]
+                  if (firstPrice) {
+                    setBillingIntervalCode(
+                      firstPrice.billingIntervalCode as typeof billingIntervalCode,
+                    )
+                    setCurrencyCode(firstPrice.currencyCode)
+                  }
+                }}
                 className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
               >
                 {data.plans.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {p.name} ({p.pricingModel})
                   </option>
                 ))}
               </select>
             </label>
+
+            {selectedPlan && selectedPlan.includedProducts.length > 0 ? (
+              <div className="flex flex-wrap gap-1">
+                {selectedPlan.includedProducts.map((prod) => (
+                  <Badge key={prod.id} variant="secondary" className="text-[10px]">
+                    {prod.name}
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
@@ -243,6 +290,7 @@ function AdminSubscriptionsPage() {
                   <option value="annual">{translateInterval(locale, 'annual')}</option>
                   <option value="trial">{translateInterval(locale, 'trial')}</option>
                   <option value="free">{translateInterval(locale, 'free')}</option>
+                  <option value="custom">{translateInterval(locale, 'custom')}</option>
                 </select>
               </label>
 
@@ -262,7 +310,37 @@ function AdminSubscriptionsPage() {
               </label>
             </div>
 
-            <label className="flex items-center gap-2 text-xs">
+            {matchedPrice ? (
+              <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs font-medium">
+                {t('admin.subscriptions.configuredPriceLabel', {
+                  amount: formatCurrency(matchedPrice.unitAmount, matchedPrice.currencyCode, locale),
+                })}
+              </p>
+            ) : missingRequiredPrice ? (
+              <p className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {t('admin.subscriptions.missingPriceWarning', {
+                  interval: translateInterval(locale, billingIntervalCode),
+                  currency: currencyCode,
+                })}
+              </p>
+            ) : null}
+
+            {selectedPlan?.pricingModel === 'custom_enterprise' && !matchedPrice ? (
+              <label className="block space-y-1">
+                <span className="text-xs font-medium">
+                  {t('admin.subscriptions.customUnitAmountLabel')} ({currencyCode})
+                </span>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={customUnitAmount}
+                  onChange={(e) => setCustomUnitAmount(e.target.value)}
+                />
+              </label>
+            ) : null}
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs">
               <input
                 type="checkbox"
                 checked={startAsTrial}
@@ -270,12 +348,23 @@ function AdminSubscriptionsPage() {
               />
               {t('admin.subscriptions.startAsTrial')}
             </label>
+
+            {!startAsTrial ? (
+              <label className="flex cursor-pointer items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={generateDraftInvoice}
+                  onChange={(e) => setGenerateDraftInvoice(e.target.checked)}
+                />
+                {t('admin.subscriptions.generateDraftInvoiceLabel')}
+              </label>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t('common.actions.cancel')}
             </Button>
-            <Button disabled={saving} onClick={handleCreate}>
+            <Button disabled={saving || missingRequiredPrice} onClick={handleCreate}>
               {saving ? t('admin.registrations.provisioning') : t('admin.subscriptions.createBtn')}
             </Button>
           </DialogFooter>

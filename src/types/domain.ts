@@ -246,6 +246,22 @@ export interface PublicPlanAddonJson {
   prices: PublicPlanAddonPriceJson[]
 }
 
+export interface PublicPlanProductModuleJson {
+  id: string
+  code: string
+  name: string
+  is_core: boolean
+}
+
+export interface PublicPlanProductJson {
+  product_id: string
+  code: string
+  name: string
+  slug: string
+  product_type: string
+  modules: PublicPlanProductModuleJson[]
+}
+
 export interface AuditLogInput {
   actorPlatformUserId?: string | null
   actorRoleCode?: string | null

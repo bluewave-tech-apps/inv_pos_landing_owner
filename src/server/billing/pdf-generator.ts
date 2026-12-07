@@ -3,7 +3,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, type PDFFont, type PDFPage, rgb } from 'pdf-lib'
-import { DEFAULT_LOCALE, translate, translateStatus, type UiLocale } from '@/i18n'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateInterval,
+  translateStatus,
+  type UiLocale,
+} from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { shapePdfText } from './arabic-pdf-text'
 
@@ -24,6 +30,14 @@ export interface InvoicePdfPayload {
   amountPaid: number
   amountDue: number
   locale?: UiLocale
+  subscriptionSummary?: {
+    planName: string
+    planVersionNumber: number
+    billingIntervalCode: string
+    periodStart: string | null
+    periodEnd: string | null
+    includedProducts: string[]
+  } | null
   lines: Array<{
     description: string
     quantity: number
@@ -245,6 +259,55 @@ export async function generateInvoicePdfBytes(payload: InvoicePdfPayload): Promi
   })
 
   y -= 76
+
+  if (payload.subscriptionSummary) {
+    const sub = payload.subscriptionSummary
+    const intervalLabel = translateInterval(locale, sub.billingIntervalCode)
+    const periodText =
+      sub.periodStart && sub.periodEnd
+        ? `${formatDate(sub.periodStart, locale)} - ${formatDate(sub.periodEnd, locale)}`
+        : '—'
+    const productsText = sub.includedProducts.length > 0 ? sub.includedProducts.join(', ') : null
+    const subBoxHeight = productsText ? 56 : 40
+
+    page.drawRectangle({
+      x: margin,
+      y: y - subBoxHeight + 8,
+      width: contentWidth,
+      height: subBoxHeight,
+      color: surface,
+      borderColor: border,
+      borderWidth: 1,
+    })
+
+    drawAlignedText(
+      page,
+      `${t('common.pdf.subscriptionPlan')}: ${sub.planName} (v${sub.planVersionNumber}) · ${intervalLabel}   |   ${t('common.pdf.billingPeriod')}: ${periodText}`,
+      {
+        x: isRtl ? width - margin - 12 : margin + 12,
+        y: y - 10,
+        font,
+        size: 9,
+        color: ink,
+        align: primaryAlign,
+        baseDirection: baseDir,
+      },
+    )
+
+    if (productsText) {
+      drawAlignedText(page, `${t('common.pdf.includedProducts')}: ${productsText}`, {
+        x: isRtl ? width - margin - 12 : margin + 12,
+        y: y - 28,
+        font,
+        size: 8.5,
+        color: muted,
+        align: primaryAlign,
+        baseDirection: baseDir,
+      })
+    }
+
+    y -= subBoxHeight + 14
+  }
 
   // Table column positions
   const colTotalX = isRtl ? margin + 8 : width - margin - 8

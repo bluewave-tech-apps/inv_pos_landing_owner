@@ -1,9 +1,13 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { ExternalLink, FileDown } from 'lucide-react'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { ExternalLink, FileDown, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Button } from '@/components/ui/button'
+import { GenerateInvoiceDialog } from '@/features/billing/generate-invoice-dialog'
 import { useI18n } from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
+import { PERMISSIONS } from '@/lib/permissions'
 import { listInvoices } from '@/server/functions/invoices'
 
 export const Route = createFileRoute('/_admin/admin/tenants/$tenantId/billing')({
@@ -12,19 +16,31 @@ export const Route = createFileRoute('/_admin/admin/tenants/$tenantId/billing')(
 })
 
 function TenantBillingPage() {
+  const { tenantId } = Route.useParams()
   const data = Route.useLoaderData()
+  const router = useRouter()
   const { locale, t } = useI18n()
+  const canCreate = useStaffPermission(PERMISSIONS.INVOICES_CREATE)
+  const [open, setOpen] = useState(false)
 
   return (
     <div className="space-y-4 text-start">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold">{t('admin.tenants.billingView.title')}</h2>
           <p className="text-xs text-muted-foreground">{t('admin.tenants.billingView.subtitle')}</p>
         </div>
-        <Button asChild size="sm" variant="outline">
-          <Link to="/admin/invoices">{t('admin.tenants.billingView.openLedger')}</Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          {canCreate ? (
+            <Button size="sm" onClick={() => setOpen(true)}>
+              <Plus className="me-1.5 size-4" aria-hidden="true" />
+              {t('admin.subscriptions.generateInvoiceBtn')}
+            </Button>
+          ) : null}
+          <Button asChild size="sm" variant="outline">
+            <Link to="/admin/invoices">{t('admin.tenants.billingView.openLedger')}</Link>
+          </Button>
+        </div>
       </div>
 
       {data.items.length === 0 ? (
@@ -57,7 +73,7 @@ function TenantBillingPage() {
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={`/api/invoices/${inv.id}/pdf?lang=${locale}`}
+                  href={`/api/invoices/${inv.id}/pdf?lang=${locale}${inv.finalizedAt ? '' : '&preview=true'}`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
@@ -67,7 +83,7 @@ function TenantBillingPage() {
                 </a>
                 <Button asChild size="sm" variant="outline">
                   <Link to="/admin/invoices/$invoiceId" params={{ invoiceId: inv.id }}>
-                    {t('common.actions.inspect')}{' '}
+                    {t('common.actions.open')}{' '}
                     <ExternalLink className="ms-1 size-3 rtl:-scale-x-100" aria-hidden="true" />
                   </Link>
                 </Button>
@@ -76,6 +92,18 @@ function TenantBillingPage() {
           ))}
         </div>
       )}
+
+      <GenerateInvoiceDialog
+        open={open}
+        onOpenChange={setOpen}
+        tenants={data.tenants}
+        taxRates={data.taxRates}
+        coupons={data.coupons}
+        lockedTenantId={tenantId}
+        onCreated={async () => {
+          await router.invalidate()
+        }}
+      />
     </div>
   )
 }

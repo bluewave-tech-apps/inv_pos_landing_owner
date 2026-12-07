@@ -185,7 +185,75 @@ SELECT
         )
     ),
     '[]' :: jsonb
-  ) AS addons
+  ) AS addons,
+  COALESCE(
+    (
+      SELECT
+        jsonb_agg(
+          jsonb_build_object(
+            'product_id',
+            p.id,
+            'code',
+            p.code,
+            'name',
+            p.name,
+            'slug',
+            p.slug,
+            'product_type',
+            p.product_type,
+            'modules',
+            COALESCE(
+              (
+                SELECT
+                  jsonb_agg(
+                    jsonb_build_object(
+                      'id',
+                      pm.id,
+                      'code',
+                      pm.code,
+                      'name',
+                      pm.name,
+                      'is_core',
+                      pm.is_core
+                    )
+                    ORDER BY
+                      pm.display_order,
+                      pm.name
+                  ) AS jsonb_agg
+                FROM
+                  (
+                    bluewave_core.plan_version_product_modules pvpm
+                    JOIN bluewave_core.product_modules pm ON ((pm.id = pvpm.product_module_id))
+                  )
+                WHERE
+                  (
+                    (pvpm.plan_version_product_id = pvp.id)
+                    AND (pvpm.is_enabled = TRUE)
+                  )
+              ),
+              '[]' :: jsonb
+            )
+          )
+          ORDER BY
+            p.display_order,
+            p.name
+        ) AS jsonb_agg
+      FROM
+        (
+          bluewave_core.plan_version_products pvp
+          JOIN bluewave_core.products p ON (
+            (
+              (p.id = pvp.product_id)
+              AND (p.status = 'published' :: text)
+              AND (p.deleted_at IS NULL)
+            )
+          )
+        )
+      WHERE
+        (pvp.plan_version_id = pv.id)
+    ),
+    '[]' :: jsonb
+  ) AS products
 FROM
   (
     bluewave_core.plans pl

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import { addDays, addMonths } from 'date-fns'
+import { createSubscriptionInvoiceCore } from '@/server/functions/invoices.server'
 import { dispatchNotificationEvent } from '@/server/notifications/dispatcher'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import { generateOverageInvoiceForTenant } from '@/server/usage/metering-engine'
@@ -71,12 +72,15 @@ async function runSingleJobLogic(jobKey: BackgroundJobKey): Promise<{
     case 'subscription_renewals': {
       const { data: dueSubs } = await admin
         .from('subscriptions')
-        .select('id, billing_interval_code, current_period_end, cancel_at_period_end')
+        .select(
+          'id, tenant_id, billing_interval_code, current_period_end, cancel_at_period_end, subscription_items(item_type, unit_amount, is_active)',
+        )
         .eq('status', 'active')
         .lte('current_period_end', nowIso)
 
       let renewed = 0
       let cancelled = 0
+      let renewalInvoicesGenerated = 0
       for (const sub of dueSubs ?? []) {
         if (sub.cancel_at_period_end) {
           await admin
@@ -106,12 +110,33 @@ async function runSingleJobLogic(jobKey: BackgroundJobKey): Promise<{
             })
             .eq('id', sub.id)
           renewed += 1
+
+          const items = Array.isArray(sub.subscription_items) ? sub.subscription_items : []
+          const baseItem = items.find((i) => i.item_type === 'plan_base' && i.is_active)
+          const baseAmount = baseItem ? Number(baseItem.unit_amount) : 0
+          if (baseAmount > 0 && sub.billing_interval_code !== 'free') {
+            try {
+              await createSubscriptionInvoiceCore({
+                ctx: null,
+                tenantId: sub.tenant_id,
+                subscriptionId: sub.id,
+                invoiceType: 'renewal',
+                includeAddons: true,
+                includeUnbilledUsage: false,
+                finalizeImmediately: false,
+                allowDuplicatePeriod: false,
+              })
+              renewalInvoicesGenerated += 1
+            } catch {
+              // Skip duplicate period or invoice creation error without failing renewal loop
+            }
+          }
         }
       }
       return {
         itemsProcessed: renewed + cancelled,
         itemsFailed: 0,
-        details: { renewed, cancelled },
+        details: { renewed, cancelled, renewalInvoicesGenerated },
       }
     }
 

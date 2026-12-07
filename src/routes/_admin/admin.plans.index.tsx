@@ -17,10 +17,24 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { DEFAULT_LOCALE, translate, translatePlanField, translateStatus, useI18n } from '@/i18n'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  PlanVersionEditor,
+  type PlanVersionDraftValue,
+} from '@/features/plans/plan-version-editor'
+import {
+  DEFAULT_LOCALE,
+  translate,
+  translateInterval,
+  translatePlanField,
+  translateStatus,
+  useI18n,
+} from '@/i18n'
+import { formatCurrency } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { createPlan, listPlansAdmin } from '@/server/functions/plans'
 import type { AdminPlanListItem } from '@/server/functions/plans.server'
+import type { PlanPricingModel } from '@/server/plans/plan-validation'
 import type { PlanStatus } from '@/types/domain'
 
 export const Route = createFileRoute('/_admin/admin/plans/')({
@@ -34,6 +48,21 @@ export const Route = createFileRoute('/_admin/admin/plans/')({
   component: AdminPlansListPage,
 })
 
+function buildDefaultDraftValue(
+  currencies: Array<{ code: string }>,
+): PlanVersionDraftValue {
+  const defaultCur = currencies.find((c) => c.code === 'USD')?.code ?? currencies[0]?.code ?? 'USD'
+  return {
+    prices: [
+      { billingIntervalCode: 'monthly', currencyCode: defaultCur, unitAmount: 99 },
+      { billingIntervalCode: 'annual', currencyCode: defaultCur, unitAmount: 990 },
+    ],
+    products: [],
+    features: [],
+    limits: [],
+  }
+}
+
 function AdminPlansListPage() {
   const data = Route.useLoaderData()
   const router = useRouter()
@@ -45,13 +74,31 @@ function AdminPlansListPage() {
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
-  const [pricingModel, setPricingModel] = useState<
-    'free' | 'trial' | 'fixed' | 'custom_enterprise' | 'usage_based' | 'hybrid'
-  >('fixed')
+  const [description, setDescription] = useState('')
+  const [pricingModel, setPricingModel] = useState<PlanPricingModel>('fixed')
   const [status, setStatus] = useState<PlanStatus>('draft')
-  const [monthlyPriceUsd, setMonthlyPriceUsd] = useState('99')
-  const [annualPriceUsd, setAnnualPriceUsd] = useState('990')
+  const [trialDays, setTrialDays] = useState('14')
+  const [displayOrder, setDisplayOrder] = useState('0')
+  const [isPublic, setIsPublic] = useState(true)
+  const [isFeatured, setIsFeatured] = useState(false)
+  const [draftValue, setDraftValue] = useState<PlanVersionDraftValue>(() =>
+    buildDefaultDraftValue(data.currencies),
+  )
   const [saving, setSaving] = useState(false)
+
+  function resetForm() {
+    setCode('')
+    setName('')
+    setSlug('')
+    setDescription('')
+    setPricingModel('fixed')
+    setStatus('draft')
+    setTrialDays('14')
+    setDisplayOrder('0')
+    setIsPublic(true)
+    setIsFeatured(false)
+    setDraftValue(buildDefaultDraftValue(data.currencies))
+  }
 
   async function handleCreate() {
     setSaving(true)
@@ -61,29 +108,22 @@ function AdminPlansListPage() {
           code,
           name,
           slug: slug || name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-'),
+          description: description.trim() || null,
           pricingModel,
           status,
-          isPublic: status === 'published',
-          trialDays: 14,
-          prices: [
-            {
-              billingIntervalCode: 'monthly',
-              currencyCode: 'USD',
-              unitAmount: Number(monthlyPriceUsd),
-            },
-            {
-              billingIntervalCode: 'annual',
-              currencyCode: 'USD',
-              unitAmount: Number(annualPriceUsd),
-            },
-          ],
+          isPublic,
+          isFeatured,
+          trialDays: Math.max(0, Number(trialDays) || 0),
+          displayOrder: Math.max(0, Number(displayOrder) || 0),
+          prices: draftValue.prices,
+          products: draftValue.products,
+          features: draftValue.features,
+          limits: draftValue.limits,
         },
       })
       toast.success(t('admin.plans.toastCreated', { name }))
       setOpen(false)
-      setCode('')
-      setName('')
-      setSlug('')
+      resetForm()
       await router.invalidate()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.plans.toastCreateError'))
@@ -115,6 +155,41 @@ function AdminPlansListPage() {
       accessorKey: 'pricingModel',
       header: t('admin.plans.colModel'),
       cell: ({ row }) => <Badge variant="outline">{row.original.pricingModel}</Badge>,
+    },
+    {
+      id: 'pricing',
+      header: t('admin.plans.colPricing'),
+      cell: ({ row }) =>
+        row.original.priceSummary.length === 0 ? (
+          <span className="text-xs text-muted-foreground">—</span>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {row.original.priceSummary.slice(0, 3).map((pr, idx) => (
+              <Badge key={idx} variant="secondary" className="font-mono text-[10px] tabular-nums">
+                {formatCurrency(pr.unitAmount, pr.currencyCode, locale)} /{' '}
+                {translateInterval(locale, pr.billingIntervalCode)}
+              </Badge>
+            ))}
+          </div>
+        ),
+    },
+    {
+      id: 'scope',
+      header: t('admin.plans.colScope'),
+      cell: ({ row }) => (
+        <div className="space-y-0.5 text-xs">
+          <p>
+            {t('admin.plans.scopeSummary', {
+              products: row.original.productCount,
+              features: row.original.featureCount,
+              limits: row.original.limitCount,
+            })}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {t('admin.plans.subscribersCount', { count: row.original.subscriberCount })}
+          </p>
+        </div>
+      ),
     },
     {
       accessorKey: 'status',
@@ -167,7 +242,7 @@ function AdminPlansListPage() {
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Layers className="size-4 text-primary" aria-hidden="true" />
@@ -175,8 +250,9 @@ function AdminPlansListPage() {
             </DialogTitle>
             <DialogDescription>{t('admin.plans.createDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 py-2 text-start">
-            <div className="grid gap-3 sm:grid-cols-2">
+
+          <div className="space-y-4 py-2 text-start">
+            <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1">
                 <label htmlFor={`${idPrefix}-code`} className="text-xs font-medium">
                   {t('admin.plans.code')}
@@ -187,6 +263,17 @@ function AdminPlansListPage() {
                   placeholder="scale"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor={`${idPrefix}-name`} className="text-xs font-medium">
+                  {t('admin.plans.planName')}
+                </label>
+                <Input
+                  id={`${idPrefix}-name`}
+                  placeholder="Scale Suite"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
@@ -202,18 +289,21 @@ function AdminPlansListPage() {
                 />
               </div>
             </div>
+
             <div className="space-y-1">
-              <label htmlFor={`${idPrefix}-name`} className="text-xs font-medium">
-                {t('admin.plans.planName')}
+              <label htmlFor={`${idPrefix}-desc`} className="text-xs font-medium">
+                {t('admin.plans.description')}
               </label>
-              <Input
-                id={`${idPrefix}-name`}
-                placeholder="Scale Suite"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+              <Textarea
+                id={`${idPrefix}-desc`}
+                rows={2}
+                placeholder={t('admin.plans.descriptionPlaceholder')}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+
+            <div className="grid gap-3 sm:grid-cols-4">
               <div className="space-y-1">
                 <label htmlFor={`${idPrefix}-pricing-model`} className="text-xs font-medium">
                   {t('admin.plans.pricingModel')}
@@ -222,17 +312,7 @@ function AdminPlansListPage() {
                   id={`${idPrefix}-pricing-model`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={pricingModel}
-                  onChange={(e) =>
-                    setPricingModel(
-                      e.target.value as
-                        | 'free'
-                        | 'trial'
-                        | 'fixed'
-                        | 'custom_enterprise'
-                        | 'usage_based'
-                        | 'hybrid',
-                    )
-                  }
+                  onChange={(e) => setPricingModel(e.target.value as PlanPricingModel)}
                 >
                   <option value="fixed">fixed</option>
                   <option value="hybrid">hybrid</option>
@@ -257,32 +337,62 @@ function AdminPlansListPage() {
                   <option value="archived">{translateStatus(locale, 'archived')}</option>
                 </select>
               </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label htmlFor={`${idPrefix}-monthly-usd`} className="text-xs font-medium">
-                  {t('admin.plans.monthlyUsd')}
+                <label htmlFor={`${idPrefix}-trial`} className="text-xs font-medium">
+                  {t('admin.plans.trialDays')}
                 </label>
                 <Input
-                  id={`${idPrefix}-monthly-usd`}
+                  id={`${idPrefix}-trial`}
                   type="number"
-                  value={monthlyPriceUsd}
-                  onChange={(e) => setMonthlyPriceUsd(e.target.value)}
+                  min="0"
+                  value={trialDays}
+                  onChange={(e) => setTrialDays(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor={`${idPrefix}-annual-usd`} className="text-xs font-medium">
-                  {t('admin.plans.annualUsd')}
+                <label htmlFor={`${idPrefix}-order`} className="text-xs font-medium">
+                  {t('admin.plans.displayOrder')}
                 </label>
                 <Input
-                  id={`${idPrefix}-annual-usd`}
+                  id={`${idPrefix}-order`}
                   type="number"
-                  value={annualPriceUsd}
-                  onChange={(e) => setAnnualPriceUsd(e.target.value)}
+                  min="0"
+                  value={displayOrder}
+                  onChange={(e) => setDisplayOrder(e.target.value)}
                 />
               </div>
             </div>
+
+            <div className="flex flex-wrap gap-5 text-xs">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={isPublic}
+                  onChange={(e) => setIsPublic(e.target.checked)}
+                />
+                <span>{t('admin.plans.isPublicLabel')}</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={isFeatured}
+                  onChange={(e) => setIsFeatured(e.target.checked)}
+                />
+                <span>{t('admin.plans.isFeaturedLabel')}</span>
+              </label>
+            </div>
+
+            <PlanVersionEditor
+              pricingModel={pricingModel}
+              currencies={data.currencies}
+              billingIntervals={data.billingIntervals}
+              publishedProducts={data.publishedProducts}
+              activeFeatures={data.activeFeatures}
+              value={draftValue}
+              onChange={setDraftValue}
+            />
           </div>
+
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t('common.actions.cancel')}

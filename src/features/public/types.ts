@@ -141,6 +141,20 @@ export interface PublicPlanLimitDTO {
   defaultUnit: string | null
 }
 
+export interface PublicPlanProductDTO {
+  productId: string
+  code: string
+  name: string
+  slug: string
+  productType: string
+  modules: Array<{
+    id: string
+    code: string
+    name: string
+    isCore: boolean
+  }>
+}
+
 export interface PublicPlanDTO {
   id: string
   code: string
@@ -156,6 +170,7 @@ export interface PublicPlanDTO {
   prices: PublicPlanPriceDTO[]
   features: PublicPlanFeatureDTO[]
   limits: PublicPlanLimitDTO[]
+  products: PublicPlanProductDTO[]
 }
 
 export interface PublicPlanAddonDTO {

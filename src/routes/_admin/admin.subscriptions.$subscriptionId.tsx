@@ -1,14 +1,16 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Pause, Play, RefreshCw, XCircle } from 'lucide-react'
+import { ArrowLeft, Pause, Play, Receipt, RefreshCw, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { GenerateInvoiceDialog } from '@/features/billing/generate-invoice-dialog'
 import { DEFAULT_LOCALE, translate, translateInterval, translateStatus, useI18n } from '@/i18n'
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
+import { listInvoices } from '@/server/functions/invoices'
 import {
   cancelSubscription,
   changeSubscriptionPlan,
@@ -18,8 +20,11 @@ import {
 
 export const Route = createFileRoute('/_admin/admin/subscriptions/$subscriptionId')({
   loader: async ({ params, context }) => {
-    const sub = await getSubscriptionDetail({ data: params.subscriptionId })
-    return { sub, locale: context.locale }
+    const [sub, billingCatalog] = await Promise.all([
+      getSubscriptionDetail({ data: params.subscriptionId }),
+      listInvoices().catch(() => null),
+    ])
+    return { sub, billingCatalog, locale: context.locale }
   },
   head: ({ loaderData }) => ({
     meta: [
@@ -38,10 +43,11 @@ export const Route = createFileRoute('/_admin/admin/subscriptions/$subscriptionI
 })
 
 function AdminSubscriptionDetailPage() {
-  const { sub } = Route.useLoaderData()
+  const { sub, billingCatalog } = Route.useLoaderData()
   const router = useRouter()
   const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.SUBSCRIPTIONS_MANAGE)
+  const canCreateInvoice = useStaffPermission(PERMISSIONS.INVOICES_CREATE)
 
   const [targetPlanId, setTargetPlanId] = useState(
     sub.availablePlans.find((p) => p.planId !== sub.planId)?.planId ?? sub.planId,
@@ -53,6 +59,8 @@ function AdminSubscriptionDetailPage() {
       'monthly',
   )
   const [timing, setTiming] = useState<'immediate' | 'period_end'>('immediate')
+  const [generateProrationInvoice, setGenerateProrationInvoice] = useState(false)
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
   async function handlePlanChange() {
@@ -67,6 +75,7 @@ function AdminSubscriptionDetailPage() {
           targetBillingIntervalCode: targetInterval,
           timing,
           prorationBehavior: 'create_prorations',
+          generateProrationInvoice: timing === 'immediate' && generateProrationInvoice,
         },
       })
       toast.success(
@@ -167,48 +176,56 @@ function AdminSubscriptionDetailPage() {
           </p>
         </div>
 
-        {canManage && sub.status !== 'cancelled' && sub.status !== 'expired' ? (
-          <div className="flex flex-wrap gap-2">
-            {sub.status === 'paused' ? (
+        <div className="flex flex-wrap gap-2">
+          {canCreateInvoice && billingCatalog ? (
+            <Button size="sm" onClick={() => setInvoiceModalOpen(true)}>
+              <Receipt className="me-1.5 size-3.5" aria-hidden="true" />
+              {t('admin.subscriptions.generateInvoiceBtn')}
+            </Button>
+          ) : null}
+          {canManage && sub.status !== 'cancelled' && sub.status !== 'expired' ? (
+            <>
+              {sub.status === 'paused' ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePauseResume('resume')}
+                >
+                  <Play className="me-1.5 size-3.5" aria-hidden="true" />
+                  {t('admin.subscriptions.resume')}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePauseResume('pause')}
+                >
+                  <Pause className="me-1.5 size-3.5" aria-hidden="true" />
+                  {t('admin.subscriptions.pause')}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"
-                disabled={busy}
-                onClick={() => handlePauseResume('resume')}
+                disabled={busy || sub.cancelAtPeriodEnd}
+                onClick={() => handleCancel('period_end')}
               >
-                <Play className="me-1.5 size-3.5" aria-hidden="true" />
-                {t('admin.subscriptions.resume')}
+                {t('admin.subscriptions.cancelAtPeriodEnd')}
               </Button>
-            ) : (
               <Button
                 size="sm"
-                variant="outline"
+                variant="destructive"
                 disabled={busy}
-                onClick={() => handlePauseResume('pause')}
+                onClick={() => handleCancel('immediate')}
               >
-                <Pause className="me-1.5 size-3.5" aria-hidden="true" />
-                {t('admin.subscriptions.pause')}
+                <XCircle className="me-1.5 size-3.5" aria-hidden="true" />
+                {t('admin.subscriptions.cancelNow')}
               </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || sub.cancelAtPeriodEnd}
-              onClick={() => handleCancel('period_end')}
-            >
-              {t('admin.subscriptions.cancelAtPeriodEnd')}
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={busy}
-              onClick={() => handleCancel('immediate')}
-            >
-              <XCircle className="me-1.5 size-3.5" aria-hidden="true" />
-              {t('admin.subscriptions.cancelNow')}
-            </Button>
-          </div>
-        ) : null}
+            </>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -234,6 +251,32 @@ function AdminSubscriptionDetailPage() {
               </div>
             ))}
           </div>
+
+          {sub.includedProducts.length > 0 ? (
+            <div className="space-y-2 border-t border-border pt-4">
+              <p className="text-xs font-semibold text-muted-foreground uppercase">
+                {t('admin.subscriptions.includedProductsTitle')}
+              </p>
+              <div className="space-y-2">
+                {sub.includedProducts.map((prod) => (
+                  <div key={prod.productId} className="rounded-md border border-border p-2.5 text-xs">
+                    <p className="font-medium">{prod.productName}</p>
+                    {prod.modules.length > 0 ? (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {prod.modules
+                          .filter((m) => m.isEnabled || m.isCore)
+                          .map((m) => (
+                            <Badge key={m.moduleId} variant="secondary" className="text-[10px]">
+                              {m.moduleName}
+                            </Badge>
+                          ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {canManage ? (
@@ -294,6 +337,17 @@ function AdminSubscriptionDetailPage() {
               </Button>
             </div>
 
+            {timing === 'immediate' ? (
+              <label className="flex cursor-pointer items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={generateProrationInvoice}
+                  onChange={(e) => setGenerateProrationInvoice(e.target.checked)}
+                />
+                <span>{t('admin.subscriptions.generateProrationInvoiceLabel')}</span>
+              </label>
+            ) : null}
+
             {sub.schedules.length > 0 ? (
               <div className="rounded-md border border-border bg-muted/30 p-3 text-xs">
                 <p className="font-medium">{t('admin.subscriptions.scheduledChanges')}</p>
@@ -310,6 +364,40 @@ function AdminSubscriptionDetailPage() {
             ) : null}
           </div>
         ) : null}
+      </div>
+
+      {/* Linked Invoices */}
+      <div className="space-y-3 rounded-lg border border-border bg-card p-5">
+        <h2 className="text-sm font-semibold">{t('admin.subscriptions.linkedInvoicesTitle')}</h2>
+        {sub.invoices.length === 0 ? (
+          <p className="text-xs text-muted-foreground">{t('admin.subscriptions.noInvoicesYet')}</p>
+        ) : (
+          <div className="divide-y divide-border text-xs">
+            {sub.invoices.map((inv) => (
+              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-semibold">
+                    {inv.invoiceNumber ?? t('common.units.draft')}
+                  </span>
+                  <StatusBadge status={inv.status} />
+                  <span className="text-muted-foreground">
+                    {formatDate(inv.issuedAt ?? inv.createdAt, undefined, locale)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono tabular-nums">
+                    {formatCurrency(inv.totalAmount, inv.currencyCode, locale)}
+                  </span>
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/admin/invoices/$invoiceId" params={{ invoiceId: inv.id }}>
+                      {t('common.actions.open')}
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -356,6 +444,21 @@ function AdminSubscriptionDetailPage() {
           </div>
         </div>
       </div>
+
+      {billingCatalog ? (
+        <GenerateInvoiceDialog
+          open={invoiceModalOpen}
+          onOpenChange={setInvoiceModalOpen}
+          tenants={billingCatalog.tenants}
+          taxRates={billingCatalog.taxRates}
+          coupons={billingCatalog.coupons}
+          lockedTenantId={sub.tenantId}
+          lockedSubscriptionId={sub.id}
+          onCreated={async () => {
+            await router.invalidate()
+          }}
+        />
+      ) : null}
     </div>
   )
 }

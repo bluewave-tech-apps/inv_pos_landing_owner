@@ -168,6 +168,8 @@ export const arPublic: Messages['public'] = {
     capabilityHeader: 'الميزة / الحد الأقصى',
     included: 'مشمولة',
     notIncluded: 'غير مشمولة',
+    includedProductsLabel: 'المنتجات والموديولات المشمولة',
+    modulesCount: '{{count}} موديولات',
     addonsTitle: 'إضافات مرنة لتوسيع الباقة',
     addonsSubtitle: 'زوّد فروع إضافية، رصيد شحنات أكبر، أو مهندس ترحيل بيانات مخصوص في أي وقت.',
     customLabel: 'حسب الاتفاق',

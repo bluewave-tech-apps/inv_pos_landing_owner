@@ -6,8 +6,14 @@ import { writeAuditLog } from '@/server/audit'
 import { calculateInvoiceAmounts } from '@/server/billing/invoice-calculator'
 import { generateInvoicePdfBytes } from '@/server/billing/pdf-generator'
 import {
+  buildSubscriptionInvoiceLines,
+  type SubscriptionInvoiceAddonItem,
+  type SubscriptionInvoiceUsageOverageItem,
+} from '@/server/billing/subscription-invoice-builder'
+import {
   AppError,
   AuthorizationError,
+  ConflictError,
   NotFoundError,
   ValidationError,
 } from '@/server/middleware/error'
@@ -34,6 +40,17 @@ export interface AdminInvoiceListItem {
   createdAt: string
 }
 
+export interface InvoiceSubscriptionSummaryDTO {
+  subscriptionId: string
+  planCode: string
+  planName: string
+  planVersionNumber: number
+  billingIntervalCode: string
+  periodStart: string | null
+  periodEnd: string | null
+  includedProducts: Array<{ code: string; name: string }>
+}
+
 export interface AdminInvoiceDetailDTO {
   id: string
   invoiceNumber: string | null
@@ -44,6 +61,7 @@ export interface AdminInvoiceDetailDTO {
   billingEmail: string
   taxId: string | null
   subscriptionId: string | null
+  subscriptionSummary: InvoiceSubscriptionSummaryDTO | null
   invoiceType: InvoiceType
   status: InvoiceStatus
   currencyCode: string
@@ -67,6 +85,9 @@ export interface AdminInvoiceDetailDTO {
     discountAmount: number
     taxAmount: number
     lineTotal: number
+    periodStart: string | null
+    periodEnd: string | null
+    metadata: Json
   }>
   taxes: Array<{
     id: string
@@ -98,6 +119,65 @@ export interface AdminInvoiceDetailDTO {
   }>
 }
 
+export interface TenantBillingPreviewDTO {
+  tenant: {
+    id: string
+    tenantCode: string
+    companyName: string
+    defaultCurrencyCode: string
+    taxExempt: boolean
+  }
+  activeSubscription: {
+    id: string
+    status: string
+    planId: string
+    planCode: string
+    planName: string
+    planVersionId: string
+    planVersionNumber: number
+    billingIntervalCode: string
+    currencyCode: string
+    currentPeriodStart: string
+    currentPeriodEnd: string
+    baseUnitAmount: number
+    includedProducts: Array<{
+      id: string
+      code: string
+      name: string
+      modules: string[]
+    }>
+  } | null
+  addons: SubscriptionInvoiceAddonItem[]
+  unbilledOverages: SubscriptionInvoiceUsageOverageItem[]
+  existingPeriodInvoice: {
+    id: string
+    invoiceNumber: string | null
+    status: string
+    totalAmount: number
+  } | null
+  suggestedLines: Array<{
+    lineType: string
+    description: string
+    quantity: number
+    unitAmount: number
+    periodStart: string | null
+    periodEnd: string | null
+  }>
+}
+
+const invoiceLineSchema = z.object({
+  lineType: z
+    .enum(['subscription', 'addon', 'usage', 'one_time', 'discount', 'proration', 'adjustment'])
+    .default('one_time'),
+  description: z.string().trim().min(2).max(240),
+  quantity: z.number().positive(),
+  unitAmount: z.number().min(0),
+  discountAmount: z.number().min(0).optional(),
+  periodStart: z.string().datetime().optional().nullable(),
+  periodEnd: z.string().datetime().optional().nullable(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+})
+
 export const createDraftInvoiceSchema = z.object({
   tenantId: z.string().uuid(),
   subscriptionId: z.string().uuid().optional().nullable(),
@@ -107,27 +187,20 @@ export const createDraftInvoiceSchema = z.object({
   currencyCode: z.string().trim().length(3).toUpperCase().default('USD'),
   couponCode: z.string().trim().toUpperCase().optional().nullable(),
   taxRateId: z.string().uuid().optional().nullable(),
-  lines: z
-    .array(
-      z.object({
-        lineType: z
-          .enum([
-            'subscription',
-            'addon',
-            'usage',
-            'one_time',
-            'discount',
-            'proration',
-            'adjustment',
-          ])
-          .default('one_time'),
-        description: z.string().trim().min(2).max(240),
-        quantity: z.number().positive(),
-        unitAmount: z.number().min(0),
-        discountAmount: z.number().min(0).optional(),
-      }),
-    )
-    .min(1),
+  lines: z.array(invoiceLineSchema).min(1),
+})
+
+export const generateSubscriptionInvoiceSchema = z.object({
+  tenantId: z.string().uuid(),
+  subscriptionId: z.string().uuid().optional().nullable(),
+  invoiceType: z.enum(['subscription', 'renewal']).default('subscription'),
+  includeAddons: z.boolean().default(true),
+  includeUnbilledUsage: z.boolean().default(false),
+  extraLines: z.array(invoiceLineSchema).default([]),
+  couponCode: z.string().trim().toUpperCase().optional().nullable(),
+  taxRateId: z.string().uuid().optional().nullable(),
+  finalizeImmediately: z.boolean().default(false),
+  allowDuplicatePeriod: z.boolean().default(false),
 })
 
 export const issueCreditNoteSchema = z.object({
@@ -311,7 +384,7 @@ export async function getInvoiceDetailHandler(
   }
   if (!inv) throw new NotFoundError('Invoice was not found.')
 
-  const [linesRes, taxesRes, cnRes, evtRes, allocRes, profileRes] = await Promise.all([
+  const [linesRes, taxesRes, cnRes, evtRes, allocRes, profileRes, subRes] = await Promise.all([
     admin.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('created_at'),
     admin.from('invoice_taxes').select('*').eq('invoice_id', invoiceId),
     admin
@@ -333,9 +406,61 @@ export async function getInvoiceDetailHandler(
       .select('billing_name, billing_email, tax_id')
       .eq('billing_customer_id', inv.billing_customer_id)
       .maybeSingle(),
+    inv.subscription_id
+      ? admin
+          .from('subscriptions')
+          .select(
+            'id, plan_version_id, billing_interval_code, current_period_start, current_period_end, plans(code, name), plan_versions(version_number)',
+          )
+          .eq('id', inv.subscription_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ])
 
   const tenant = Array.isArray(inv.tenants) ? inv.tenants[0] : inv.tenants
+  const mappedLines = (linesRes.data ?? []).map((l) => ({
+    id: l.id,
+    lineType: l.line_type,
+    description: l.description,
+    quantity: Number(l.quantity),
+    unitAmount: Number(l.unit_amount),
+    discountAmount: Number(l.discount_amount),
+    taxAmount: Number(l.tax_amount),
+    lineTotal: Number(l.line_total),
+    periodStart: l.period_start,
+    periodEnd: l.period_end,
+    metadata: l.metadata,
+  }))
+
+  let subscriptionSummary: InvoiceSubscriptionSummaryDTO | null = null
+  if (subRes.data) {
+    const s = subRes.data
+    const plan = Array.isArray(s.plans) ? s.plans[0] : s.plans
+    const pv = Array.isArray(s.plan_versions) ? s.plan_versions[0] : s.plan_versions
+    const { data: pvpRows } = await admin
+      .from('plan_version_products')
+      .select('product_id, products(code, name)')
+      .eq('plan_version_id', s.plan_version_id)
+
+    const includedProducts = (pvpRows ?? [])
+      .map((pvp) => {
+        const prod = Array.isArray(pvp.products) ? pvp.products[0] : pvp.products
+        return prod ? { code: prod.code, name: prod.name } : null
+      })
+      .filter((x): x is { code: string; name: string } => Boolean(x))
+
+    const subLine = mappedLines.find((l) => l.lineType === 'subscription')
+    subscriptionSummary = {
+      subscriptionId: s.id,
+      planCode: plan?.code ?? '',
+      planName: plan?.name ?? '',
+      planVersionNumber: pv?.version_number ?? 1,
+      billingIntervalCode: s.billing_interval_code,
+      periodStart: subLine?.periodStart ?? s.current_period_start,
+      periodEnd: subLine?.periodEnd ?? s.current_period_end,
+      includedProducts,
+    }
+  }
 
   return {
     id: inv.id,
@@ -347,6 +472,7 @@ export async function getInvoiceDetailHandler(
     billingEmail: profileRes.data?.billing_email ?? tenant?.email ?? '',
     taxId: profileRes.data?.tax_id ?? tenant?.tax_registration_number ?? null,
     subscriptionId: inv.subscription_id,
+    subscriptionSummary,
     invoiceType: inv.invoice_type as InvoiceType,
     status: inv.status as InvoiceStatus,
     currencyCode: inv.currency_code,
@@ -361,16 +487,7 @@ export async function getInvoiceDetailHandler(
     finalizedAt: inv.finalized_at,
     paidAt: inv.paid_at,
     billingSnapshot: inv.billing_snapshot,
-    lines: (linesRes.data ?? []).map((l) => ({
-      id: l.id,
-      lineType: l.line_type,
-      description: l.description,
-      quantity: Number(l.quantity),
-      unitAmount: Number(l.unit_amount),
-      discountAmount: Number(l.discount_amount),
-      taxAmount: Number(l.tax_amount),
-      lineTotal: Number(l.line_total),
-    })),
+    lines: mappedLines,
     taxes: (taxesRes.data ?? []).map((t) => ({
       id: t.id,
       taxName: t.tax_name,
@@ -403,6 +520,590 @@ export async function getInvoiceDetailHandler(
       }
     }),
   }
+}
+
+async function resolveSubscriptionBillingData(params: {
+  tenantId: string
+  subscriptionId?: string | null
+}) {
+  const admin = createSupabaseAdminClient()
+
+  let subQuery = admin
+    .from('subscriptions')
+    .select(
+      'id, tenant_id, plan_id, plan_version_id, billing_interval_code, currency_code, status, current_period_start, current_period_end, plans(id, code, name, pricing_model), plan_versions(id, version_number), subscription_items(id, item_type, addon_id, quantity, unit_amount, is_active, plan_addons(id, code, name))',
+    )
+    .eq('tenant_id', params.tenantId)
+
+  if (params.subscriptionId) {
+    subQuery = subQuery.eq('id', params.subscriptionId)
+  } else {
+    subQuery = subQuery
+      .eq('is_primary', true)
+      .in('status', ['trialing', 'active', 'past_due', 'incomplete'])
+      .order('created_at', { ascending: false })
+      .limit(1)
+  }
+
+  const { data: sub, error: subErr } = await subQuery.maybeSingle()
+  if (subErr) {
+    throw new AppError(`Failed to load tenant subscription: ${subErr.message}`, {
+      statusCode: 500,
+      code: 'SUBSCRIPTION_PREVIEW_FAILED',
+    })
+  }
+  if (!sub) {
+    return null
+  }
+
+  const plan = Array.isArray(sub.plans) ? sub.plans[0] : sub.plans
+  const pv = Array.isArray(sub.plan_versions) ? sub.plan_versions[0] : sub.plan_versions
+  const subItems = Array.isArray(sub.subscription_items) ? sub.subscription_items : []
+  const baseItem = subItems.find((i) => i.item_type === 'plan_base' && i.is_active)
+
+  const [
+    planPricesRes,
+    pvpRes,
+    pvpmRes,
+    tenantAddonsRes,
+    addonPricesRes,
+    overagesRes,
+    existingPeriodRes,
+  ] = await Promise.all([
+    admin
+      .from('plan_prices')
+      .select('billing_interval_code, currency_code, unit_amount, is_active')
+      .eq('plan_version_id', sub.plan_version_id),
+    admin
+      .from('plan_version_products')
+      .select('id, product_id, products(id, code, name)')
+      .eq('plan_version_id', sub.plan_version_id),
+    admin
+      .from('plan_version_product_modules')
+      .select('plan_version_product_id, is_enabled, product_modules(name)'),
+    admin
+      .from('tenant_addons')
+      .select('id, addon_id, quantity, plan_addons(id, code, name)')
+      .eq('tenant_id', params.tenantId)
+      .eq('status', 'active'),
+    admin
+      .from('plan_addon_prices')
+      .select('addon_id, billing_interval_code, currency_code, unit_amount')
+      .eq('billing_interval_code', sub.billing_interval_code)
+      .eq('currency_code', sub.currency_code),
+    admin
+      .from('usage_overages')
+      .select('id, overage_quantity, unit_price, total_amount, currency_code, usage_metrics(code, name)')
+      .eq('tenant_id', params.tenantId)
+      .eq('currency_code', sub.currency_code)
+      .is('billed_invoice_id', null)
+      .gt('total_amount', 0),
+    admin
+      .from('invoices')
+      .select('id, invoice_number, status, total_amount, invoice_lines(line_type, period_start, period_end)')
+      .eq('tenant_id', params.tenantId)
+      .eq('subscription_id', sub.id)
+      .neq('status', 'void')
+      .in('invoice_type', ['subscription', 'renewal']),
+  ])
+
+  const matchingPlanPrice = (planPricesRes.data ?? []).find(
+    (pp) =>
+      pp.is_active &&
+      pp.billing_interval_code === sub.billing_interval_code &&
+      pp.currency_code === sub.currency_code,
+  )
+
+  const baseUnitAmount = baseItem
+    ? Number(baseItem.unit_amount)
+    : matchingPlanPrice
+      ? Number(matchingPlanPrice.unit_amount)
+      : 0
+
+  const pvpIds = new Set((pvpRes.data ?? []).map((r) => r.id))
+  const moduleNamesByPvpId = new Map<string, string[]>()
+  for (const m of pvpmRes.data ?? []) {
+    if (!m.is_enabled || !pvpIds.has(m.plan_version_product_id)) continue
+    const pm = Array.isArray(m.product_modules) ? m.product_modules[0] : m.product_modules
+    if (!pm?.name) continue
+    const list = moduleNamesByPvpId.get(m.plan_version_product_id) ?? []
+    list.push(pm.name)
+    moduleNamesByPvpId.set(m.plan_version_product_id, list)
+  }
+
+  const includedProducts = (pvpRes.data ?? [])
+    .map((pvp) => {
+      const prod = Array.isArray(pvp.products) ? pvp.products[0] : pvp.products
+      if (!prod) return null
+      return {
+        id: prod.id,
+        code: prod.code,
+        name: prod.name,
+        modules: moduleNamesByPvpId.get(pvp.id) ?? [],
+      }
+    })
+    .filter((x): x is { id: string; code: string; name: string; modules: string[] } => Boolean(x))
+
+  const addonPriceByAddonId = new Map<string, number>()
+  for (const ap of addonPricesRes.data ?? []) {
+    addonPriceByAddonId.set(ap.addon_id, Number(ap.unit_amount))
+  }
+
+  const addonMap = new Map<string, SubscriptionInvoiceAddonItem>()
+  for (const item of subItems) {
+    if (item.item_type !== 'addon' || !item.is_active || !item.addon_id) continue
+    const pa = Array.isArray(item.plan_addons) ? item.plan_addons[0] : item.plan_addons
+    if (!pa) continue
+    addonMap.set(item.addon_id, {
+      addonId: pa.id,
+      addonCode: pa.code,
+      addonName: pa.name,
+      quantity: Number(item.quantity),
+      unitAmount: Number(item.unit_amount),
+    })
+  }
+  for (const ta of tenantAddonsRes.data ?? []) {
+    if (addonMap.has(ta.addon_id)) continue
+    const pa = Array.isArray(ta.plan_addons) ? ta.plan_addons[0] : ta.plan_addons
+    if (!pa) continue
+    const matchedUnitAmount = addonPriceByAddonId.get(ta.addon_id)
+    if (matchedUnitAmount === undefined) continue
+    addonMap.set(ta.addon_id, {
+      addonId: pa.id,
+      addonCode: pa.code,
+      addonName: pa.name,
+      quantity: Number(ta.quantity),
+      unitAmount: matchedUnitAmount,
+    })
+  }
+
+  const unbilledOverages: SubscriptionInvoiceUsageOverageItem[] = (overagesRes.data ?? []).map(
+    (ov) => {
+      const m = Array.isArray(ov.usage_metrics) ? ov.usage_metrics[0] : ov.usage_metrics
+      return {
+        usageOverageId: ov.id,
+        metricCode: m?.code ?? 'usage',
+        metricName: m?.name ?? 'Metered Usage',
+        overageQuantity: Number(ov.overage_quantity),
+        unitPrice: Number(ov.unit_price),
+        totalAmount: Number(ov.total_amount),
+      }
+    },
+  )
+
+  const targetStartMs = new Date(sub.current_period_start).getTime()
+  const targetEndMs = new Date(sub.current_period_end).getTime()
+  let existingPeriodInvoice: TenantBillingPreviewDTO['existingPeriodInvoice'] = null
+  for (const inv of existingPeriodRes.data ?? []) {
+    const lines = Array.isArray(inv.invoice_lines) ? inv.invoice_lines : []
+    const matchesPeriod = lines.some((l) => {
+      if (l.line_type !== 'subscription' || !l.period_start || !l.period_end) return false
+      return (
+        Math.abs(new Date(l.period_start).getTime() - targetStartMs) < 1000 &&
+        Math.abs(new Date(l.period_end).getTime() - targetEndMs) < 1000
+      )
+    })
+    if (matchesPeriod) {
+      existingPeriodInvoice = {
+        id: inv.id,
+        invoiceNumber: inv.invoice_number,
+        status: inv.status,
+        totalAmount: Number(inv.total_amount),
+      }
+      break
+    }
+  }
+
+  return {
+    subscription: {
+      id: sub.id,
+      status: sub.status,
+      planId: sub.plan_id,
+      planCode: plan?.code ?? '',
+      planName: plan?.name ?? '',
+      planVersionId: sub.plan_version_id,
+      planVersionNumber: pv?.version_number ?? 1,
+      billingIntervalCode: sub.billing_interval_code,
+      currencyCode: sub.currency_code,
+      currentPeriodStart: sub.current_period_start,
+      currentPeriodEnd: sub.current_period_end,
+      baseUnitAmount,
+      includedProducts,
+    },
+    addons: Array.from(addonMap.values()),
+    unbilledOverages,
+    existingPeriodInvoice,
+  }
+}
+
+export async function getTenantBillingPreviewHandler(
+  ctx: StaffActionContext,
+  rawTenantId: unknown,
+): Promise<TenantBillingPreviewDTO> {
+  requireStaffPermission(ctx, PERMISSIONS.INVOICES_VIEW)
+  const idParsed = z.string().uuid().safeParse(rawTenantId)
+  if (!idParsed.success) {
+    throw new ValidationError('Invalid tenant ID.')
+  }
+  const tenantId = idParsed.data
+  const admin = createSupabaseAdminClient()
+
+  const [{ data: tenant }, { data: billingCustomer }, billingData] = await Promise.all([
+    admin
+      .from('tenants')
+      .select('id, tenant_code, company_name, default_currency_code')
+      .eq('id', tenantId)
+      .is('deleted_at', null)
+      .maybeSingle(),
+    admin
+      .from('billing_customers')
+      .select('tax_exempt, default_currency_code')
+      .eq('tenant_id', tenantId)
+      .maybeSingle(),
+    resolveSubscriptionBillingData({ tenantId }),
+  ])
+
+  if (!tenant) {
+    throw new NotFoundError('Tenant was not found.')
+  }
+
+  const suggestedLines = billingData
+    ? buildSubscriptionInvoiceLines({
+        planId: billingData.subscription.planId,
+        planCode: billingData.subscription.planCode,
+        planName: billingData.subscription.planName,
+        planVersionId: billingData.subscription.planVersionId,
+        planVersionNumber: billingData.subscription.planVersionNumber,
+        billingIntervalCode: billingData.subscription.billingIntervalCode,
+        currencyCode: billingData.subscription.currencyCode,
+        baseUnitAmount: billingData.subscription.baseUnitAmount,
+        periodStart: billingData.subscription.currentPeriodStart,
+        periodEnd: billingData.subscription.currentPeriodEnd,
+        includedProducts: billingData.subscription.includedProducts.map((p) => ({
+          id: p.id,
+          code: p.code,
+          name: p.name,
+        })),
+        includeAddons: true,
+        addons: billingData.addons,
+        includeUnbilledUsage: false,
+      }).map((l) => ({
+        lineType: l.lineType,
+        description: l.description,
+        quantity: l.quantity,
+        unitAmount: l.unitAmount,
+        periodStart: l.periodStart ?? null,
+        periodEnd: l.periodEnd ?? null,
+      }))
+    : []
+
+  return {
+    tenant: {
+      id: tenant.id,
+      tenantCode: tenant.tenant_code,
+      companyName: tenant.company_name,
+      defaultCurrencyCode:
+        billingCustomer?.default_currency_code ?? tenant.default_currency_code ?? 'USD',
+      taxExempt: Boolean(billingCustomer?.tax_exempt),
+    },
+    activeSubscription: billingData?.subscription ?? null,
+    addons: billingData?.addons ?? [],
+    unbilledOverages: billingData?.unbilledOverages ?? [],
+    existingPeriodInvoice: billingData?.existingPeriodInvoice ?? null,
+    suggestedLines,
+  }
+}
+
+export async function createSubscriptionInvoiceCore(params: {
+  ctx?: StaffActionContext | null
+  tenantId: string
+  subscriptionId?: string | null
+  invoiceType?: 'subscription' | 'renewal'
+  includeAddons?: boolean
+  includeUnbilledUsage?: boolean
+  extraLines?: Array<z.infer<typeof invoiceLineSchema>>
+  couponCode?: string | null
+  taxRateId?: string | null
+  finalizeImmediately?: boolean
+  allowDuplicatePeriod?: boolean
+}): Promise<{ invoiceId: string; invoiceNumber: string | null; status: string; totalAmount: number }> {
+  const admin = createSupabaseAdminClient()
+  const billingData = await resolveSubscriptionBillingData({
+    tenantId: params.tenantId,
+    subscriptionId: params.subscriptionId,
+  })
+
+  if (!billingData) {
+    throw new ValidationError('No active subscription found for the selected tenant.')
+  }
+
+  if (billingData.existingPeriodInvoice && !params.allowDuplicatePeriod) {
+    const label = billingData.existingPeriodInvoice.invoiceNumber ?? billingData.existingPeriodInvoice.id
+    throw new ConflictError(
+      `An invoice (${label}) already exists for the current billing period.`,
+    )
+  }
+
+  const sub = billingData.subscription
+  const customer = await ensureBillingCustomer(params.tenantId, sub.currencyCode)
+
+  const lines = buildSubscriptionInvoiceLines({
+    planId: sub.planId,
+    planCode: sub.planCode,
+    planName: sub.planName,
+    planVersionId: sub.planVersionId,
+    planVersionNumber: sub.planVersionNumber,
+    billingIntervalCode: sub.billingIntervalCode,
+    currencyCode: sub.currencyCode,
+    baseUnitAmount: sub.baseUnitAmount,
+    periodStart: sub.currentPeriodStart,
+    periodEnd: sub.currentPeriodEnd,
+    includedProducts: sub.includedProducts.map((p) => ({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+    })),
+    includeAddons: params.includeAddons ?? true,
+    addons: billingData.addons,
+    includeUnbilledUsage: params.includeUnbilledUsage ?? false,
+    unbilledOverages: billingData.unbilledOverages,
+    extraLines: params.extraLines ?? [],
+  })
+
+  let couponRow: {
+    id: string
+    discount_type: string
+    discount_value: number
+    redeemed_count: number
+    max_redemptions: number | null
+  } | null = null
+  if (params.couponCode) {
+    const { data: cp } = await admin
+      .from('coupons')
+      .select('id, discount_type, discount_value, redeemed_count, max_redemptions, is_active')
+      .eq('code', params.couponCode)
+      .eq('is_active', true)
+      .maybeSingle()
+
+    if (!cp) throw new ValidationError(`Coupon ${params.couponCode} is invalid or inactive.`)
+    if (cp.max_redemptions !== null && cp.redeemed_count >= cp.max_redemptions) {
+      throw new ValidationError(`Coupon ${params.couponCode} has reached maximum redemptions.`)
+    }
+    couponRow = {
+      id: cp.id,
+      discount_type: cp.discount_type,
+      discount_value: Number(cp.discount_value),
+      redeemed_count: cp.redeemed_count,
+      max_redemptions: cp.max_redemptions,
+    }
+  }
+
+  let taxRateInput: {
+    taxRateId: string
+    taxName: string
+    ratePercent: number
+    isInclusive: boolean
+  } | null = null
+  if (params.taxRateId) {
+    const { data: tr } = await admin
+      .from('tax_rates')
+      .select('id, name, rate_percent, is_inclusive')
+      .eq('id', params.taxRateId)
+      .eq('is_active', true)
+      .maybeSingle()
+    if (!tr) throw new ValidationError('Selected tax rate is invalid or inactive.')
+    taxRateInput = {
+      taxRateId: tr.id,
+      taxName: tr.name,
+      ratePercent: Number(tr.rate_percent),
+      isInclusive: tr.is_inclusive,
+    }
+  }
+
+  const computed = calculateInvoiceAmounts({
+    lines,
+    coupon: couponRow
+      ? {
+          discountType: couponRow.discount_type as 'percent' | 'fixed_amount',
+          discountValue: couponRow.discount_value,
+        }
+      : null,
+    taxRate: taxRateInput,
+    taxExempt: customer.tax_exempt,
+  })
+
+  const { data: invoice, error: invErr } = await admin
+    .from('invoices')
+    .insert({
+      billing_customer_id: customer.id,
+      tenant_id: params.tenantId,
+      subscription_id: sub.id,
+      invoice_type: params.invoiceType ?? 'subscription',
+      status: 'draft',
+      currency_code: sub.currencyCode,
+      subtotal_amount: computed.subtotalAmount,
+      discount_amount: computed.discountAmount,
+      tax_amount: computed.taxAmount,
+      total_amount: computed.totalAmount,
+      amount_paid: 0,
+      amount_due: computed.totalAmount,
+    })
+    .select('id')
+    .single()
+
+  if (invErr || !invoice) {
+    throw new AppError(`Failed to create subscription invoice: ${invErr?.message ?? 'unknown'}`, {
+      statusCode: 500,
+      code: 'SUBSCRIPTION_INVOICE_CREATE_FAILED',
+    })
+  }
+
+  const lineRows = computed.lines.map((l) => ({
+    invoice_id: invoice.id,
+    line_type: l.lineType,
+    description: l.description,
+    quantity: l.quantity,
+    unit_amount: l.unitAmount,
+    discount_amount: l.discountAmount,
+    tax_amount: l.taxAmount,
+    line_total: l.lineTotal,
+    period_start: l.periodStart ?? null,
+    period_end: l.periodEnd ?? null,
+    metadata: (l.metadata ?? {}) as NonNullable<Json>,
+  }))
+
+  const couponDiscountAmt =
+    computed.discountAmount - computed.lines.reduce((s, l) => s + l.discountAmount, 0)
+  if (couponRow && couponDiscountAmt > 0) {
+    lineRows.push({
+      invoice_id: invoice.id,
+      line_type: 'discount',
+      description: `Coupon ${params.couponCode}`,
+      quantity: 1,
+      unit_amount: 0,
+      discount_amount: 0,
+      tax_amount: 0,
+      line_total: -couponDiscountAmt,
+      period_start: sub.currentPeriodStart,
+      period_end: sub.currentPeriodEnd,
+      metadata: { couponCode: params.couponCode } as NonNullable<Json>,
+    })
+  }
+
+  await admin.from('invoice_lines').insert(lineRows)
+
+  if (computed.taxes.length > 0) {
+    await admin.from('invoice_taxes').insert(
+      computed.taxes.map((t) => ({
+        invoice_id: invoice.id,
+        tax_rate_id: t.taxRateId,
+        tax_name: t.taxName,
+        rate_percent: t.ratePercent,
+        taxable_amount: t.taxableAmount,
+        tax_amount: t.taxAmount,
+      })),
+    )
+  }
+
+  if (params.includeUnbilledUsage && billingData.unbilledOverages.length > 0) {
+    await admin
+      .from('usage_overages')
+      .update({ billed_invoice_id: invoice.id })
+      .in(
+        'id',
+        billingData.unbilledOverages.map((u) => u.usageOverageId),
+      )
+  }
+
+  if (couponRow) {
+    await admin.from('coupon_redemptions').insert({
+      coupon_id: couponRow.id,
+      tenant_id: params.tenantId,
+      subscription_id: sub.id,
+      invoice_id: invoice.id,
+    })
+    await admin
+      .from('coupons')
+      .update({ redeemed_count: couponRow.redeemed_count + 1 })
+      .eq('id', couponRow.id)
+  }
+
+  await admin.from('invoice_events').insert({
+    invoice_id: invoice.id,
+    event_type: 'invoice.draft_created',
+    actor_platform_user_id: params.ctx?.platformUser.id ?? null,
+    payload: {
+      subscriptionId: sub.id,
+      planCode: sub.planCode,
+      planVersionNumber: sub.planVersionNumber,
+      totalAmount: computed.totalAmount,
+    },
+  })
+
+  await writeAuditLog({
+    actorPlatformUserId: params.ctx?.platformUser.id ?? null,
+    actorRoleCode: params.ctx?.roles[0]?.code ?? null,
+    action: 'invoice.subscription_draft_created',
+    moduleCode: 'invoices',
+    entityType: 'invoice',
+    entityId: invoice.id,
+    ipAddress: params.ctx?.ipAddress ?? null,
+    userAgent: params.ctx?.userAgent ?? null,
+    correlationId: params.ctx?.correlationId ?? null,
+    afterData: {
+      tenantId: params.tenantId,
+      subscriptionId: sub.id,
+      invoiceType: params.invoiceType ?? 'subscription',
+      totalAmount: computed.totalAmount,
+    },
+  })
+
+  if (params.finalizeImmediately && params.ctx) {
+    const finalized = await finalizeInvoiceHandler(params.ctx, invoice.id)
+    return {
+      invoiceId: invoice.id,
+      invoiceNumber: finalized.invoiceNumber,
+      status: finalized.status,
+      totalAmount: finalized.totalAmount,
+    }
+  }
+
+  return {
+    invoiceId: invoice.id,
+    invoiceNumber: null,
+    status: 'draft',
+    totalAmount: computed.totalAmount,
+  }
+}
+
+export async function generateSubscriptionInvoiceHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{ invoiceId: string; invoiceNumber: string | null; status: string; totalAmount: number }> {
+  requireStaffPermission(ctx, PERMISSIONS.INVOICES_CREATE)
+
+  const parsed = generateSubscriptionInvoiceSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid subscription invoice payload.', parsed.error.flatten())
+  }
+  const input = parsed.data
+  if (input.finalizeImmediately) {
+    requireStaffPermission(ctx, PERMISSIONS.INVOICES_FINALIZE)
+  }
+
+  return createSubscriptionInvoiceCore({
+    ctx,
+    tenantId: input.tenantId,
+    subscriptionId: input.subscriptionId ?? null,
+    invoiceType: input.invoiceType,
+    includeAddons: input.includeAddons,
+    includeUnbilledUsage: input.includeUnbilledUsage,
+    extraLines: input.extraLines,
+    couponCode: input.couponCode ?? null,
+    taxRateId: input.taxRateId ?? null,
+    finalizeImmediately: input.finalizeImmediately,
+    allowDuplicatePeriod: input.allowDuplicatePeriod,
+  })
 }
 
 export async function createDraftInvoiceHandler(
@@ -518,6 +1219,9 @@ export async function createDraftInvoiceHandler(
     discount_amount: l.discountAmount,
     tax_amount: l.taxAmount,
     line_total: l.lineTotal,
+    period_start: l.periodStart ?? null,
+    period_end: l.periodEnd ?? null,
+    metadata: (l.metadata ?? {}) as NonNullable<Json>,
   }))
 
   // Record explicit discount line for coupon if applied so finalize_invoice preserves exact coupon discount
@@ -533,6 +1237,9 @@ export async function createDraftInvoiceHandler(
       discount_amount: 0,
       tax_amount: 0,
       line_total: -couponDiscountAmt,
+      period_start: null,
+      period_end: null,
+      metadata: {} as NonNullable<Json>,
     })
   }
 
@@ -848,6 +1555,16 @@ export async function generateAndCacheInvoicePdf(
     amountPaid: detail.amountPaid,
     amountDue: detail.amountDue,
     locale,
+    subscriptionSummary: detail.subscriptionSummary
+      ? {
+          planName: detail.subscriptionSummary.planName,
+          planVersionNumber: detail.subscriptionSummary.planVersionNumber,
+          billingIntervalCode: detail.subscriptionSummary.billingIntervalCode,
+          periodStart: detail.subscriptionSummary.periodStart,
+          periodEnd: detail.subscriptionSummary.periodEnd,
+          includedProducts: detail.subscriptionSummary.includedProducts.map((p) => p.name),
+        }
+      : null,
     lines: detail.lines.map((l) => ({
       description: l.description,
       quantity: l.quantity,
