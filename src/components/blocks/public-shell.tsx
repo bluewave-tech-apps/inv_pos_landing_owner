@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, Layers, Menu } from 'lucide-react'
+import { ArrowUpRight, LayoutDashboard, Layers, LogOut, Menu, UserCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { LanguageSwitcher } from '@/components/blocks/language-switcher'
 import { ThemeSwitcher } from '@/components/blocks/theme-switcher'
+import { signOutStaff, UserAvatarMenu } from '@/components/blocks/user-avatar-menu'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -15,14 +16,19 @@ import {
 } from '@/components/ui/sheet'
 import type { PublicSiteConfigDTO } from '@/features/public/types'
 import { useT } from '@/i18n'
+import { getUserInitials } from '@/lib/avatar'
+import { useResolvedAuthSession } from '@/stores/auth-store'
+import type { PlatformSession } from '@/types/domain'
 
 export interface PublicShellProps {
   siteSettings: PublicSiteConfigDTO
+  initialSession?: PlatformSession | null
   children: ReactNode
 }
 
-export function PublicShell({ siteSettings, children }: PublicShellProps) {
+export function PublicShell({ siteSettings, initialSession, children }: PublicShellProps) {
   const t = useT()
+  const session = useResolvedAuthSession(initialSession)
 
   const navLinks = [
     { to: '/products' as const, label: t('public.nav.products') },
@@ -78,14 +84,18 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
           <div className="ms-auto hidden items-center gap-2 md:flex">
             <ThemeSwitcher variant="editorial" size="icon" className="size-8" />
             <LanguageSwitcher variant="editorial" />
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-editorial-muted hover:bg-editorial-surface hover:text-editorial-foreground"
-              asChild
-            >
-              <a href="/auth/login">{t('public.nav.staffLogin')}</a>
-            </Button>
+            {session ? (
+              <UserAvatarMenu session={session} variant="editorial" />
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-editorial-muted hover:bg-editorial-surface hover:text-editorial-foreground"
+                asChild
+              >
+                <a href="/auth/login">{t('public.nav.staffLogin')}</a>
+              </Button>
+            )}
             <Button size="sm" pill asChild>
               <a href="/request-workspace">
                 {siteSettings.heroPrimaryCtaLabel}
@@ -163,13 +173,72 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                     />
                     <LanguageSwitcher variant="editorial" className="flex-1 justify-center" />
                   </div>
-                  <Button
-                    variant="ghost"
-                    className="border border-editorial-border text-editorial-foreground hover:bg-editorial-surface"
-                    asChild
-                  >
-                    <a href="/auth/login">{t('public.nav.staffLogin')}</a>
-                  </Button>
+                  {session ? (
+                    <div className="space-y-2 rounded-lg border border-editorial-border bg-editorial-surface p-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-semibold text-white">
+                          {getUserInitials(
+                            session.platformUser.fullName,
+                            session.platformUser.email,
+                          )}
+                        </span>
+                        <div className="min-w-0 text-start">
+                          <p className="truncate text-sm font-semibold text-editorial-foreground">
+                            {session.platformUser.fullName}
+                          </p>
+                          <p dir="ltr" className="truncate text-start text-xs text-editorial-muted">
+                            {session.platformUser.email}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <SheetClose asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="border border-editorial-border text-editorial-foreground hover:bg-editorial-card"
+                            asChild
+                          >
+                            <Link to="/admin">
+                              <LayoutDashboard className="me-1.5 size-3.5" aria-hidden="true" />
+                              {t('public.nav.controlPlane')}
+                            </Link>
+                          </Button>
+                        </SheetClose>
+                        <SheetClose asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="border border-editorial-border text-editorial-foreground hover:bg-editorial-card"
+                            asChild
+                          >
+                            <Link to="/admin/profile">
+                              <UserCircle className="me-1.5 size-3.5" aria-hidden="true" />
+                              {t('public.nav.myProfile')}
+                            </Link>
+                          </Button>
+                        </SheetClose>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void signOutStaff('/')}
+                        className="w-full text-destructive hover:bg-editorial-card hover:text-destructive"
+                      >
+                        <LogOut className="me-1.5 size-3.5" aria-hidden="true" />
+                        {t('public.nav.signOut')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      className="border border-editorial-border text-editorial-foreground hover:bg-editorial-surface"
+                      asChild
+                    >
+                      <a href="/auth/login">{t('public.nav.staffLogin')}</a>
+                    </Button>
+                  )}
                   <Button pill asChild>
                     <a href="/request-workspace">{siteSettings.heroPrimaryCtaLabel}</a>
                   </Button>
@@ -263,7 +332,7 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                 </li>
                 <li>
                   <a
-                    href="/auth/login"
+                    href={session ? '/admin' : '/auth/login'}
                     className="transition-colors hover:text-editorial-foreground"
                   >
                     {t('public.footer.controlPlanePortal')}

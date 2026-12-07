@@ -111,7 +111,18 @@ export interface PlatformUserWithRoles {
   status: PlatformUserStatus
   isActive: boolean
   lastLoginAt: string | null
+  createdAt?: string | null
   roles: PlatformRoleSummary[]
+}
+
+export interface ProfileActivityItem {
+  id: string
+  action: string
+  moduleCode: string
+  entityType: string
+  ipAddress: string | null
+  userAgent: string | null
+  createdAt: string
 }
 
 export interface PlatformSession {

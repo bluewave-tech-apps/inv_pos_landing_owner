@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { Loader2, LockKeyhole } from 'lucide-react'
 import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
@@ -21,6 +21,12 @@ export const Route = createFileRoute('/_auth/auth/login')({
     redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
     reason: typeof search.reason === 'string' ? search.reason : undefined,
   }),
+  beforeLoad: ({ context, search }) => {
+    if (context.authSession) {
+      const target = search.redirect?.startsWith('/admin') ? search.redirect : '/admin'
+      throw redirect({ to: target as never })
+    }
+  },
   loader: ({ context }) => ({ locale: context.locale }),
   head: ({ loaderData }) => ({
     meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'auth.login.metaTitle') }],

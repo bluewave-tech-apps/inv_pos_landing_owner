@@ -1,13 +1,17 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
+import { authMiddleware } from '@/server/middleware/auth'
 import { rateLimitMiddleware } from '@/server/middleware/rate-limit'
 import { requestContextMiddleware } from '@/server/middleware/request-context'
 import {
   handleAuthCallback,
+  handleChangeMyPassword,
+  handleGetMyProfileActivity,
   handlePlatformLogin,
   handlePlatformLogout,
   handleRequestPasswordReset,
   handleUpdatePassword,
+  handleUpdateProfileName,
   resolveCurrentPlatformSession,
 } from './auth.server'
 
@@ -31,6 +35,32 @@ const authCallbackSchema = z.object({
   accessToken: z.string().min(1).optional(),
   refreshToken: z.string().min(1).optional(),
 })
+
+const updateProfileNameSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Full name must be at least 2 characters.')
+    .max(120, 'Full name must be at most 120 characters.'),
+})
+
+const changeMyPasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required.'),
+    newPassword: z
+      .string()
+      .min(8, 'New password must be at least 8 characters.')
+      .max(128, 'New password must be at most 128 characters.'),
+    confirmPassword: z.string().min(1, 'Please confirm your new password.'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  })
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    message: 'New password must be different from your current password.',
+    path: ['newPassword'],
+  })
 
 export const getCurrentPlatformSession = createServerFn({ method: 'GET' })
   .middleware([requestContextMiddleware])
@@ -77,3 +107,29 @@ export const completePlatformPasswordReset = createServerFn({ method: 'POST' })
       correlationId: context.correlationId,
     }),
   )
+
+export const updateMyProfileName = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
+  .validator(updateProfileNameSchema)
+  .handler(async ({ data, context }) =>
+    handleUpdateProfileName(context, data.fullName, {
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      correlationId: context.correlationId,
+    }),
+  )
+
+export const changeMyPassword = createServerFn({ method: 'POST' })
+  .middleware([rateLimitMiddleware('auth'), authMiddleware])
+  .validator(changeMyPasswordSchema)
+  .handler(async ({ data, context }) =>
+    handleChangeMyPassword(context.supabase, context, data, {
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      correlationId: context.correlationId,
+    }),
+  )
+
+export const getMyProfileActivity = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => handleGetMyProfileActivity(context))

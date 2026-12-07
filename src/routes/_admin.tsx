@@ -1,12 +1,10 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import { AdminShell } from '@/components/blocks/admin-shell'
-import { getCurrentPlatformSession } from '@/server/functions/auth'
 
 export const Route = createFileRoute('/_admin')({
-  beforeLoad: async ({ location }) => {
-    const result = await getCurrentPlatformSession()
-    if (!result.authenticated) {
-      if (result.reason === 'NOT_PLATFORM_STAFF') {
+  beforeLoad: async ({ context, location }) => {
+    if (!context.authSession) {
+      if (context.authReason === 'NOT_PLATFORM_STAFF') {
         throw redirect({ to: '/unauthorized' })
       }
       throw redirect({
@@ -17,7 +15,7 @@ export const Route = createFileRoute('/_admin')({
         },
       })
     }
-    return { session: result.session }
+    return { session: context.authSession }
   },
   component: AdminLayoutComponent,
 })

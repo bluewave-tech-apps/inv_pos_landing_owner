@@ -28,7 +28,9 @@ export const authMiddleware = createMiddleware({ type: 'function' })
 
     const { data: staffRow, error: staffError } = await admin
       .from('platform_users')
-      .select('id, auth_user_id, email, full_name, avatar_url, status, is_active, last_login_at')
+      .select(
+        'id, auth_user_id, email, full_name, avatar_url, status, is_active, last_login_at, created_at',
+      )
       .eq('auth_user_id', userData.user.id)
       .maybeSingle()
 
@@ -127,6 +129,7 @@ export const authMiddleware = createMiddleware({ type: 'function' })
       status: staffRow.status as PlatformUserStatus,
       isActive: staffRow.is_active,
       lastLoginAt: staffRow.last_login_at,
+      createdAt: staffRow.created_at,
       roles: activeRoles,
     }
 

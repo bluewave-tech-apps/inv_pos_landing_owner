@@ -1,15 +1,23 @@
+import { createClient } from '@supabase/supabase-js'
 import type { PermissionCode } from '@/lib/permissions'
 import { writeAuditLog } from '@/server/audit'
 import { getServerEnv } from '@/server/env'
 import type { AuthenticatedPlatformContext } from '@/server/middleware/auth'
-import { AuthenticationError, AuthorizationError, ValidationError } from '@/server/middleware/error'
+import {
+  AppError,
+  AuthenticationError,
+  AuthorizationError,
+  ValidationError,
+} from '@/server/middleware/error'
 import { type BluewaveSupabaseClient, createSupabaseAdminClient } from '@/server/supabase'
 import type {
+  Database,
   PlatformRoleSummary,
   PlatformScreenNavItem,
   PlatformSession,
   PlatformUserStatus,
   PlatformUserWithRoles,
+  ProfileActivityItem,
 } from '@/types/domain'
 
 export type PlatformSessionLookupResult =
@@ -36,7 +44,9 @@ async function resolveStaffRecord(authUserId: string): Promise<{
 
   const { data: staffRow, error: staffError } = await admin
     .from('platform_users')
-    .select('id, auth_user_id, email, full_name, avatar_url, status, is_active, last_login_at')
+    .select(
+      'id, auth_user_id, email, full_name, avatar_url, status, is_active, last_login_at, created_at',
+    )
     .eq('auth_user_id', authUserId)
     .maybeSingle()
 
@@ -127,6 +137,7 @@ async function resolveStaffRecord(authUserId: string): Promise<{
       status: staffRow.status as PlatformUserStatus,
       isActive: staffRow.is_active,
       lastLoginAt: staffRow.last_login_at,
+      createdAt: staffRow.created_at,
       roles: activeRoles,
     },
     roles: activeRoles,
@@ -468,4 +479,159 @@ export async function handleUpdatePassword(
   }
 
   return { ok: true, activated }
+}
+
+export async function handleUpdateProfileName(
+  ctx: AuthenticatedPlatformContext,
+  fullName: string,
+  meta: StaffRequestMeta = {},
+): Promise<{ fullName: string }> {
+  const trimmed = fullName.trim()
+  if (trimmed.length < 2 || trimmed.length > 120) {
+    throw new ValidationError('Full name must be between 2 and 120 characters.')
+  }
+
+  if (trimmed === ctx.platformUser.fullName) {
+    return { fullName: trimmed }
+  }
+
+  const admin = createSupabaseAdminClient()
+  const { error: updateErr } = await admin
+    .from('platform_users')
+    .update({
+      full_name: trimmed,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', ctx.platformUser.id)
+
+  if (updateErr) {
+    throw new AppError('Unable to update your display name.', {
+      statusCode: 500,
+      code: 'PROFILE_UPDATE_FAILED',
+    })
+  }
+
+  // Best-effort sync to Supabase Auth user_metadata so auth profile stays consistent
+  await admin.auth.admin
+    .updateUserById(ctx.authUser.id, {
+      user_metadata: { full_name: trimmed },
+    })
+    .catch(() => {})
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'profile.name_updated',
+    moduleCode: 'rbac',
+    entityType: 'platform_user',
+    entityId: ctx.platformUser.id,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+    correlationId: meta.correlationId,
+    beforeData: { full_name: ctx.platformUser.fullName },
+    afterData: { full_name: trimmed },
+  }).catch(() => {})
+
+  return { fullName: trimmed }
+}
+
+export async function handleChangeMyPassword(
+  supabase: BluewaveSupabaseClient,
+  ctx: AuthenticatedPlatformContext,
+  input: {
+    currentPassword: string
+    newPassword: string
+    confirmPassword: string
+  },
+  meta: StaffRequestMeta = {},
+): Promise<{ ok: true }> {
+  if (input.newPassword.length < 8 || input.newPassword.length > 128) {
+    throw new ValidationError('New password must be between 8 and 128 characters.')
+  }
+  if (input.newPassword !== input.confirmPassword) {
+    throw new ValidationError('Passwords do not match.')
+  }
+  if (input.newPassword === input.currentPassword) {
+    throw new ValidationError('New password must be different from your current password.')
+  }
+
+  // Verify current password using an ephemeral non-persisting client so active cookies are untouched
+  const env = getServerEnv()
+  const verifierClient = createClient<Database, 'bluewave_core'>(
+    env.VITE_SUPABASE_URL,
+    env.supabaseAnonKey,
+    {
+      db: { schema: 'bluewave_core' },
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    },
+  )
+
+  const { data: verifyData, error: verifyError } = await verifierClient.auth.signInWithPassword({
+    email: ctx.platformUser.email,
+    password: input.currentPassword,
+  })
+
+  if (verifyError || !verifyData.user || verifyData.user.id !== ctx.authUser.id) {
+    throw new ValidationError('Current password is incorrect.')
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({
+    password: input.newPassword,
+  })
+  if (updateError) {
+    throw new ValidationError(updateError.message)
+  }
+
+  await writeAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'auth.password_changed',
+    moduleCode: 'rbac',
+    entityType: 'platform_user',
+    entityId: ctx.platformUser.id,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+    correlationId: meta.correlationId,
+    metadata: { source: 'profile_self_service' },
+  }).catch(() => {})
+
+  return { ok: true }
+}
+
+export async function handleGetMyProfileActivity(
+  ctx: AuthenticatedPlatformContext,
+  limit = 10,
+): Promise<ProfileActivityItem[]> {
+  const admin = createSupabaseAdminClient()
+  const { data, error } = await admin
+    .from('platform_audit_logs')
+    .select('id, action, module_code, entity_type, ip_address, user_agent, created_at')
+    .eq('actor_platform_user_id', ctx.platformUser.id)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (error) {
+    throw new AppError('Unable to load recent account activity.', {
+      statusCode: 500,
+      code: 'PROFILE_ACTIVITY_FAILED',
+    })
+  }
+
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    action: row.action,
+    moduleCode: row.module_code,
+    entityType: row.entity_type,
+    ipAddress:
+      typeof row.ip_address === 'string'
+        ? row.ip_address
+        : row.ip_address == null
+          ? null
+          : String(row.ip_address),
+    userAgent: row.user_agent,
+    createdAt: row.created_at,
+  }))
 }

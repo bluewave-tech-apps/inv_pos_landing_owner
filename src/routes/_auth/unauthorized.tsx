@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DEFAULT_LOCALE, translate, useT } from '@/i18n'
 import { logoutPlatformUser } from '@/server/functions/auth'
+import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_auth/unauthorized')({
   loader: ({ context }) => ({ locale: context.locale }),
@@ -20,6 +21,7 @@ function UnauthorizedPage() {
 
   async function handleSignOut() {
     await logoutPlatformUser().catch(() => {})
+    useAuthStore.getState().clearSession()
     window.location.assign('/')
   }
 

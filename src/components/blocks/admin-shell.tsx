@@ -1,24 +1,16 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { ChevronRight, ExternalLink, LogOut, Menu, Search } from 'lucide-react'
+import { ChevronRight, ExternalLink, Menu, Search } from 'lucide-react'
 import { createContext, type ReactNode, useContext, useMemo } from 'react'
 import { AdminCommandPalette } from '@/components/blocks/admin-command-palette'
 import { buildAdminNavTree, resolveActiveNavTrail } from '@/components/blocks/admin-nav-tree'
 import { AdminSidebar, getBranchLabel, getDomainLabel } from '@/components/blocks/admin-sidebar'
 import { LanguageSwitcher } from '@/components/blocks/language-switcher'
 import { ThemeSwitcher } from '@/components/blocks/theme-switcher'
-import { Badge } from '@/components/ui/badge'
+import { UserAvatarMenu } from '@/components/blocks/user-avatar-menu'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { translateScreenTitle, useI18n } from '@/i18n'
 import { hasPermission } from '@/lib/permissions'
-import { logoutPlatformUser } from '@/server/functions/auth'
+import { useResolvedAuthSession } from '@/stores/auth-store'
 import { useUiStore } from '@/stores/ui-store'
 import type { PlatformSession } from '@/types/domain'
 
@@ -42,7 +34,8 @@ export interface AdminShellProps {
   children: ReactNode
 }
 
-export function AdminShell({ session, children }: AdminShellProps) {
+export function AdminShell({ session: initialSession, children }: AdminShellProps) {
+  const session = useResolvedAuthSession(initialSession) ?? initialSession
   const setMobileSidebarOpen = useUiStore((s) => s.setMobileSidebarOpen)
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen)
   const { locale, t } = useI18n()
@@ -53,11 +46,6 @@ export function AdminShell({ session, children }: AdminShellProps) {
     [session.sidebarScreens],
   )
   const activeTrail = useMemo(() => resolveActiveNavTrail(sections, pathname), [sections, pathname])
-
-  async function handleLogout() {
-    await logoutPlatformUser().catch(() => {})
-    window.location.assign('/auth/login')
-  }
 
   return (
     <PlatformSessionContext.Provider value={session}>
@@ -120,6 +108,16 @@ export function AdminShell({ session, children }: AdminShellProps) {
                       )}
                     </span>
                   </>
+                ) : pathname === '/admin/profile' ? (
+                  <>
+                    <ChevronRight
+                      className="size-3.5 shrink-0 text-muted-foreground/70 rtl:rotate-180"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate font-semibold text-foreground">
+                      {t('admin.profile.breadcrumb')}
+                    </span>
+                  </>
                 ) : null}
               </nav>
             </div>
@@ -152,44 +150,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
                 </Link>
               </Button>
 
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-8 gap-2 px-2 sm:px-2.5">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary/15 font-mono text-[10px] font-semibold text-primary">
-                      {session.platformUser.fullName.slice(0, 2).toUpperCase()}
-                    </span>
-                    <span className="hidden max-w-36 truncate text-xs font-medium sm:inline">
-                      {session.platformUser.fullName}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuLabel className="space-y-1">
-                    <p className="text-sm font-semibold">{session.platformUser.fullName}</p>
-                    <p className="text-xs font-normal text-muted-foreground">
-                      {session.platformUser.email}
-                    </p>
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {session.platformUser.roles.map((role) => (
-                        <Badge key={role.id} variant="mono" className="text-[10px]">
-                          {role.code}
-                        </Badge>
-                      ))}
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild className="sm:hidden">
-                    <Link to="/">
-                      <ExternalLink className="me-2 size-4 rtl:-scale-x-100" aria-hidden="true" />
-                      {t('admin.shell.publicSite')}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void handleLogout()}>
-                    <LogOut className="me-2 size-4" aria-hidden="true" />
-                    {t('admin.shell.signOut')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <UserAvatarMenu session={session} variant="admin" />
             </div>
           </header>
 

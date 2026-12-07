@@ -9,8 +9,9 @@ export const Route = createFileRoute('/_public')({
 
 function PublicLayoutComponent() {
   const { siteSettings } = Route.useLoaderData()
+  const { authSession } = Route.useRouteContext()
   return (
-    <PublicShell siteSettings={siteSettings}>
+    <PublicShell siteSettings={siteSettings} initialSession={authSession}>
       <Outlet />
     </PublicShell>
   )

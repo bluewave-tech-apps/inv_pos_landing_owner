@@ -15,22 +15,50 @@ import { Toaster } from '@/components/ui/sonner'
 import { DEFAULT_LOCALE, getDirection, translate } from '@/i18n'
 import { I18nProvider, useT } from '@/i18n/context'
 import { getRequestLocale } from '@/i18n/server'
+import { getCurrentPlatformSession } from '@/server/functions/auth'
+import { useAuthStore } from '@/stores/auth-store'
 import { type UiDirection, type UiLocale, useUiStore } from '@/stores/ui-store'
 import appCss from '@/styles/app.css?url'
+import type { PlatformSession } from '@/types/domain'
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('bw-ui-theme');var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',!!d);}catch(e){}})();`
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  beforeLoad: async (): Promise<{ locale: UiLocale; dir: UiDirection }> => {
-    try {
-      return await getRequestLocale()
-    } catch {
-      return { locale: DEFAULT_LOCALE, dir: getDirection(DEFAULT_LOCALE) }
+  beforeLoad: async (): Promise<{
+    locale: UiLocale
+    dir: UiDirection
+    authSession: PlatformSession | null
+    authReason: 'UNAUTHENTICATED' | 'NOT_PLATFORM_STAFF' | null
+  }> => {
+    const [localeResult, sessionResult] = await Promise.all([
+      getRequestLocale().catch(() => ({
+        locale: DEFAULT_LOCALE,
+        dir: getDirection(DEFAULT_LOCALE),
+      })),
+      getCurrentPlatformSession().catch(() => ({
+        authenticated: false as const,
+        reason: 'UNAUTHENTICATED' as const,
+      })),
+    ])
+
+    if (sessionResult.authenticated) {
+      return {
+        ...localeResult,
+        authSession: sessionResult.session,
+        authReason: null,
+      }
+    }
+
+    return {
+      ...localeResult,
+      authSession: null,
+      authReason: sessionResult.reason,
     }
   },
   loader: ({ context }) => ({
     locale: context.locale,
     dir: context.dir,
+    authSession: context.authSession,
   }),
   head: ({ loaderData }) => {
     const locale = loaderData?.locale ?? DEFAULT_LOCALE
@@ -87,11 +115,22 @@ function ThemeSync() {
   return null
 }
 
+function AuthStoreSync({ session }: { session: PlatformSession | null }) {
+  const setSession = useAuthStore((s) => s.setSession)
+
+  useEffect(() => {
+    setSession(session)
+  }, [session, setSession])
+
+  return null
+}
+
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const loaderData = Route.useLoaderData()
   const router = useRouter()
   const locale: UiLocale = loaderData?.locale ?? DEFAULT_LOCALE
   const dir: UiDirection = loaderData?.dir ?? getDirection(locale)
+  const authSession: PlatformSession | null = loaderData?.authSession ?? null
 
   return (
     <html lang={locale} dir={dir} suppressHydrationWarning>
@@ -101,6 +140,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
         <ThemeSync />
+        <AuthStoreSync session={authSession} />
         <I18nProvider
           initialLocale={locale}
           onLocaleChanged={async () => {
