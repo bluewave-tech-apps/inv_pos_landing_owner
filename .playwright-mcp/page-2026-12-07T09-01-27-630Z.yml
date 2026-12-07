@@ -1,0 +1,44 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - complementary [ref=f1e3]:
+      - link "BlueWave Tech" [ref=f1e5] [cursor=pointer]:
+        - /url: /
+      - generic [ref=f1e14]:
+        - generic [ref=f1e15]:
+          - generic [ref=f1e16]: Internal Control Plane
+          - heading "Precision SaaS operations & multi-tenant governance." [level=1] [ref=f1e21]
+          - paragraph [ref=f1e22]: Manage tenant provisioning, tiered subscriptions, usage metering, and billing infrastructure from one isolated operator console.
+        - generic [ref=f1e23]:
+          - generic [ref=f1e29]:
+            - paragraph [ref=f1e30]: Role-Scoped Access
+            - paragraph [ref=f1e31]: Every screen, action, and API route enforces granular RBAC permissions.
+          - generic [ref=f1e37]:
+            - paragraph [ref=f1e38]: Real-Time Metering
+            - paragraph [ref=f1e39]: Monitor shipping allowances, overage ledgers, and automated invoicing.
+          - generic [ref=f1e44]:
+            - paragraph [ref=f1e45]: Immutable Audit Trail
+            - paragraph [ref=f1e46]: Every lifecycle transition and entitlement override is cryptographically logged.
+      - paragraph [ref=f1e47]: Restricted to authorized BlueWave Tech staff accounts. Tenant workspace users are excluded from internal administration routes.
+    - generic [ref=f1e48]:
+      - generic [ref=f1e50]:
+        - button "Switch color theme" [ref=f1e51] [cursor=pointer]
+        - button "Switch language to Egyptian Arabic" [ref=f1e52] [cursor=pointer]:
+          - generic [ref=f1e53]: العربية
+      - main [ref=f1e54]:
+        - generic [ref=f1e55]:
+          - generic [ref=f1e56]:
+            - generic [ref=f1e62]: Sign in to Control Plane
+            - generic [ref=f1e63]: Enter your BlueWave Tech staff credentials to access platform administration.
+          - generic [ref=f1e65]:
+            - generic [ref=f1e66]:
+              - text: Staff Email
+              - textbox "Staff Email" [ref=f1e67]:
+                - /placeholder: admin@bluewavetech.io
+            - generic [ref=f1e68]:
+              - generic [ref=f1e69]:
+                - generic [ref=f1e70]: Password
+                - link "Forgot password?" [ref=f1e71] [cursor=pointer]:
+                  - /url: /auth/forgot-password
+              - textbox "Password" [ref=f1e72]
+            - button "Sign In" [ref=f1e73] [cursor=pointer]
+  - region "Notifications alt+T"

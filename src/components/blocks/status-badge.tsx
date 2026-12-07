@@ -71,8 +71,12 @@ export function StatusBadge({ status, label, className }: StatusBadgeProps) {
   const displayLabel = translateStatus(locale, status, label)
 
   return (
-    <Badge variant={variant} className={cn(locale === 'en' ? 'capitalize' : undefined, className)}>
-      {displayLabel}
+    <Badge
+      variant={variant}
+      className={cn('gap-1.5', locale === 'en' ? 'capitalize' : undefined, className)}
+    >
+      <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
+      <span>{displayLabel}</span>
     </Badge>
   )
 }

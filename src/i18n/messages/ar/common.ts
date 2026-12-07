@@ -15,6 +15,13 @@ export const arCommon: Messages['common'] = {
     ariaToAr: 'حوّل اللغة للعربي المصري',
     ariaToEn: 'Switch language to English',
   },
+  theme: {
+    label: 'المظهر',
+    light: 'فاتح',
+    dark: 'داكن',
+    system: 'تلقائي (النظام)',
+    ariaToggle: 'تغيير مظهر الألوان',
+  },
   actions: {
     confirm: 'تأكيد',
     cancel: 'إلغاء',
@@ -52,6 +59,10 @@ export const arCommon: Messages['common'] = {
     emptyDescription: 'جرّب تعدّل الفلاتر أو أضف سجل جديد عشان تبدأ.',
     showingRange: 'عرض {{from}}–{{to}} من {{total}}',
     pageOf: 'صفحة {{page}} من {{totalPages}}',
+    density: 'الكثافة',
+    comfortable: 'مريح',
+    compact: 'مضغوط',
+    densityAria: 'تبديل كثافة صفوف الجدول',
   },
   errors: {
     applicationError: 'مشكلة في التطبيق',

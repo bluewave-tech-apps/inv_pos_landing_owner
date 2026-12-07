@@ -1,0 +1,56 @@
+- generic:
+  - generic [aria-hidden]:
+    - complementary:
+      - generic:
+        - link:
+          - /url: /
+          - generic: BlueWave Tech
+      - generic:
+        - generic:
+          - generic: Internal Control Plane
+          - heading [level=1]: Precision SaaS operations & multi-tenant governance.
+          - paragraph: Manage tenant provisioning, tiered subscriptions, usage metering, and billing infrastructure from one isolated operator console.
+        - generic:
+          - generic:
+            - generic:
+              - paragraph: Role-Scoped Access
+              - paragraph: Every screen, action, and API route enforces granular RBAC permissions.
+          - generic:
+            - generic:
+              - paragraph: Real-Time Metering
+              - paragraph: Monitor shipping allowances, overage ledgers, and automated invoicing.
+          - generic:
+            - generic:
+              - paragraph: Immutable Audit Trail
+              - paragraph: Every lifecycle transition and entitlement override is cryptographically logged.
+      - paragraph: Restricted to authorized BlueWave Tech staff accounts. Tenant workspace users are excluded from internal administration routes.
+    - generic:
+      - generic:
+        - generic:
+          - button [expanded]
+          - button:
+            - generic: العربية
+      - main:
+        - generic:
+          - generic:
+            - generic: Sign in to Control Plane
+            - generic: Enter your BlueWave Tech staff credentials to access platform administration.
+          - generic:
+            - generic:
+              - generic:
+                - text: Staff Email
+                - textbox:
+                  - /placeholder: admin@bluewavetech.io
+              - generic:
+                - generic:
+                  - generic: Password
+                  - link:
+                    - /url: /auth/forgot-password
+                    - text: Forgot password?
+                - textbox
+              - button: Sign In
+  - region "Notifications alt+T"
+  - menu "Switch color theme" [active] [ref=f1e74]:
+    - menuitem "Light" [ref=f1e75]
+    - menuitem "Dark" [ref=f1e78]
+    - menuitem "System" [ref=f1e81]

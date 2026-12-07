@@ -204,7 +204,7 @@ function RegistrationDetailPage() {
       </div>
 
       {isActionable && !canApprove ? (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
+        <div className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-xs font-medium text-warning">
           <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
           <span>{t('admin.registrations.readOnlyWarning')}</span>
         </div>

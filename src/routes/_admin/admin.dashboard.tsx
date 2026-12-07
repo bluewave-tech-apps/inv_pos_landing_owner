@@ -36,6 +36,15 @@ export const Route = createFileRoute('/_admin/admin/dashboard')({
   component: AdminExecutiveDashboardPage,
 })
 
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: 'var(--popover)',
+  borderColor: 'var(--border)',
+  color: 'var(--popover-foreground)',
+  borderRadius: '0.5rem',
+  fontSize: '12px',
+  boxShadow: '0 4px 12px rgb(0 0 0 / 0.12)',
+} as const
+
 function AdminExecutiveDashboardPage() {
   const { metrics: initialData } = Route.useLoaderData()
   const router = useRouter()
@@ -57,24 +66,33 @@ function AdminExecutiveDashboardPage() {
 
   return (
     <div className="space-y-6 text-start">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.dashboard.title')}</h1>
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-1">
+          <p className="mono-eyebrow text-primary">{t('admin.shell.groups.overview')}</p>
+          <h1 className="display-heading text-2xl font-semibold text-foreground sm:text-3xl">
+            {t('admin.dashboard.title')}
+          </h1>
           <p className="text-sm text-muted-foreground">{t('admin.dashboard.subtitle')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {[7, 30, 90, 365].map((days) => (
-            <Button
-              key={days}
-              size="sm"
-              variant={rangeDays === days ? 'default' : 'outline'}
-              disabled={loading}
-              onClick={() => handleRangeChange(days)}
-            >
-              {t('admin.dashboard.rangeDays', { days })}
-            </Button>
-          ))}
+          <div className="inline-flex rounded-md border bg-card p-0.5 shadow-xs">
+            {[7, 30, 90, 365].map((days) => (
+              <button
+                key={days}
+                type="button"
+                disabled={loading}
+                onClick={() => handleRangeChange(days)}
+                className={`rounded-sm px-2.5 py-1 font-mono text-xs font-medium transition-colors disabled:opacity-50 ${
+                  rangeDays === days
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('admin.dashboard.rangeDays', { days })}
+              </button>
+            ))}
+          </div>
           <Button
             size="sm"
             variant="outline"
@@ -87,6 +105,7 @@ function AdminExecutiveDashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
+          accent="coral"
           title={t('admin.dashboard.mrrTitle')}
           value={formatCurrency(metrics.mrr, 'USD', locale)}
           subtitle={t('admin.dashboard.mrrSubtitle', {
@@ -95,6 +114,7 @@ function AdminExecutiveDashboardPage() {
           icon={<DollarSign className="size-4" aria-hidden="true" />}
         />
         <StatCard
+          accent="violet"
           title={t('admin.dashboard.activeSubsTitle')}
           value={formatNumber(metrics.activeSubscriptions, locale)}
           subtitle={t('admin.dashboard.activeSubsSubtitle', {
@@ -104,6 +124,7 @@ function AdminExecutiveDashboardPage() {
           icon={<CreditCard className="size-4" aria-hidden="true" />}
         />
         <StatCard
+          accent="success"
           title={t('admin.dashboard.totalOrgsTitle')}
           value={formatNumber(metrics.totalTenants, locale)}
           subtitle={t('admin.dashboard.totalOrgsSubtitle', {
@@ -114,6 +135,7 @@ function AdminExecutiveDashboardPage() {
           icon={<Building2 className="size-4" aria-hidden="true" />}
         />
         <StatCard
+          accent="info"
           title={t('admin.dashboard.usageRevenueTitle')}
           value={formatCurrency(metrics.usageRevenueInRange, 'USD', locale)}
           subtitle={t('admin.dashboard.usageRevenueSubtitle', {
@@ -125,12 +147,14 @@ function AdminExecutiveDashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
+          accent="warning"
           title={t('admin.dashboard.pendingRegsTitle')}
           value={formatNumber(metrics.pendingRegistrationsCount, locale)}
           subtitle={t('admin.dashboard.pendingRegsSubtitle')}
           icon={<Activity className="size-4" aria-hidden="true" />}
         />
         <StatCard
+          accent="destructive"
           title={t('admin.dashboard.outstandingInvoicesTitle')}
           value={formatCurrency(metrics.outstandingInvoicesAmount, 'USD', locale)}
           subtitle={t('admin.dashboard.outstandingInvoicesSubtitle', {
@@ -140,6 +164,7 @@ function AdminExecutiveDashboardPage() {
           icon={<AlertTriangle className="size-4" aria-hidden="true" />}
         />
         <StatCard
+          accent="warning"
           title={t('admin.dashboard.openTicketsTitle')}
           value={formatNumber(metrics.openTicketsCount, locale)}
           subtitle={t('admin.dashboard.openTicketsSubtitle', {
@@ -150,51 +175,80 @@ function AdminExecutiveDashboardPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 text-sm font-semibold">
-            {t('admin.dashboard.revenueTrendTitle', { days: rangeDays })}
-          </h2>
+        <div className="surface-hairline rounded-lg bg-card p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">
+              {t('admin.dashboard.revenueTrendTitle', { days: rangeDays })}
+            </h2>
+            <span className="mono-eyebrow text-[10px] text-muted-foreground">MRR + USAGE</span>
+          </div>
           <div className="h-64 w-full" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={metrics.revenueTrend}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" opacity={0.65} />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  axisLine={{ stroke: 'var(--border)' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  axisLine={{ stroke: 'var(--border)' }}
+                  tickLine={false}
+                />
+                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                 <Area
                   type="monotone"
                   dataKey="revenue"
                   name={t('admin.dashboard.chartRevenue')}
-                  stroke="#2563eb"
-                  fill="#2563eb"
-                  fillOpacity={0.18}
+                  stroke="var(--chart-1)"
+                  strokeWidth={2}
+                  fill="var(--chart-1)"
+                  fillOpacity={0.16}
                 />
                 <Area
                   type="monotone"
                   dataKey="usageRevenue"
                   name={t('admin.dashboard.chartUsageRevenue')}
-                  stroke="#0891b2"
-                  fill="#0891b2"
-                  fillOpacity={0.18}
+                  stroke="var(--chart-2)"
+                  strokeWidth={2}
+                  fill="var(--chart-2)"
+                  fillOpacity={0.16}
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 text-sm font-semibold">{t('admin.dashboard.planDistTitle')}</h2>
+        <div className="surface-hairline rounded-lg bg-card p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">
+              {t('admin.dashboard.planDistTitle')}
+            </h2>
+            <span className="mono-eyebrow text-[10px] text-muted-foreground">TENANTS</span>
+          </div>
           <div className="h-64 w-full" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={metrics.planDistribution}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="planName" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" opacity={0.65} />
+                <XAxis
+                  dataKey="planName"
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  axisLine={{ stroke: 'var(--border)' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  axisLine={{ stroke: 'var(--border)' }}
+                  tickLine={false}
+                />
+                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                 <Bar
                   dataKey="count"
                   name={t('admin.dashboard.chartTenants')}
-                  fill="#2563eb"
+                  fill="var(--chart-2)"
                   radius={[4, 4, 0, 0]}
                 />
               </BarChart>
@@ -203,9 +257,11 @@ function AdminExecutiveDashboardPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{t('admin.dashboard.expiringTrialsTitle')}</h2>
+      <div className="surface-hairline rounded-lg bg-card p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">
+            {t('admin.dashboard.expiringTrialsTitle')}
+          </h2>
           <Link
             to="/admin/subscriptions"
             className="text-xs font-medium text-primary hover:underline"
@@ -218,9 +274,13 @@ function AdminExecutiveDashboardPage() {
         ) : (
           <div className="divide-y divide-border text-xs">
             {metrics.expiringTrials.map((tr) => (
-              <div key={tr.subscriptionId} className="flex items-center justify-between py-2">
+              <div
+                key={tr.subscriptionId}
+                className="flex flex-col justify-between gap-1 py-2.5 sm:flex-row sm:items-center"
+              >
                 <div>
-                  <span className="font-medium">{tr.companyName}</span> &middot; {tr.planName}
+                  <span className="font-medium text-foreground">{tr.companyName}</span>{' '}
+                  <span className="text-muted-foreground">&middot; {tr.planName}</span>
                 </div>
                 <span className="font-mono text-muted-foreground tabular-nums">
                   {t('admin.dashboard.endsOn', {

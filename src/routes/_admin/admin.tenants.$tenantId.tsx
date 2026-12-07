@@ -80,16 +80,19 @@ function TenantDetailLayout() {
           })}
         </p>
 
-        <nav className="flex flex-wrap gap-2 pt-2" aria-label={t('admin.tenants.detail.navAria')}>
+        <nav
+          className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pt-2 pb-1"
+          aria-label={t('admin.tenants.detail.navAria')}
+        >
           {navItems.map((item) => (
             <Link
               key={item.to}
               to={item.to}
               params={{ tenantId: tenant.id }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                 item.active
-                  ? 'bg-primary text-primary-foreground'
-                  : 'border border-border bg-card text-muted-foreground hover:text-foreground'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
               {item.label}

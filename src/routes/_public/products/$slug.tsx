@@ -78,183 +78,216 @@ function ProductDetailPage() {
     firstFeature?.iconName ?? (product.productType === 'shipping_platform' ? 'Truck' : 'Layers')
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-      <div className="mb-8">
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/products" search={{ category: undefined }}>
-            <ArrowLeft className="me-1.5 size-4 rtl:rotate-180" aria-hidden="true" />
-            {t('public.products.backToAll')}
-          </Link>
-        </Button>
-      </div>
-
-      {/* Product Hero */}
-      <div className="surface-hairline rounded-2xl bg-gradient-to-br from-accent/60 via-card to-background p-8 text-start sm:p-10">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <PublicIcon name={heroIconName} className="size-5" aria-hidden="true" />
-          </span>
-          {product.category ? <Badge variant="outline">{product.category.name}</Badge> : null}
-          <StatusBadge status={product.status} />
-          {product.currentVersionTag ? (
-            <Badge variant="secondary" className="font-mono text-xs">
-              {product.currentVersionTag}
-            </Badge>
-          ) : null}
-        </div>
-
-        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          {product.name}
-        </h1>
-        <p className="mt-3 max-w-3xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-          {product.detailedDescription ?? product.shortDescription}
-        </p>
-
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Button size="lg" asChild>
-            <a href={`/request-workspace?product=${encodeURIComponent(product.slug)}`}>
-              {t('public.products.requestWithProduct', { name: product.name })}
-              <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
-            </a>
-          </Button>
-          <Button size="lg" variant="outline" asChild>
-            <Link to="/pricing">{t('public.products.viewPricingAllowances')}</Link>
-          </Button>
-          {product.docsUrl ? (
-            <Button size="lg" variant="ghost" asChild>
-              <a href={product.docsUrl} target="_blank" rel="noopener noreferrer">
-                {t('public.products.documentation')}
-                <ExternalLink className="ms-1.5 size-4 rtl:-scale-x-100" aria-hidden="true" />
-              </a>
+    <div>
+      {/* Obsidian Product Hero Band */}
+      <section className="surface-editorial-dark border-b border-editorial-border">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+          <div className="mb-6">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-editorial-muted hover:bg-editorial-surface hover:text-editorial-foreground"
+              asChild
+            >
+              <Link to="/products" search={{ category: undefined }}>
+                <ArrowLeft className="me-1.5 size-4 rtl:rotate-180" aria-hidden="true" />
+                {t('public.products.backToAll')}
+              </Link>
             </Button>
-          ) : null}
-        </div>
-      </div>
+          </div>
 
-      {/* Modules */}
-      {product.modules.length > 0 ? (
-        <section className="mt-14 text-start">
-          <div className="flex items-center gap-2">
-            <PackageCheck className="size-5 text-primary" aria-hidden="true" />
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              {t('public.products.modulesHeading')}
-            </h2>
-          </div>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {product.modules.map((mod) => (
-              <Card key={mod.id} className="surface-hairline">
-                <CardHeader className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="text-base">{mod.name}</CardTitle>
-                    <Badge variant={mod.isCore ? 'success' : 'secondary'}>
-                      {mod.isCore
-                        ? t('public.products.coreBadge')
-                        : t('public.products.optionalBadge')}
-                    </Badge>
-                  </div>
-                  {mod.description ? <CardDescription>{mod.description}</CardDescription> : null}
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
-        </section>
-      ) : null}
+          <div className="text-start">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-white">
+                <PublicIcon name={heroIconName} className="size-5" aria-hidden="true" />
+              </span>
+              {product.category ? (
+                <Badge
+                  variant="outline"
+                  className="border-editorial-border bg-editorial-surface text-editorial-foreground"
+                >
+                  {product.category.name}
+                </Badge>
+              ) : null}
+              <StatusBadge status={product.status} />
+              {product.currentVersionTag ? (
+                <Badge
+                  variant="mono"
+                  className="border-editorial-border bg-editorial-surface text-editorial-muted"
+                >
+                  {product.currentVersionTag}
+                </Badge>
+              ) : null}
+            </div>
 
-      {/* Features */}
-      {product.features.length > 0 ? (
-        <section className="mt-14 text-start">
-          <div className="flex items-center gap-2">
-            <Layers className="size-5 text-primary" aria-hidden="true" />
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              {t('public.products.capabilitiesHeading')}
-            </h2>
-          </div>
-          <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {product.features.map((feat) => {
-              const Icon = resolvePublicIcon(feat.iconName)
-              return (
-                <div key={feat.id} className="surface-hairline rounded-xl bg-card p-5">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-primary">
-                      <Icon className="size-4" aria-hidden="true" />
-                    </span>
-                    <h3 className="text-sm font-semibold text-foreground">{feat.title}</h3>
-                  </div>
-                  {feat.description ? (
-                    <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-                      {feat.description}
-                    </p>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      ) : null}
+            <h1 className="display-heading mt-5 text-3xl font-semibold text-editorial-foreground sm:text-4xl lg:text-5xl">
+              {product.name}
+            </h1>
+            <p className="mt-3 max-w-3xl text-base leading-relaxed text-editorial-muted sm:text-lg">
+              {product.detailedDescription ?? product.shortDescription}
+            </p>
 
-      {/* Screenshots Gallery */}
-      {product.screenshots.length > 0 ? (
-        <section className="mt-14 text-start">
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-            {t('public.products.galleryHeading')}
-          </h2>
-          <div className="mt-6 grid gap-6 md:grid-cols-2">
-            {product.screenshots.map((shot) => (
-              <Card key={shot.id} className="surface-hairline overflow-hidden">
-                <div className="aspect-video w-full bg-muted">
-                  <img
-                    src={shot.imageUrl}
-                    alt={shot.title}
-                    className="size-full object-cover"
-                    loading="lazy"
-                  />
-                </div>
-                <CardHeader>
-                  <CardTitle className="text-base">{shot.title}</CardTitle>
-                  {shot.caption ? <CardDescription>{shot.caption}</CardDescription> : null}
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* Version Release Notes */}
-      {product.versions.length > 0 ? (
-        <section className="mt-14 text-start">
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-            {t('public.products.releaseHistoryHeading')}
-          </h2>
-          <div className="mt-6 space-y-3">
-            {product.versions.map((ver) => (
-              <div
-                key={ver.id}
-                className="surface-hairline flex flex-col justify-between gap-2 rounded-xl bg-card p-5 sm:flex-row sm:items-center"
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Button size="lg" pill asChild>
+                <a href={`/request-workspace?product=${encodeURIComponent(product.slug)}`}>
+                  {t('public.products.requestWithProduct', { name: product.name })}
+                  <ArrowRight className="ms-2 size-4 rtl:rotate-180" aria-hidden="true" />
+                </a>
+              </Button>
+              <Button
+                size="lg"
+                pill
+                variant="outline"
+                className="border-editorial-border bg-editorial-surface text-editorial-foreground hover:bg-editorial-card hover:text-editorial-foreground"
+                asChild
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-foreground">
-                      {ver.versionTag}
-                    </span>
-                    {ver.isCurrent ? (
-                      <Badge variant="success">{t('public.products.currentBadge')}</Badge>
+                <Link to="/pricing">{t('public.products.viewPricingAllowances')}</Link>
+              </Button>
+              {product.docsUrl ? (
+                <Button
+                  size="lg"
+                  pill
+                  variant="ghost"
+                  className="text-editorial-muted hover:bg-editorial-surface hover:text-editorial-foreground"
+                  asChild
+                >
+                  <a href={product.docsUrl} target="_blank" rel="noopener noreferrer">
+                    {t('public.products.documentation')}
+                    <ExternalLink className="ms-1.5 size-4 rtl:-scale-x-100" aria-hidden="true" />
+                  </a>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+        {/* Modules */}
+        {product.modules.length > 0 ? (
+          <section className="mt-14 text-start">
+            <div className="flex items-center gap-2">
+              <PackageCheck className="size-5 text-primary" aria-hidden="true" />
+              <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+                {t('public.products.modulesHeading')}
+              </h2>
+            </div>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {product.modules.map((mod) => (
+                <Card key={mod.id} className="surface-hairline">
+                  <CardHeader className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <CardTitle className="text-base">{mod.name}</CardTitle>
+                      <Badge variant={mod.isCore ? 'success' : 'secondary'}>
+                        {mod.isCore
+                          ? t('public.products.coreBadge')
+                          : t('public.products.optionalBadge')}
+                      </Badge>
+                    </div>
+                    {mod.description ? <CardDescription>{mod.description}</CardDescription> : null}
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Features */}
+        {product.features.length > 0 ? (
+          <section className="mt-14 text-start">
+            <div className="flex items-center gap-2">
+              <Layers className="size-5 text-primary" aria-hidden="true" />
+              <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+                {t('public.products.capabilitiesHeading')}
+              </h2>
+            </div>
+            <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {product.features.map((feat) => {
+                const Icon = resolvePublicIcon(feat.iconName)
+                return (
+                  <div key={feat.id} className="surface-hairline rounded-xl bg-card p-5">
+                    <div className="flex items-center gap-3">
+                      <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-primary">
+                        <Icon className="size-4" aria-hidden="true" />
+                      </span>
+                      <h3 className="text-sm font-semibold text-foreground">{feat.title}</h3>
+                    </div>
+                    {feat.description ? (
+                      <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+                        {feat.description}
+                      </p>
                     ) : null}
                   </div>
-                  {ver.releaseNotes ? (
-                    <p className="text-xs text-muted-foreground">{ver.releaseNotes}</p>
-                  ) : null}
+                )
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Screenshots Gallery */}
+        {product.screenshots.length > 0 ? (
+          <section className="mt-14 text-start">
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+              {t('public.products.galleryHeading')}
+            </h2>
+            <div className="mt-6 grid gap-6 md:grid-cols-2">
+              {product.screenshots.map((shot) => (
+                <Card key={shot.id} className="surface-hairline overflow-hidden">
+                  <div className="aspect-video w-full bg-muted">
+                    <img
+                      src={shot.imageUrl}
+                      alt={shot.title}
+                      className="size-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                  <CardHeader>
+                    <CardTitle className="text-base">{shot.title}</CardTitle>
+                    {shot.caption ? <CardDescription>{shot.caption}</CardDescription> : null}
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Version Release Notes */}
+        {product.versions.length > 0 ? (
+          <section className="mt-14 text-start">
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+              {t('public.products.releaseHistoryHeading')}
+            </h2>
+            <div className="mt-6 space-y-3">
+              {product.versions.map((ver) => (
+                <div
+                  key={ver.id}
+                  className="surface-hairline flex flex-col justify-between gap-2 rounded-xl bg-card p-5 sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-semibold text-foreground">
+                        {ver.versionTag}
+                      </span>
+                      {ver.isCurrent ? (
+                        <Badge variant="success">{t('public.products.currentBadge')}</Badge>
+                      ) : null}
+                    </div>
+                    {ver.releaseNotes ? (
+                      <p className="text-xs text-muted-foreground">{ver.releaseNotes}</p>
+                    ) : null}
+                  </div>
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                    <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
+                    {t('public.products.releasedOn', {
+                      date: formatDate(ver.releasedAt, undefined, locale),
+                    })}
+                  </span>
                 </div>
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-                  <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
-                  {t('public.products.releasedOn', {
-                    date: formatDate(ver.releasedAt, undefined, locale),
-                  })}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </div>
     </div>
   )
 }

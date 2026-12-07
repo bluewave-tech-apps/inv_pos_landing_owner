@@ -1,5 +1,15 @@
 export const enAuth = {
   layout: {
+    eyebrow: 'Internal Control Plane',
+    headline: 'Precision SaaS operations & multi-tenant governance.',
+    subheadline:
+      'Manage tenant provisioning, tiered subscriptions, usage metering, and billing infrastructure from one isolated operator console.',
+    pillar1Title: 'Role-Scoped Access',
+    pillar1Body: 'Every screen, action, and API route enforces granular RBAC permissions.',
+    pillar2Title: 'Real-Time Metering',
+    pillar2Body: 'Monitor shipping allowances, overage ledgers, and automated invoicing.',
+    pillar3Title: 'Immutable Audit Trail',
+    pillar3Body: 'Every lifecycle transition and entitlement override is cryptographically logged.',
     footer:
       'Restricted to authorized BlueWave Tech staff accounts. Tenant workspace users are excluded from internal administration routes.',
   },

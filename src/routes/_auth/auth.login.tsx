@@ -55,8 +55,7 @@ function AuthLoginPage() {
         return
       }
       toast.success(t('auth.login.toastSuccess'))
-      const target =
-        search.redirect && search.redirect.startsWith('/admin') ? search.redirect : '/admin'
+      const target = search.redirect?.startsWith('/admin') ? search.redirect : '/admin'
       window.location.assign(target)
     } catch (err) {
       const message = err instanceof Error ? err.message : t('auth.login.toastError')
@@ -75,7 +74,7 @@ function AuthLoginPage() {
       </CardHeader>
       <CardContent className="space-y-4">
         {search.reason === 'expired' ? (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
             {t('auth.login.sessionExpired')}
           </div>
         ) : null}

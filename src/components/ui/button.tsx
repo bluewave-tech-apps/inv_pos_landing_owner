@@ -9,6 +9,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
+        violet: 'bg-brand-violet text-brand-violet-foreground shadow-xs hover:bg-brand-violet/90',
+        editorial:
+          'bg-editorial-foreground text-editorial-canvas shadow-xs hover:bg-editorial-foreground/90',
         destructive:
           'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
         outline:
@@ -23,10 +26,15 @@ const buttonVariants = cva(
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
       },
+      pill: {
+        true: 'rounded-full',
+        false: '',
+      },
     },
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      pill: false,
     },
   },
 )
@@ -37,12 +45,12 @@ export interface ButtonProps
   asChild?: boolean
 }
 
-function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+function Button({ className, variant, size, pill, asChild = false, ...props }: ButtonProps) {
   const Comp = asChild ? Slot.Root : 'button'
   return (
     <Comp
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, pill, className }))}
       {...props}
     />
   )

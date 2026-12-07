@@ -290,7 +290,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
 
   return (
     <Tabs defaultValue="profile" className="space-y-4">
-      <TabsList className="flex flex-wrap">
+      <TabsList className="w-full overflow-x-auto sm:w-fit">
         <TabsTrigger value="profile">{t('admin.tenants.tabs.profile')}</TabsTrigger>
         <TabsTrigger value="activities">{t('admin.tenants.tabs.activities')}</TabsTrigger>
         <TabsTrigger value="contacts">{t('admin.tenants.tabs.contacts')}</TabsTrigger>

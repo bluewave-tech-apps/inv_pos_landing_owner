@@ -1,0 +1,7 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e3]:
+      - strong [ref=e4]: Something went wrong!
+      - button "Hide Error" [ref=e5]
+    - code [ref=e9]: "Invalid server environment configuration for: VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL"
+  - region "Notifications alt+T"

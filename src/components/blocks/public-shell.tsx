@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, Layers, Menu } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { LanguageSwitcher } from '@/components/blocks/language-switcher'
+import { ThemeSwitcher } from '@/components/blocks/theme-switcher'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -32,17 +33,21 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur-md">
+      {/* Obsidian Editorial Sticky Header */}
+      <header className="sticky top-0 z-40 border-b border-editorial-border bg-editorial-canvas/95 text-editorial-foreground backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-8">
             <Link
               to="/"
-              className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-foreground"
+              className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-editorial-foreground"
             >
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+              <span className="flex size-8 items-center justify-center rounded-md bg-primary text-white shadow-xs">
                 <Layers className="size-4" aria-hidden="true" />
               </span>
-              <span>{siteSettings.brandName}</span>
+              <span className="flex items-center gap-1.5">
+                <span>{siteSettings.brandName}</span>
+                <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+              </span>
             </Link>
 
             <nav
@@ -53,27 +58,35 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                 <Link
                   key={item.to}
                   to={item.to}
-                  className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-                  activeProps={{ className: 'text-sm font-semibold text-primary' }}
+                  className="text-sm font-medium text-editorial-muted transition-colors hover:text-editorial-foreground"
+                  activeProps={{
+                    className: 'text-sm font-semibold text-primary',
+                  }}
                 >
                   {item.label}
                 </Link>
               ))}
               <a
                 href="/contact"
-                className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                className="text-sm font-medium text-editorial-muted transition-colors hover:text-editorial-foreground"
               >
                 {t('public.nav.contact')}
               </a>
             </nav>
           </div>
 
-          <div className="ms-auto hidden items-center gap-2.5 md:flex">
-            <LanguageSwitcher variant="ghost" />
-            <Button variant="ghost" size="sm" asChild>
+          <div className="ms-auto hidden items-center gap-2 md:flex">
+            <ThemeSwitcher variant="editorial" size="icon" className="size-8" />
+            <LanguageSwitcher variant="editorial" />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-editorial-muted hover:bg-editorial-surface hover:text-editorial-foreground"
+              asChild
+            >
               <a href="/auth/login">{t('public.nav.staffLogin')}</a>
             </Button>
-            <Button size="sm" asChild>
+            <Button size="sm" pill asChild>
               <a href="/request-workspace">
                 {siteSettings.heroPrimaryCtaLabel}
                 <ArrowUpRight className="ms-1 size-3.5 rtl:-scale-x-100" aria-hidden="true" />
@@ -82,17 +95,33 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
           </div>
 
           <div className="ms-auto flex items-center gap-2 md:hidden">
-            <LanguageSwitcher variant="outline" />
+            <ThemeSwitcher variant="editorial" size="icon" className="size-8" />
+            <LanguageSwitcher variant="editorial" />
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" aria-label={t('public.nav.openMenu')}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('public.nav.openMenu')}
+                  className="size-8 border border-editorial-border bg-editorial-surface text-editorial-foreground hover:bg-editorial-card"
+                >
                   <Menu className="size-4" aria-hidden="true" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="end" className="w-80">
-                <SheetHeader>
-                  <SheetTitle>{siteSettings.brandName}</SheetTitle>
-                  <SheetDescription>{t('common.brand.tagline')}</SheetDescription>
+              <SheetContent
+                side="end"
+                className="w-80 border-editorial-border bg-editorial-canvas text-editorial-foreground"
+              >
+                <SheetHeader className="border-b border-editorial-border pb-4">
+                  <SheetTitle className="flex items-center gap-2 text-editorial-foreground">
+                    <span className="flex size-6 items-center justify-center rounded bg-primary text-white">
+                      <Layers className="size-3.5" aria-hidden="true" />
+                    </span>
+                    <span>{siteSettings.brandName}</span>
+                  </SheetTitle>
+                  <SheetDescription className="text-editorial-muted">
+                    {t('common.brand.tagline')}
+                  </SheetDescription>
                 </SheetHeader>
                 <nav
                   aria-label={t('public.nav.mobileNavLabel')}
@@ -101,7 +130,7 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                   <SheetClose asChild>
                     <Link
                       to="/"
-                      className="rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                      className="rounded-md px-3 py-2 text-sm font-medium text-editorial-foreground hover:bg-editorial-surface"
                     >
                       {t('public.nav.home')}
                     </Link>
@@ -110,7 +139,7 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                     <SheetClose key={item.to} asChild>
                       <Link
                         to={item.to}
-                        className="rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                        className="rounded-md px-3 py-2 text-sm font-medium text-editorial-foreground hover:bg-editorial-surface"
                       >
                         {item.label}
                       </Link>
@@ -119,18 +148,29 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                   <SheetClose asChild>
                     <a
                       href="/contact"
-                      className="rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                      className="rounded-md px-3 py-2 text-sm font-medium text-editorial-foreground hover:bg-editorial-surface"
                     >
                       {t('public.nav.contact')}
                     </a>
                   </SheetClose>
                 </nav>
-                <div className="mt-auto flex flex-col gap-2 border-t p-4">
-                  <LanguageSwitcher variant="outline" className="w-full justify-center" />
-                  <Button variant="outline" asChild>
+                <div className="mt-auto flex flex-col gap-2.5 border-t border-editorial-border p-4">
+                  <div className="flex items-center gap-2">
+                    <ThemeSwitcher
+                      variant="editorial"
+                      showLabel
+                      className="flex-1 justify-center"
+                    />
+                    <LanguageSwitcher variant="editorial" className="flex-1 justify-center" />
+                  </div>
+                  <Button
+                    variant="ghost"
+                    className="border border-editorial-border text-editorial-foreground hover:bg-editorial-surface"
+                    asChild
+                  >
                     <a href="/auth/login">{t('public.nav.staffLogin')}</a>
                   </Button>
-                  <Button asChild>
+                  <Button pill asChild>
                     <a href="/request-workspace">{siteSettings.heroPrimaryCtaLabel}</a>
                   </Button>
                 </div>
@@ -142,31 +182,33 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
 
       <main className="flex-1">{children}</main>
 
-      <footer className="border-t bg-muted/60 text-start">
+      {/* Obsidian Editorial Footer */}
+      <footer className="border-t border-editorial-border bg-editorial-canvas text-editorial-foreground text-start">
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-base font-semibold text-foreground">
-                <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <div className="flex items-center gap-2.5 text-base font-semibold text-editorial-foreground">
+                <span className="flex size-7 items-center justify-center rounded-md bg-primary text-white">
                   <Layers className="size-3.5" aria-hidden="true" />
                 </span>
                 <span>{siteSettings.brandName}</span>
+                <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
               </div>
-              <p className="text-sm leading-relaxed text-muted-foreground">
+              <p className="text-sm leading-relaxed text-editorial-muted">
                 {siteSettings.aboutSummary}
               </p>
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
+              <h3 className="mono-eyebrow text-editorial-muted">
                 {t('public.footer.platformHeading')}
               </h3>
-              <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+              <ul className="mt-3 space-y-2 text-sm text-editorial-muted">
                 <li>
                   <Link
                     to="/products"
                     search={{ category: undefined }}
-                    className="hover:text-foreground"
+                    className="transition-colors hover:text-editorial-foreground"
                   >
                     {t('public.footer.productSuite')}
                   </Link>
@@ -175,18 +217,21 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
                   <Link
                     to="/products/$slug"
                     params={{ slug: 'shipping-delivery' }}
-                    className="hover:text-foreground"
+                    className="transition-colors hover:text-editorial-foreground"
                   >
                     {t('public.footer.builtInShipping')}
                   </Link>
                 </li>
                 <li>
-                  <Link to="/pricing" className="hover:text-foreground">
+                  <Link to="/pricing" className="transition-colors hover:text-editorial-foreground">
                     {t('public.footer.plansPricing')}
                   </Link>
                 </li>
                 <li>
-                  <Link to="/services" className="hover:text-foreground">
+                  <Link
+                    to="/services"
+                    className="transition-colors hover:text-editorial-foreground"
+                  >
                     {t('public.footer.implementationServices')}
                   </Link>
                 </li>
@@ -194,27 +239,33 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
+              <h3 className="mono-eyebrow text-editorial-muted">
                 {t('public.footer.companyHeading')}
               </h3>
-              <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+              <ul className="mt-3 space-y-2 text-sm text-editorial-muted">
                 <li>
-                  <Link to="/about" className="hover:text-foreground">
+                  <Link to="/about" className="transition-colors hover:text-editorial-foreground">
                     {t('public.footer.aboutBrand')}
                   </Link>
                 </li>
                 <li>
-                  <a href="/request-workspace" className="hover:text-foreground">
+                  <a
+                    href="/request-workspace"
+                    className="transition-colors hover:text-editorial-foreground"
+                  >
                     {t('public.footer.requestWorkspace')}
                   </a>
                 </li>
                 <li>
-                  <a href="/contact" className="hover:text-foreground">
+                  <a href="/contact" className="transition-colors hover:text-editorial-foreground">
                     {t('public.footer.contactSales')}
                   </a>
                 </li>
                 <li>
-                  <a href="/auth/login" className="hover:text-foreground">
+                  <a
+                    href="/auth/login"
+                    className="transition-colors hover:text-editorial-foreground"
+                  >
                     {t('public.footer.controlPlanePortal')}
                   </a>
                 </li>
@@ -222,17 +273,20 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
+              <h3 className="mono-eyebrow text-editorial-muted">
                 {t('public.footer.contactHeading')}
               </h3>
-              <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+              <ul className="mt-3 space-y-2 text-sm text-editorial-muted">
                 <li>
-                  <a href={`mailto:${siteSettings.contactEmail}`} className="hover:text-foreground">
+                  <a
+                    href={`mailto:${siteSettings.contactEmail}`}
+                    className="transition-colors hover:text-editorial-foreground"
+                  >
                     {siteSettings.contactEmail}
                   </a>
                 </li>
                 {siteSettings.contactPhone ? (
-                  <li dir="ltr" className="text-start">
+                  <li dir="ltr" className="font-mono text-xs text-start">
                     {siteSettings.contactPhone}
                   </li>
                 ) : null}
@@ -241,14 +295,14 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
             </div>
           </div>
 
-          <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
+          <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-editorial-border pt-6 text-xs text-editorial-muted sm:flex-row sm:items-center">
             <p>
               {t('public.footer.rightsReserved', {
                 year: new Date().getFullYear(),
                 brandName: siteSettings.brandName,
               })}
             </p>
-            <p>{t('public.footer.architectureBadge')}</p>
+            <p className="font-mono text-[11px]">{t('public.footer.architectureBadge')}</p>
           </div>
         </div>
       </footer>

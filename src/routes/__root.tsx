@@ -8,15 +8,17 @@ import {
   Scripts,
   useRouter,
 } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { ErrorState } from '@/components/blocks/error-state'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { DEFAULT_LOCALE, getDirection, translate } from '@/i18n'
 import { I18nProvider, useT } from '@/i18n/context'
 import { getRequestLocale } from '@/i18n/server'
-import type { UiDirection, UiLocale } from '@/stores/ui-store'
+import { type UiDirection, type UiLocale, useUiStore } from '@/stores/ui-store'
 import appCss from '@/styles/app.css?url'
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('bw-ui-theme');var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',!!d);}catch(e){}})();`
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: async (): Promise<{ locale: UiLocale; dir: UiDirection }> => {
@@ -47,7 +49,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
         {
           rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap',
+          href: 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap',
         },
         { rel: 'stylesheet', href: appCss },
       ],
@@ -59,6 +61,32 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   shellComponent: RootDocument,
 })
 
+function ThemeSync() {
+  const theme = useUiStore((s) => s.theme)
+  const hydrateFromStorage = useUiStore((s) => s.hydrateFromStorage)
+
+  useEffect(() => {
+    hydrateFromStorage()
+  }, [hydrateFromStorage])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const isDark = theme === 'dark' || (theme === 'system' && media.matches)
+      document.documentElement.classList.toggle('dark', isDark)
+    }
+    apply()
+    if (theme === 'system') {
+      media.addEventListener('change', apply)
+      return () => media.removeEventListener('change', apply)
+    }
+    return undefined
+  }, [theme])
+
+  return null
+}
+
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const loaderData = Route.useLoaderData()
   const router = useRouter()
@@ -66,11 +94,13 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const dir: UiDirection = loaderData?.dir ?? getDirection(locale)
 
   return (
-    <html lang={locale} dir={dir}>
+    <html lang={locale} dir={dir} suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script>{THEME_INIT_SCRIPT}</script>
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
+        <ThemeSync />
         <I18nProvider
           initialLocale={locale}
           onLocaleChanged={async () => {

@@ -115,7 +115,7 @@ function RegistrationsQueuePage() {
         value={statusFilter}
         onValueChange={(val) => setStatusFilter(val as (typeof STATUS_FILTERS)[number])}
       >
-        <TabsList>
+        <TabsList className="w-full overflow-x-auto sm:w-fit">
           {STATUS_FILTERS.map((st) => (
             <TabsTrigger key={st} value={st}>
               {st === 'all' ? t('common.units.all') : translateStatus(locale, st)}

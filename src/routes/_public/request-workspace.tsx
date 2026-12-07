@@ -283,437 +283,458 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-      <div className="grid gap-10 lg:grid-cols-12">
-        <div className="space-y-6 text-start lg:col-span-4">
-          <Badge variant="outline" className="border-primary/30 bg-accent text-accent-foreground">
-            <Sparkles className="me-1.5 size-3.5" aria-hidden="true" />
-            {t('public.requestWorkspace.badge')}
-          </Badge>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-            {t('public.requestWorkspace.title')}
-          </h1>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {t('public.requestWorkspace.subtitle')}
-          </p>
-
-          <div className="surface-hairline space-y-4 rounded-xl bg-card p-5">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  {t('public.requestWorkspace.pillar1Title')}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {t('public.requestWorkspace.pillar1Body')}
-                </p>
-              </div>
+    <div>
+      <section className="surface-editorial-dark border-b border-editorial-border">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="max-w-2xl space-y-3 text-start">
+            <div className="inline-flex items-center gap-2 rounded-full border border-editorial-border bg-editorial-surface px-3 py-1">
+              <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+              <span className="mono-eyebrow text-editorial-foreground">
+                {t('public.requestWorkspace.badge')}
+              </span>
             </div>
-            <div className="flex items-start gap-3 border-t pt-4">
-              <Building2 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  {t('public.requestWorkspace.pillar2Title')}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {t('public.requestWorkspace.pillar2Body')}
-                </p>
+            <h1 className="display-heading text-3xl font-semibold text-editorial-foreground sm:text-4xl">
+              {t('public.requestWorkspace.title')}
+            </h1>
+            <p className="text-sm leading-relaxed text-editorial-muted sm:text-base">
+              {t('public.requestWorkspace.subtitle')}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+        <div className="grid gap-10 lg:grid-cols-12">
+          <div className="space-y-6 text-start lg:col-span-4">
+            <div className="surface-hairline space-y-4 rounded-xl bg-card p-5">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {t('public.requestWorkspace.pillar1Title')}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {t('public.requestWorkspace.pillar1Body')}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 border-t pt-4">
+                <Building2
+                  className="mt-0.5 size-5 shrink-0 text-brand-violet"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {t('public.requestWorkspace.pillar2Title')}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {t('public.requestWorkspace.pillar2Body')}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div className="lg:col-span-8">
-          <Card className="surface-hairline text-start">
-            <CardHeader>
-              <CardTitle className="text-xl">{t('public.requestWorkspace.formTitle')}</CardTitle>
-              <CardDescription>
-                {t('public.requestWorkspace.requiredHintPrefix')}
-                <span className="text-destructive">*</span>
-                {t('public.requestWorkspace.requiredHintSuffix')}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={onSubmit} noValidate className="space-y-6">
-                {submitError ? (
-                  <div
-                    ref={submitErrorRef}
-                    role="alert"
-                    className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive"
-                  >
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    <span>{submitError}</span>
-                  </div>
-                ) : null}
-
-                {/* Honeypot anti-spam field */}
-                <div className="sr-only" aria-hidden="true">
-                  <label htmlFor="reg-website-hp">
-                    {t('public.requestWorkspace.honeypotLabel')}
-                  </label>
-                  <input
-                    id="reg-website-hp"
-                    type="text"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    {...form.register('honeypot')}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="companyName" className="text-sm font-medium text-foreground">
-                    {t('public.requestWorkspace.companyNameLabel')}{' '}
-                    <span className="text-destructive">*</span>
-                  </label>
-                  <Input
-                    id="companyName"
-                    placeholder={t('public.requestWorkspace.companyNamePlaceholder')}
-                    {...form.register('companyName')}
-                    aria-invalid={Boolean(form.formState.errors.companyName)}
-                  />
-                  {form.formState.errors.companyName ? (
-                    <p className="text-xs text-destructive">
-                      {form.formState.errors.companyName.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label htmlFor="firstName" className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.firstNameLabel')}{' '}
-                      <span className="text-destructive">*</span>
-                    </label>
-                    <Input
-                      id="firstName"
-                      placeholder={t('public.requestWorkspace.firstNamePlaceholder')}
-                      {...form.register('firstName')}
-                      aria-invalid={Boolean(form.formState.errors.firstName)}
-                    />
-                    {form.formState.errors.firstName ? (
-                      <p className="text-xs text-destructive">
-                        {form.formState.errors.firstName.message}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label htmlFor="lastName" className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.lastNameLabel')}{' '}
-                      <span className="text-destructive">*</span>
-                    </label>
-                    <Input
-                      id="lastName"
-                      placeholder={t('public.requestWorkspace.lastNamePlaceholder')}
-                      {...form.register('lastName')}
-                      aria-invalid={Boolean(form.formState.errors.lastName)}
-                    />
-                    {form.formState.errors.lastName ? (
-                      <p className="text-xs text-destructive">
-                        {form.formState.errors.lastName.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label htmlFor="reg-email" className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.emailLabel')}{' '}
-                      <span className="text-destructive">*</span>
-                    </label>
-                    <Input
-                      id="reg-email"
-                      type="email"
-                      dir="ltr"
-                      placeholder={t('public.requestWorkspace.emailPlaceholder')}
-                      {...form.register('email')}
-                      aria-invalid={Boolean(form.formState.errors.email)}
-                    />
-                    {form.formState.errors.email ? (
-                      <p className="text-xs text-destructive">
-                        {form.formState.errors.email.message}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label htmlFor="reg-phone" className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.phoneLabel')}{' '}
-                      <span className="text-destructive">*</span>
-                    </label>
-                    <Input
-                      id="reg-phone"
-                      type="tel"
-                      dir="ltr"
-                      placeholder={t('public.requestWorkspace.phonePlaceholder')}
-                      {...form.register('phone')}
-                      aria-invalid={Boolean(form.formState.errors.phone)}
-                    />
-                    {form.formState.errors.phone ? (
-                      <p className="text-xs text-destructive">
-                        {form.formState.errors.phone.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <label htmlFor="countryId" className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.countryLabel')}{' '}
-                      <span className="text-destructive">*</span>
-                    </label>
-                    <select
-                      id="countryId"
-                      defaultValue={defaultCountryId}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      {...form.register('countryId')}
+          <div className="lg:col-span-8">
+            <Card className="surface-hairline text-start">
+              <CardHeader>
+                <CardTitle className="text-xl">{t('public.requestWorkspace.formTitle')}</CardTitle>
+                <CardDescription>
+                  {t('public.requestWorkspace.requiredHintPrefix')}
+                  <span className="text-destructive">*</span>
+                  {t('public.requestWorkspace.requiredHintSuffix')}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={onSubmit} noValidate className="space-y-6">
+                  {submitError ? (
+                    <div
+                      ref={submitErrorRef}
+                      role="alert"
+                      className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive"
                     >
-                      {catalog.countries.map((country) => (
-                        <option key={country.id} value={country.id}>
-                          {country.name} ({country.iso2})
-                        </option>
-                      ))}
-                    </select>
-                    {form.formState.errors.countryId ? (
+                      <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      <span>{submitError}</span>
+                    </div>
+                  ) : null}
+
+                  {/* Honeypot anti-spam field */}
+                  <div className="sr-only" aria-hidden="true">
+                    <label htmlFor="reg-website-hp">
+                      {t('public.requestWorkspace.honeypotLabel')}
+                    </label>
+                    <input
+                      id="reg-website-hp"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      {...form.register('honeypot')}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="companyName" className="text-sm font-medium text-foreground">
+                      {t('public.requestWorkspace.companyNameLabel')}{' '}
+                      <span className="text-destructive">*</span>
+                    </label>
+                    <Input
+                      id="companyName"
+                      placeholder={t('public.requestWorkspace.companyNamePlaceholder')}
+                      {...form.register('companyName')}
+                      aria-invalid={Boolean(form.formState.errors.companyName)}
+                    />
+                    {form.formState.errors.companyName ? (
                       <p className="text-xs text-destructive">
-                        {form.formState.errors.countryId.message}
+                        {form.formState.errors.companyName.message}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="firstName" className="text-sm font-medium text-foreground">
+                        {t('public.requestWorkspace.firstNameLabel')}{' '}
+                        <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        id="firstName"
+                        placeholder={t('public.requestWorkspace.firstNamePlaceholder')}
+                        {...form.register('firstName')}
+                        aria-invalid={Boolean(form.formState.errors.firstName)}
+                      />
+                      {form.formState.errors.firstName ? (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.firstName.message}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="lastName" className="text-sm font-medium text-foreground">
+                        {t('public.requestWorkspace.lastNameLabel')}{' '}
+                        <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        id="lastName"
+                        placeholder={t('public.requestWorkspace.lastNamePlaceholder')}
+                        {...form.register('lastName')}
+                        aria-invalid={Boolean(form.formState.errors.lastName)}
+                      />
+                      {form.formState.errors.lastName ? (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.lastName.message}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="reg-email" className="text-sm font-medium text-foreground">
+                        {t('public.requestWorkspace.emailLabel')}{' '}
+                        <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        id="reg-email"
+                        type="email"
+                        dir="ltr"
+                        placeholder={t('public.requestWorkspace.emailPlaceholder')}
+                        {...form.register('email')}
+                        aria-invalid={Boolean(form.formState.errors.email)}
+                      />
+                      {form.formState.errors.email ? (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.email.message}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="reg-phone" className="text-sm font-medium text-foreground">
+                        {t('public.requestWorkspace.phoneLabel')}{' '}
+                        <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        id="reg-phone"
+                        type="tel"
+                        dir="ltr"
+                        placeholder={t('public.requestWorkspace.phonePlaceholder')}
+                        {...form.register('phone')}
+                        aria-invalid={Boolean(form.formState.errors.phone)}
+                      />
+                      {form.formState.errors.phone ? (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.phone.message}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <label htmlFor="countryId" className="text-sm font-medium text-foreground">
+                        {t('public.requestWorkspace.countryLabel')}{' '}
+                        <span className="text-destructive">*</span>
+                      </label>
+                      <select
+                        id="countryId"
+                        defaultValue={defaultCountryId}
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        {...form.register('countryId')}
+                      >
+                        {catalog.countries.map((country) => (
+                          <option key={country.id} value={country.id}>
+                            {country.name} ({country.iso2})
+                          </option>
+                        ))}
+                      </select>
+                      {form.formState.errors.countryId ? (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.countryId.message}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="employeeCountRange"
+                        className="text-sm font-medium text-foreground"
+                      >
+                        {t('public.requestWorkspace.teamSizeLabel')}
+                      </label>
+                      <select
+                        id="employeeCountRange"
+                        defaultValue={defaultEmployeeCountRange}
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        {...form.register('employeeCountRange')}
+                      >
+                        {EMPLOYEE_COUNT_RANGES.map((range) => (
+                          <option key={range} value={range}>
+                            {t('common.units.employeesCount', { range })}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="desiredPlanId"
+                        className="text-sm font-medium text-foreground"
+                      >
+                        {t('public.requestWorkspace.preferredPlanLabel')}
+                      </label>
+                      <select
+                        id="desiredPlanId"
+                        defaultValue={defaultDesiredPlanId}
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        {...form.register('desiredPlanId')}
+                      >
+                        <option value="">{t('public.requestWorkspace.planUndecided')}</option>
+                        {catalog.plans.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.name}
+                            {plan.trialDays > 0
+                              ? ` (${t('common.units.trialShort', { count: plan.trialDays })})`
+                              : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {form.formState.errors.desiredPlanId ? (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.desiredPlanId.message}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Multi-select Business Activities */}
+                  <div id="section-activityIds" className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground">
+                        {t('public.requestWorkspace.activitiesLabel')}{' '}
+                        <span className="text-destructive">*</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {selectedActivitySet.size > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => clearSelection('activityIds')}
+                            className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            aria-label={t('public.requestWorkspace.clearActivitiesAria')}
+                          >
+                            {t('common.actions.clear')}
+                          </button>
+                        ) : null}
+                        <Badge
+                          variant={selectedActivitySet.size > 0 ? 'default' : 'secondary'}
+                          className="tabular-nums"
+                          aria-live="polite"
+                          data-testid="activities-selected-count"
+                        >
+                          {t('common.units.selectedCount', { count: selectedActivitySet.size })}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {catalog.businessActivities.map((activity) => {
+                        const checked = selectedActivitySet.has(activity.id)
+                        const checkboxId = `activity-${activity.id}`
+                        return (
+                          <label
+                            key={activity.id}
+                            htmlFor={checkboxId}
+                            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                              checked
+                                ? 'border-primary bg-accent/50 shadow-xs'
+                                : 'border-border hover:bg-muted/40'
+                            }`}
+                          >
+                            <Checkbox
+                              id={checkboxId}
+                              className="mt-0.5"
+                              checked={checked}
+                              onCheckedChange={(state) =>
+                                setSelectionItem('activityIds', activity.id, state === true)
+                              }
+                            />
+                            <div className="text-start">
+                              <p className="text-sm font-medium text-foreground">{activity.name}</p>
+                              {activity.description ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {activity.description}
+                                </p>
+                              ) : null}
+                            </div>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    {form.formState.errors.activityIds ? (
+                      <p className="text-xs text-destructive">
+                        {form.formState.errors.activityIds.message}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {/* Multi-select BlueWave Products */}
+                  <div id="section-productIds" className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground">
+                        {t('public.requestWorkspace.productsLabel')}{' '}
+                        <span className="text-destructive">*</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {selectedProductSet.size > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => clearSelection('productIds')}
+                            className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            aria-label={t('public.requestWorkspace.clearProductsAria')}
+                          >
+                            {t('common.actions.clear')}
+                          </button>
+                        ) : null}
+                        <Badge
+                          variant={selectedProductSet.size > 0 ? 'default' : 'secondary'}
+                          className="tabular-nums"
+                          aria-live="polite"
+                          data-testid="products-selected-count"
+                        >
+                          {t('common.units.selectedCount', { count: selectedProductSet.size })}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {catalog.products.map((product) => {
+                        const checked = selectedProductSet.has(product.id)
+                        const checkboxId = `product-${product.id}`
+                        return (
+                          <label
+                            key={product.id}
+                            htmlFor={checkboxId}
+                            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                              checked
+                                ? 'border-primary bg-accent/50 shadow-xs'
+                                : 'border-border hover:bg-muted/40'
+                            }`}
+                          >
+                            <Checkbox
+                              id={checkboxId}
+                              className="mt-0.5"
+                              checked={checked}
+                              onCheckedChange={(state) =>
+                                setSelectionItem('productIds', product.id, state === true)
+                              }
+                            />
+                            <div className="flex-1 text-start">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-sm font-medium text-foreground">
+                                  {product.name}
+                                </p>
+                                <StatusBadge status={product.status} />
+                              </div>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {product.shortDescription}
+                              </p>
+                            </div>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    {form.formState.errors.productIds ? (
+                      <p className="text-xs text-destructive">
+                        {form.formState.errors.productIds.message}
                       </p>
                     ) : null}
                   </div>
 
                   <div className="space-y-1.5">
                     <label
-                      htmlFor="employeeCountRange"
+                      htmlFor="additionalNotes"
                       className="text-sm font-medium text-foreground"
                     >
-                      {t('public.requestWorkspace.teamSizeLabel')}
+                      {t('public.requestWorkspace.notesLabel')}
                     </label>
-                    <select
-                      id="employeeCountRange"
-                      defaultValue={defaultEmployeeCountRange}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      {...form.register('employeeCountRange')}
-                    >
-                      {EMPLOYEE_COUNT_RANGES.map((range) => (
-                        <option key={range} value={range}>
-                          {t('common.units.employeesCount', { range })}
-                        </option>
-                      ))}
-                    </select>
+                    <Textarea
+                      id="additionalNotes"
+                      rows={3}
+                      placeholder={t('public.requestWorkspace.notesPlaceholder')}
+                      {...form.register('additionalNotes')}
+                    />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="desiredPlanId" className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.preferredPlanLabel')}
-                    </label>
-                    <select
-                      id="desiredPlanId"
-                      defaultValue={defaultDesiredPlanId}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      {...form.register('desiredPlanId')}
-                    >
-                      <option value="">{t('public.requestWorkspace.planUndecided')}</option>
-                      {catalog.plans.map((plan) => (
-                        <option key={plan.id} value={plan.id}>
-                          {plan.name}
-                          {plan.trialDays > 0
-                            ? ` (${t('common.units.trialShort', { count: plan.trialDays })})`
-                            : ''}
-                        </option>
-                      ))}
-                    </select>
-                    {form.formState.errors.desiredPlanId ? (
-                      <p className="text-xs text-destructive">
-                        {form.formState.errors.desiredPlanId.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* Multi-select Business Activities */}
-                <div id="section-activityIds" className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.activitiesLabel')}{' '}
-                      <span className="text-destructive">*</span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {selectedActivitySet.size > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => clearSelection('activityIds')}
-                          className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                          aria-label={t('public.requestWorkspace.clearActivitiesAria')}
-                        >
-                          {t('common.actions.clear')}
-                        </button>
-                      ) : null}
-                      <Badge
-                        variant={selectedActivitySet.size > 0 ? 'default' : 'secondary'}
-                        className="tabular-nums"
-                        aria-live="polite"
-                        data-testid="activities-selected-count"
+                  <div className="flex items-center justify-between gap-4 border-t pt-4">
+                    <p className="text-xs text-muted-foreground">
+                      {t('public.requestWorkspace.speakSalesPrefix')}
+                      <Link
+                        to="/contact"
+                        search={{
+                          type: 'sales',
+                          topic: undefined,
+                          category: undefined,
+                          subject: undefined,
+                        }}
+                        className="font-medium text-primary hover:underline"
                       >
-                        {t('common.units.selectedCount', { count: selectedActivitySet.size })}
-                      </Badge>
-                    </div>
-                  </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {catalog.businessActivities.map((activity) => {
-                      const checked = selectedActivitySet.has(activity.id)
-                      const checkboxId = `activity-${activity.id}`
-                      return (
-                        <label
-                          key={activity.id}
-                          htmlFor={checkboxId}
-                          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
-                            checked
-                              ? 'border-primary bg-accent/50 shadow-xs'
-                              : 'border-border hover:bg-muted/40'
-                          }`}
-                        >
-                          <Checkbox
-                            id={checkboxId}
-                            className="mt-0.5"
-                            checked={checked}
-                            onCheckedChange={(state) =>
-                              setSelectionItem('activityIds', activity.id, state === true)
-                            }
-                          />
-                          <div className="text-start">
-                            <p className="text-sm font-medium text-foreground">{activity.name}</p>
-                            {activity.description ? (
-                              <p className="text-xs text-muted-foreground">
-                                {activity.description}
-                              </p>
-                            ) : null}
-                          </div>
-                        </label>
-                      )
-                    })}
-                  </div>
-                  {form.formState.errors.activityIds ? (
-                    <p className="text-xs text-destructive">
-                      {form.formState.errors.activityIds.message}
+                        {t('public.requestWorkspace.contactTeamLink')}
+                      </Link>
+                      .
                     </p>
-                  ) : null}
-                </div>
-
-                {/* Multi-select BlueWave Products */}
-                <div id="section-productIds" className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-foreground">
-                      {t('public.requestWorkspace.productsLabel')}{' '}
-                      <span className="text-destructive">*</span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {selectedProductSet.size > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => clearSelection('productIds')}
-                          className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                          aria-label={t('public.requestWorkspace.clearProductsAria')}
-                        >
-                          {t('common.actions.clear')}
-                        </button>
-                      ) : null}
-                      <Badge
-                        variant={selectedProductSet.size > 0 ? 'default' : 'secondary'}
-                        className="tabular-nums"
-                        aria-live="polite"
-                        data-testid="products-selected-count"
-                      >
-                        {t('common.units.selectedCount', { count: selectedProductSet.size })}
-                      </Badge>
-                    </div>
+                    <Button type="submit" size="lg" pill disabled={form.formState.isSubmitting}>
+                      {form.formState.isSubmitting ? (
+                        <>
+                          <Loader2 className="me-2 size-4 animate-spin" aria-hidden="true" />
+                          {t('public.requestWorkspace.submitting')}
+                        </>
+                      ) : (
+                        t('public.requestWorkspace.submit')
+                      )}
+                    </Button>
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {catalog.products.map((product) => {
-                      const checked = selectedProductSet.has(product.id)
-                      const checkboxId = `product-${product.id}`
-                      return (
-                        <label
-                          key={product.id}
-                          htmlFor={checkboxId}
-                          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
-                            checked
-                              ? 'border-primary bg-accent/50 shadow-xs'
-                              : 'border-border hover:bg-muted/40'
-                          }`}
-                        >
-                          <Checkbox
-                            id={checkboxId}
-                            className="mt-0.5"
-                            checked={checked}
-                            onCheckedChange={(state) =>
-                              setSelectionItem('productIds', product.id, state === true)
-                            }
-                          />
-                          <div className="flex-1 text-start">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-sm font-medium text-foreground">{product.name}</p>
-                              <StatusBadge status={product.status} />
-                            </div>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {product.shortDescription}
-                            </p>
-                          </div>
-                        </label>
-                      )
-                    })}
-                  </div>
-                  {form.formState.errors.productIds ? (
-                    <p className="text-xs text-destructive">
-                      {form.formState.errors.productIds.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="additionalNotes" className="text-sm font-medium text-foreground">
-                    {t('public.requestWorkspace.notesLabel')}
-                  </label>
-                  <Textarea
-                    id="additionalNotes"
-                    rows={3}
-                    placeholder={t('public.requestWorkspace.notesPlaceholder')}
-                    {...form.register('additionalNotes')}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4 border-t pt-4">
-                  <p className="text-xs text-muted-foreground">
-                    {t('public.requestWorkspace.speakSalesPrefix')}
-                    <Link
-                      to="/contact"
-                      search={{
-                        type: 'sales',
-                        topic: undefined,
-                        category: undefined,
-                        subject: undefined,
-                      }}
-                      className="font-medium text-primary hover:underline"
-                    >
-                      {t('public.requestWorkspace.contactTeamLink')}
-                    </Link>
-                    .
-                  </p>
-                  <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
-                    {form.formState.isSubmitting ? (
-                      <>
-                        <Loader2 className="me-2 size-4 animate-spin" aria-hidden="true" />
-                        {t('public.requestWorkspace.submitting')}
-                      </>
-                    ) : (
-                      t('public.requestWorkspace.submit')
-                    )}
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
+                </form>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>

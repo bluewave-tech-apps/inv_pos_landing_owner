@@ -154,7 +154,7 @@ function AdminSupportTicketDetailPage() {
           <div
             key={m.id}
             className={`rounded-lg border p-4 text-sm ${
-              m.isInternalNote ? 'border-amber-500/40 bg-amber-500/5' : 'border-border bg-card'
+              m.isInternalNote ? 'border-warning/40 bg-warning/10' : 'border-border bg-card'
             }`}
           >
             <div className="mb-1.5 flex items-center justify-between text-xs">

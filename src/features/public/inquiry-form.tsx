@@ -273,7 +273,7 @@ export function PublicInquiryForm({
           </div>
 
           <div className="flex items-center justify-end pt-2">
-            <Button type="submit" disabled={form.formState.isSubmitting}>
+            <Button type="submit" pill disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? (
                 <>
                   <Loader2 className="me-2 size-4 animate-spin" aria-hidden="true" />

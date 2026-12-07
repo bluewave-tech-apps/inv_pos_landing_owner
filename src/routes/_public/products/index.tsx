@@ -67,119 +67,133 @@ function ProductsCatalogPage() {
     : allProducts
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-      <div className="max-w-3xl space-y-3 text-start">
-        <Badge variant="outline" className="border-primary/30 bg-accent text-accent-foreground">
-          <Layers className="me-1.5 size-3.5" aria-hidden="true" />
-          {t('public.products.badge')}
-        </Badge>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          {t('public.products.title')}
-        </h1>
-        <p className="text-base leading-relaxed text-muted-foreground">
-          {t('public.products.subtitle')}
-        </p>
-      </div>
+    <div>
+      <section className="surface-editorial-dark border-b border-editorial-border">
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="max-w-3xl space-y-3 text-start">
+            <div className="inline-flex items-center gap-2 rounded-full border border-editorial-border bg-editorial-surface px-3 py-1">
+              <Layers className="size-3.5 text-primary" aria-hidden="true" />
+              <span className="mono-eyebrow text-editorial-foreground">
+                {t('public.products.badge')}
+              </span>
+            </div>
+            <h1 className="display-heading text-3xl font-semibold text-editorial-foreground sm:text-4xl lg:text-5xl">
+              {t('public.products.title')}
+            </h1>
+            <p className="text-base leading-relaxed text-editorial-muted">
+              {t('public.products.subtitle')}
+            </p>
+          </div>
+        </div>
+      </section>
 
-      <div className="mt-8 flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={!category ? 'default' : 'outline'} asChild>
-          <Link to="/products" search={{ category: undefined }}>
-            {t('public.products.allProducts', { count: formatNumber(allProducts.length, locale) })}
-          </Link>
-        </Button>
-        {categories.map((cat) => (
-          <Button
-            key={cat.slug}
-            size="sm"
-            variant={category === cat.slug ? 'default' : 'outline'}
-            asChild
-          >
-            <Link to="/products" search={{ category: cat.slug }}>
-              {cat.name}
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" pill variant={!category ? 'default' : 'outline'} asChild>
+            <Link to="/products" search={{ category: undefined }}>
+              {t('public.products.allProducts', {
+                count: formatNumber(allProducts.length, locale),
+              })}
             </Link>
           </Button>
-        ))}
-      </div>
-
-      {filteredProducts.length === 0 ? (
-        <div className="mt-10">
-          <EmptyState
-            title={t('public.products.emptyTitle')}
-            description={t('public.products.emptyDescription')}
-            action={
-              <Button size="sm" variant="outline" asChild>
-                <Link to="/products" search={{ category: undefined }}>
-                  {t('public.products.showAll')}
-                </Link>
-              </Button>
-            }
-          />
+          {categories.map((cat) => (
+            <Button
+              key={cat.slug}
+              size="sm"
+              pill
+              variant={category === cat.slug ? 'default' : 'outline'}
+              asChild
+            >
+              <Link to="/products" search={{ category: cat.slug }}>
+                {cat.name}
+              </Link>
+            </Button>
+          ))}
         </div>
-      ) : (
-        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {filteredProducts.map((product) => {
-            const firstFeature = product.highlightedFeatures[0]
-            const Icon = resolvePublicIcon(
-              firstFeature?.iconName ??
-                (product.productType === 'shipping_platform' ? 'Truck' : 'Layers'),
-            )
-            return (
-              <Card
-                key={product.id}
-                className="surface-hairline flex flex-col justify-between transition-shadow hover:shadow-md"
-              >
-                <CardHeader className="space-y-3 text-start">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-primary">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {product.currentVersionTag ? (
-                        <Badge variant="outline" className="font-mono text-[11px]">
-                          {product.currentVersionTag}
-                        </Badge>
+
+        {filteredProducts.length === 0 ? (
+          <div className="mt-10">
+            <EmptyState
+              title={t('public.products.emptyTitle')}
+              description={t('public.products.emptyDescription')}
+              action={
+                <Button size="sm" variant="outline" asChild>
+                  <Link to="/products" search={{ category: undefined }}>
+                    {t('public.products.showAll')}
+                  </Link>
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {filteredProducts.map((product) => {
+              const firstFeature = product.highlightedFeatures[0]
+              const Icon = resolvePublicIcon(
+                firstFeature?.iconName ??
+                  (product.productType === 'shipping_platform' ? 'Truck' : 'Layers'),
+              )
+              return (
+                <Card
+                  key={product.id}
+                  className="surface-hairline flex flex-col justify-between transition-shadow hover:shadow-md"
+                >
+                  <CardHeader className="space-y-3 text-start">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-primary">
+                        <Icon className="size-5" aria-hidden="true" />
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {product.currentVersionTag ? (
+                          <Badge variant="outline" className="font-mono text-[11px]">
+                            {product.currentVersionTag}
+                          </Badge>
+                        ) : null}
+                        <StatusBadge status={product.status} />
+                      </div>
+                    </div>
+                    <div>
+                      {product.category ? (
+                        <p className="text-xs font-medium text-muted-foreground">
+                          {product.category.name}
+                        </p>
                       ) : null}
-                      <StatusBadge status={product.status} />
+                      <CardTitle className="mt-1 text-xl">{product.name}</CardTitle>
                     </div>
-                  </div>
-                  <div>
-                    {product.category ? (
-                      <p className="text-xs font-medium text-muted-foreground">
-                        {product.category.name}
-                      </p>
-                    ) : null}
-                    <CardTitle className="mt-1 text-xl">{product.name}</CardTitle>
-                  </div>
-                  <CardDescription className="leading-relaxed">
-                    {product.shortDescription}
-                  </CardDescription>
-                </CardHeader>
+                    <CardDescription className="leading-relaxed">
+                      {product.shortDescription}
+                    </CardDescription>
+                  </CardHeader>
 
-                <CardContent className="space-y-2 text-start">
-                  {product.highlightedFeatures.slice(0, 3).map((feat) => (
-                    <div
-                      key={feat.id}
-                      className="flex items-start gap-2 text-xs text-muted-foreground"
-                    >
-                      <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      <span>{feat.title}</span>
-                    </div>
-                  ))}
-                </CardContent>
+                  <CardContent className="space-y-2 text-start">
+                    {product.highlightedFeatures.slice(0, 3).map((feat) => (
+                      <div
+                        key={feat.id}
+                        className="flex items-start gap-2 text-xs text-muted-foreground"
+                      >
+                        <Check
+                          className="mt-0.5 size-3.5 shrink-0 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>{feat.title}</span>
+                      </div>
+                    ))}
+                  </CardContent>
 
-                <CardFooter className="flex items-center justify-between gap-2 border-t pt-4">
-                  <Button variant="ghost" size="sm" className="w-full justify-between" asChild>
-                    <Link to="/products/$slug" params={{ slug: product.slug }}>
-                      <span>{t('public.products.viewSpecs')}</span>
-                      <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </CardFooter>
-              </Card>
-            )
-          })}
-        </div>
-      )}
+                  <CardFooter className="flex items-center justify-between gap-2 border-t pt-4">
+                    <Button variant="ghost" size="sm" className="w-full justify-between" asChild>
+                      <Link to="/products/$slug" params={{ slug: product.slug }}>
+                        <span>{t('public.products.viewSpecs')}</span>
+                        <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+                      </Link>
+                    </Button>
+                  </CardFooter>
+                </Card>
+              )
+            })}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

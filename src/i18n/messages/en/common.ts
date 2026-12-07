@@ -13,6 +13,13 @@ export const enCommon = {
     ariaToAr: 'Switch language to Egyptian Arabic',
     ariaToEn: 'Switch language to English',
   },
+  theme: {
+    label: 'Theme',
+    light: 'Light',
+    dark: 'Dark',
+    system: 'System',
+    ariaToggle: 'Switch color theme',
+  },
   actions: {
     confirm: 'Confirm',
     cancel: 'Cancel',
@@ -50,6 +57,10 @@ export const enCommon = {
     emptyDescription: 'Adjust your filters or create a new record to get started.',
     showingRange: 'Showing {{from}}–{{to}} of {{total}}',
     pageOf: 'Page {{page}} of {{totalPages}}',
+    density: 'Density',
+    comfortable: 'Comfortable',
+    compact: 'Compact',
+    densityAria: 'Toggle table row density',
   },
   errors: {
     applicationError: 'Application Error',

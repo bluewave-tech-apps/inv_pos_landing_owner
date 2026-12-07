@@ -10,7 +10,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from '@tanstack/react-table'
-import { ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Search } from 'lucide-react'
+import { ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Rows3, Search } from 'lucide-react'
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +30,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useT } from '@/i18n'
+import { useUiStore } from '@/stores/ui-store'
 import { EmptyState } from './empty-state'
 
 const SKELETON_ROW_KEYS = ['sk-row-1', 'sk-row-2', 'sk-row-3', 'sk-row-4', 'sk-row-5'] as const
@@ -58,6 +59,9 @@ export function DataTable<TData, TValue>({
   toolbarExtra,
 }: DataTableProps<TData, TValue>) {
   const t = useT()
+  const tableDensity = useUiStore((s) => s.tableDensity)
+  const setTableDensity = useUiStore((s) => s.setTableDensity)
+
   const resolvedSearchPlaceholder = searchPlaceholder ?? t('common.table.filterPlaceholder')
   const resolvedEmptyTitle = emptyTitle ?? t('common.table.emptyTitle')
   const resolvedEmptyDescription = emptyDescription ?? t('common.table.emptyDescription')
@@ -96,9 +100,9 @@ export function DataTable<TData, TValue>({
     : globalFilter
 
   return (
-    <div data-slot="data-table" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-56 max-w-sm">
+    <div data-slot="data-table" className="space-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-sm">
           <Search
             className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -117,8 +121,25 @@ export function DataTable<TData, TValue>({
             className="ps-9"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {toolbarExtra}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={t('common.table.densityAria')}
+            onClick={() =>
+              setTableDensity(tableDensity === 'comfortable' ? 'compact' : 'comfortable')
+            }
+            className="gap-1.5 text-xs"
+          >
+            <Rows3 className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span className="hidden sm:inline">
+              {tableDensity === 'compact'
+                ? t('common.table.compact')
+                : t('common.table.comfortable')}
+            </span>
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline" size="sm">
@@ -145,8 +166,8 @@ export function DataTable<TData, TValue>({
         </div>
       </div>
 
-      <div className="rounded-xl border bg-card">
-        <Table>
+      <div className="overflow-hidden rounded-lg border bg-card shadow-[0_1px_2px_0_rgb(11_11_11/0.04)]">
+        <Table density={tableDensity}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -157,7 +178,7 @@ export function DataTable<TData, TValue>({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="-ms-2 h-8 px-2 font-medium"
+                        className="-ms-2 h-7 px-2 text-xs font-semibold tracking-wider uppercase"
                         onClick={() =>
                           header.column.toggleSorting(header.column.getIsSorted() === 'asc')
                         }
@@ -212,13 +233,13 @@ export function DataTable<TData, TValue>({
         </Table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <div className="tabular-nums">
+      <div className="flex flex-col items-start justify-between gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center">
+        <div className="font-mono tabular-nums">
           {t('common.table.pageOf', {
             page: table.getState().pagination.pageIndex + 1,
             totalPages: Math.max(1, table.getPageCount()),
           })}{' '}
-          ({table.getFilteredRowModel().rows.length})
+          · {table.getFilteredRowModel().rows.length}
         </div>
         <div className="flex items-center gap-2">
           <Button

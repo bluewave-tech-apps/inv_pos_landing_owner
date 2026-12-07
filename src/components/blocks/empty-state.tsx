@@ -15,11 +15,11 @@ export function EmptyState({ icon, title, description, action, className }: Empt
     <div
       data-slot="empty-state"
       className={cn(
-        'flex flex-col items-center justify-center rounded-xl border border-dashed bg-muted/40 px-6 py-12 text-center',
+        'flex flex-col items-center justify-center rounded-lg border border-dashed bg-muted/40 px-6 py-12 text-center',
         className,
       )}
     >
-      <div className="mb-3 flex size-11 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-xs">
+      <div className="mb-3 flex size-11 items-center justify-center rounded-lg border bg-card text-muted-foreground shadow-xs">
         {icon ?? <Inbox className="size-5" aria-hidden="true" />}
       </div>
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
