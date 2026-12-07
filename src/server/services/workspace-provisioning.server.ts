@@ -89,8 +89,7 @@ export function splitContactName(
   const tokens = contactName.trim().split(/\s+/).filter(Boolean)
   const resolvedFirst = (cleanFirst || tokens[0] || 'Workspace').slice(0, 100)
   const resolvedLast = (
-    cleanLast ||
-    (tokens.length > 1 ? tokens.slice(1).join(' ') : resolvedFirst)
+    cleanLast || (tokens.length > 1 ? tokens.slice(1).join(' ') : resolvedFirst)
   ).slice(0, 100)
 
   return {
@@ -168,7 +167,8 @@ async function runProvisionOperationalWorkspaceAdmin(
     })
 
     const existingAssignment =
-      existingEmployee?.employee_role_assignments_employee_role_assignments_employee_idToemployees[0]
+      existingEmployee
+        ?.employee_role_assignments_employee_role_assignments_employee_idToemployees[0]
 
     if (existingEmployee && existingAssignment) {
       return {

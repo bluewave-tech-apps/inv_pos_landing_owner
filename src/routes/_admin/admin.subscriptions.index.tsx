@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { CreditCard, ExternalLink, Plus } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -156,7 +156,9 @@ function AdminSubscriptionsPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.subscriptions.title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('admin.subscriptions.title')}
+          </h1>
           <p className="text-sm text-muted-foreground">{t('admin.subscriptions.subtitle')}</p>
         </div>
         {canManage ? (

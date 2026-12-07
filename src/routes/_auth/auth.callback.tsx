@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
@@ -42,9 +42,7 @@ export const Route = createFileRoute('/_auth/auth/callback')({
       typeof search.error_description === 'string' ? search.error_description : undefined,
   }),
   head: ({ loaderData }) => ({
-    meta: [
-      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'auth.callback.metaTitle') },
-    ],
+    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'auth.callback.metaTitle') }],
   }),
   component: AuthCallbackPage,
 })
@@ -99,9 +97,7 @@ function AuthCallbackPage() {
         window.location.assign(target)
       } catch (err) {
         setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : translate(locale, 'auth.callback.errorFallback'),
+          err instanceof Error ? err.message : translate(locale, 'auth.callback.errorFallback'),
         )
       }
     }

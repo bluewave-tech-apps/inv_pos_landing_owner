@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, Outlet } from '@tanstack/react-router'
 import { Layers, ShieldCheck } from 'lucide-react'
 import { LanguageSwitcher } from '@/components/blocks/language-switcher'
 import { useT } from '@/i18n'

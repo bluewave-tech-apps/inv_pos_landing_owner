@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, GitBranchPlus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -16,13 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import {
-  DEFAULT_LOCALE,
-  translate,
-  translateInterval,
-  translatePlanField,
-  useI18n,
-} from '@/i18n'
+import { DEFAULT_LOCALE, translate, translateInterval, translatePlanField, useI18n } from '@/i18n'
 import { formatCurrency, formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { createPlanVersion, getPlanDetailAdmin } from '@/server/functions/plans'
@@ -49,6 +43,7 @@ function AdminPlanDetailPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canUpdate = useStaffPermission(PERMISSIONS.PLANS_UPDATE)
+  const idPrefix = useId()
   const latestVersion = plan.versions[0]
 
   const [versionModalOpen, setVersionModalOpen] = useState(false)
@@ -239,8 +234,11 @@ function AdminPlanDetailPage() {
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.plans.changeSummary')}</label>
+              <label htmlFor={`${idPrefix}-change-summary`} className="text-xs font-medium">
+                {t('admin.plans.changeSummary')}
+              </label>
               <Input
+                id={`${idPrefix}-change-summary`}
                 placeholder={t('admin.plans.changeSummaryPlaceholder')}
                 value={changeSummary}
                 onChange={(e) => setChangeSummary(e.target.value)}
@@ -248,16 +246,22 @@ function AdminPlanDetailPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.monthlyPriceUsd')}</label>
+                <label htmlFor={`${idPrefix}-monthly-price`} className="text-xs font-medium">
+                  {t('admin.plans.monthlyPriceUsd')}
+                </label>
                 <Input
+                  id={`${idPrefix}-monthly-price`}
                   type="number"
                   value={monthlyPrice}
                   onChange={(e) => setMonthlyPrice(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.annualPriceUsd')}</label>
+                <label htmlFor={`${idPrefix}-annual-price`} className="text-xs font-medium">
+                  {t('admin.plans.annualPriceUsd')}
+                </label>
                 <Input
+                  id={`${idPrefix}-annual-price`}
                   type="number"
                   value={annualPrice}
                   onChange={(e) => setAnnualPrice(e.target.value)}

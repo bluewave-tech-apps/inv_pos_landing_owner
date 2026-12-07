@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { isIP } from 'node:net'
 import * as startServer from '@tanstack/react-start/server'
-import { createSupabaseServerClient, type BluewaveSupabaseClient } from '@/server/supabase'
+import { type BluewaveSupabaseClient, createSupabaseServerClient } from '@/server/supabase'
 
 export interface RequestContextData {
   correlationId: string

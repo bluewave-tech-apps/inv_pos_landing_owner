@@ -1,21 +1,22 @@
 /// <reference types="vite/client" />
-import type { ReactNode } from 'react'
+
 import type { QueryClient } from '@tanstack/react-query'
 import {
+  createRootRouteWithContext,
   HeadContent,
   Outlet,
   Scripts,
-  createRootRouteWithContext,
   useRouter,
 } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { ErrorState } from '@/components/blocks/error-state'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { DEFAULT_LOCALE, getDirection, translate } from '@/i18n'
 import { I18nProvider, useT } from '@/i18n/context'
 import { getRequestLocale } from '@/i18n/server'
-import appCss from '@/styles/app.css?url'
 import type { UiDirection, UiLocale } from '@/stores/ui-store'
+import appCss from '@/styles/app.css?url'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: async (): Promise<{ locale: UiLocale; dir: UiDirection }> => {
@@ -118,9 +119,7 @@ function RootNotFoundComponent() {
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
         {t('common.errors.notFoundTitle')}
       </h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {t('common.errors.notFoundDescription')}
-      </p>
+      <p className="mt-2 text-sm text-muted-foreground">{t('common.errors.notFoundDescription')}</p>
       <Button asChild className="mt-6" size="sm">
         <a href="/">{t('common.actions.returnHome')}</a>
       </Button>

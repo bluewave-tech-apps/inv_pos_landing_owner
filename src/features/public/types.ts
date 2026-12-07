@@ -5,6 +5,7 @@ import {
   Dumbbell,
   Home,
   Layers,
+  type LucideIcon,
   Package,
   ShieldCheck,
   ShoppingCart,
@@ -12,7 +13,6 @@ import {
   Stethoscope,
   Truck,
   Workflow,
-  type LucideIcon,
 } from 'lucide-react'
 
 export interface PublicShippingHighlightDTO {

@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Plus, Trash2 } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { Badge } from '@/components/ui/badge'
@@ -30,7 +30,9 @@ export const Route = createFileRoute('/_admin/admin/permissions')({
     return { matrix, staff, locale: context.locale }
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.permissions.metaTitle') }],
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.permissions.metaTitle') },
+    ],
   }),
   component: AdminPermissionsPage,
 })
@@ -40,6 +42,7 @@ function AdminPermissionsPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canOverride = useStaffPermission(PERMISSIONS.PERMISSIONS_OVERRIDE)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [platformUserId, setPlatformUserId] = useState(staff.users[0]?.id ?? '')
@@ -92,9 +95,7 @@ function AdminPermissionsPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {t('admin.permissions.title')}
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.permissions.title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('admin.permissions.subtitle')}</p>
         </div>
         {canOverride ? (
@@ -165,8 +166,11 @@ function AdminPermissionsPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">{t('admin.permissions.staffMember')}</label>
+              <label htmlFor={`${idPrefix}-staff-member`} className="text-sm font-medium">
+                {t('admin.permissions.staffMember')}
+              </label>
               <select
+                id={`${idPrefix}-staff-member`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 value={platformUserId}
                 onChange={(e) => setPlatformUserId(e.target.value)}
@@ -179,8 +183,11 @@ function AdminPermissionsPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">{t('admin.permissions.permission')}</label>
+              <label htmlFor={`${idPrefix}-permission`} className="text-sm font-medium">
+                {t('admin.permissions.permission')}
+              </label>
               <select
+                id={`${idPrefix}-permission`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 value={permissionId}
                 onChange={(e) => setPermissionId(e.target.value)}
@@ -193,8 +200,11 @@ function AdminPermissionsPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">{t('admin.permissions.effect')}</label>
+              <label htmlFor={`${idPrefix}-effect`} className="text-sm font-medium">
+                {t('admin.permissions.effect')}
+              </label>
               <select
+                id={`${idPrefix}-effect`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 value={effect}
                 onChange={(e) => setEffect(e.target.value as 'allow' | 'deny')}
@@ -204,8 +214,11 @@ function AdminPermissionsPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">{t('admin.permissions.auditReason')}</label>
+              <label htmlFor={`${idPrefix}-reason`} className="text-sm font-medium">
+                {t('admin.permissions.auditReason')}
+              </label>
               <Input
+                id={`${idPrefix}-reason`}
                 placeholder={t('admin.permissions.reasonPlaceholder')}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -216,7 +229,10 @@ function AdminPermissionsPage() {
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t('common.actions.cancel')}
             </Button>
-            <Button disabled={saving || reason.trim().length < 2} onClick={() => void handleGrant()}>
+            <Button
+              disabled={saving || reason.trim().length < 2}
+              onClick={() => void handleGrant()}
+            >
               {saving ? t('common.actions.saving') : t('admin.permissions.saveBtn')}
             </Button>
           </DialogFooter>

@@ -1,6 +1,13 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { Activity, AlertTriangle, Building2, CreditCard, DollarSign, TrendingUp } from 'lucide-react'
+import {
+  Activity,
+  AlertTriangle,
+  Building2,
+  CreditCard,
+  DollarSign,
+  TrendingUp,
+} from 'lucide-react'
+import { useState } from 'react'
 import {
   Area,
   AreaChart,
@@ -199,7 +206,10 @@ function AdminExecutiveDashboardPage() {
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold">{t('admin.dashboard.expiringTrialsTitle')}</h2>
-          <Link to="/admin/subscriptions" className="text-xs font-medium text-primary hover:underline">
+          <Link
+            to="/admin/subscriptions"
+            className="text-xs font-medium text-primary hover:underline"
+          >
             {t('admin.dashboard.viewAllSubs')}
           </Link>
         </div>
@@ -213,7 +223,9 @@ function AdminExecutiveDashboardPage() {
                   <span className="font-medium">{tr.companyName}</span> &middot; {tr.planName}
                 </div>
                 <span className="font-mono text-muted-foreground tabular-nums">
-                  {t('admin.dashboard.endsOn', { date: formatDate(tr.trialEndAt, undefined, locale) })}
+                  {t('admin.dashboard.endsOn', {
+                    date: formatDate(tr.trialEndAt, undefined, locale),
+                  })}
                 </span>
               </div>
             ))}

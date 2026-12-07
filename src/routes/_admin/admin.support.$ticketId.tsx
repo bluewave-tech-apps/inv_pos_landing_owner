@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Lock, Send, UserCheck } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -154,9 +154,7 @@ function AdminSupportTicketDetailPage() {
           <div
             key={m.id}
             className={`rounded-lg border p-4 text-sm ${
-              m.isInternalNote
-                ? 'border-amber-500/40 bg-amber-500/5'
-                : 'border-border bg-card'
+              m.isInternalNote ? 'border-amber-500/40 bg-amber-500/5' : 'border-border bg-card'
             }`}
           >
             <div className="mb-1.5 flex items-center justify-between text-xs">

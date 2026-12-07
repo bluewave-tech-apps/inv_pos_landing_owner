@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Eye } from 'lucide-react'
+import { useState } from 'react'
 import { DataTable } from '@/components/blocks/data-table'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Button } from '@/components/ui/button'
@@ -33,9 +33,7 @@ function RegistrationsQueuePage() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('all')
 
   const filteredItems =
-    statusFilter === 'all'
-      ? data.items
-      : data.items.filter((item) => item.status === statusFilter)
+    statusFilter === 'all' ? data.items : data.items.filter((item) => item.status === statusFilter)
 
   const columns: ColumnDef<RegistrationRequestListItem>[] = [
     {
@@ -98,7 +96,9 @@ function RegistrationsQueuePage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.registrations.title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('admin.registrations.title')}
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('admin.registrations.subtitlePrefix')}
             <code>sys_admin</code>

@@ -337,7 +337,8 @@ export const enCatalogLookups = {
     overage_metering: {
       title: 'Transparent Allowance Alerts',
       unit: '80% & 100% thresholds',
-      summary: 'Automated alerts at 80% and 100% consumption with optional prepaid shipment bundles.',
+      summary:
+        'Automated alerts at 80% and 100% consumption with optional prepaid shipment bundles.',
     },
   },
   supportCategories: {

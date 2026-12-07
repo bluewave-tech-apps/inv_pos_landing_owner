@@ -332,10 +332,22 @@ export async function resolveTenantEntitlements(
     const adminUntyped = admin as unknown as {
       from: (table: string) => {
         select: (cols: string) => {
-          eq: (col: string, val: unknown) => {
-            eq: (col2: string, val2: unknown) => {
-              in: (col3: string, vals: string[]) => {
-                order: (col4: string, opts: { ascending: boolean }) => {
+          eq: (
+            col: string,
+            val: unknown,
+          ) => {
+            eq: (
+              col2: string,
+              val2: unknown,
+            ) => {
+              in: (
+                col3: string,
+                vals: string[],
+              ) => {
+                order: (
+                  col4: string,
+                  opts: { ascending: boolean },
+                ) => {
                   limit: (n: number) => {
                     maybeSingle: () => Promise<{
                       data: {
@@ -418,7 +430,8 @@ export async function resolveTenantEntitlements(
       if (!addon || !addon.is_active) return null
       return {
         featureId: addon.feature_id,
-        quantityIncrement: addon.quantity_increment !== null ? Number(addon.quantity_increment) : null,
+        quantityIncrement:
+          addon.quantity_increment !== null ? Number(addon.quantity_increment) : null,
         quantity: Number(row.quantity),
       }
     })
@@ -443,8 +456,7 @@ export async function resolveTenantEntitlements(
     overrides: (overridesRes.data ?? []).map((ov) => ({
       featureId: ov.feature_id,
       overrideIsEnabled: ov.override_is_enabled,
-      overrideLimitValue:
-        ov.override_limit_value !== null ? Number(ov.override_limit_value) : null,
+      overrideLimitValue: ov.override_limit_value !== null ? Number(ov.override_limit_value) : null,
       overrideIsUnlimited: ov.override_is_unlimited,
       startsAt: ov.starts_at,
       expiresAt: ov.expires_at,

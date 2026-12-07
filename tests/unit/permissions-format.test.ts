@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/format'
-import { PERMISSIONS, hasAllPermissions, hasAnyPermission, hasPermission } from '@/lib/permissions'
+import { hasAllPermissions, hasAnyPermission, hasPermission, PERMISSIONS } from '@/lib/permissions'
 import { sanitizeAuditValue } from '@/server/audit'
-import { AppError, ValidationError, serializeError } from '@/server/middleware/error'
-import { checkSlidingWindowRateLimit, resetRateLimitsForTest } from '@/server/middleware/rate-limit.server'
+import { AppError, serializeError, ValidationError } from '@/server/middleware/error'
+import {
+  checkSlidingWindowRateLimit,
+  resetRateLimitsForTest,
+} from '@/server/middleware/rate-limit.server'
 import { useUiStore } from '@/stores/ui-store'
 
 describe('permissions helpers', () => {

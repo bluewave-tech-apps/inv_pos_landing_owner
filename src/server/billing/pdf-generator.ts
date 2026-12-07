@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fontkit from '@pdf-lib/fontkit'
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, type PDFFont, type PDFPage, rgb } from 'pdf-lib'
 import { DEFAULT_LOCALE, translate, translateStatus, type UiLocale } from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { shapePdfText } from './arabic-pdf-text'
@@ -169,18 +169,24 @@ export async function generateInvoicePdfBytes(payload: InvoicePdfPayload): Promi
   y -= 24
 
   const statusText = `${t('common.pdf.status')}: ${translateStatus(locale, payload.status)}`
-  const issuedLabel = payload.issuedAt ? formatDate(payload.issuedAt, locale) : t('common.pdf.draft')
+  const issuedLabel = payload.issuedAt
+    ? formatDate(payload.issuedAt, locale)
+    : t('common.pdf.draft')
   const dueLabel = payload.dueAt ? formatDate(payload.dueAt, locale) : t('common.pdf.onReceipt')
 
-  drawAlignedText(page, `${t('common.pdf.invoiceNumber')}: ${payload.invoiceNumber}   |   ${statusText}`, {
-    x: primaryX,
-    y,
-    font,
-    size: 10,
-    color: ink,
-    align: primaryAlign,
-    baseDirection: baseDir,
-  })
+  drawAlignedText(
+    page,
+    `${t('common.pdf.invoiceNumber')}: ${payload.invoiceNumber}   |   ${statusText}`,
+    {
+      x: primaryX,
+      y,
+      font,
+      size: 10,
+      color: ink,
+      align: primaryAlign,
+      baseDirection: baseDir,
+    },
+  )
 
   y -= 16
 
@@ -211,15 +217,19 @@ export async function generateInvoicePdfBytes(payload: InvoicePdfPayload): Promi
     borderWidth: 1,
   })
 
-  drawAlignedText(page, `${t('common.pdf.billedTo')}: ${payload.legalName} (${payload.companyName})`, {
-    x: isRtl ? width - margin - 12 : margin + 12,
-    y: y - 14,
-    font,
-    size: 10,
-    color: ink,
-    align: primaryAlign,
-    baseDirection: baseDir,
-  })
+  drawAlignedText(
+    page,
+    `${t('common.pdf.billedTo')}: ${payload.legalName} (${payload.companyName})`,
+    {
+      x: isRtl ? width - margin - 12 : margin + 12,
+      y: y - 14,
+      font,
+      size: 10,
+      color: ink,
+      align: primaryAlign,
+      baseDirection: baseDir,
+    },
+  )
 
   const billingContactLine = `${t('common.pdf.billingEmail')}: ${payload.billingEmail}${
     payload.taxId ? `   |   ${t('common.pdf.taxId')}: ${payload.taxId}` : ''
@@ -365,12 +375,32 @@ export async function generateInvoicePdfBytes(payload: InvoicePdfPayload): Promi
 
   // Totals block
   const summaryRows: Array<{ label: string; value: string; bold?: boolean }> = [
-    { label: t('common.pdf.subtotal'), value: formatCurrency(payload.subtotalAmount, payload.currencyCode, locale) },
-    { label: t('common.pdf.discounts'), value: `-${formatCurrency(payload.discountAmount, payload.currencyCode, locale)}` },
-    { label: t('common.pdf.taxes'), value: formatCurrency(payload.taxAmount, payload.currencyCode, locale) },
-    { label: t('common.pdf.total'), value: formatCurrency(payload.totalAmount, payload.currencyCode, locale), bold: true },
-    { label: t('common.pdf.paid'), value: formatCurrency(payload.amountPaid, payload.currencyCode, locale) },
-    { label: t('common.pdf.amountDue'), value: formatCurrency(payload.amountDue, payload.currencyCode, locale), bold: true },
+    {
+      label: t('common.pdf.subtotal'),
+      value: formatCurrency(payload.subtotalAmount, payload.currencyCode, locale),
+    },
+    {
+      label: t('common.pdf.discounts'),
+      value: `-${formatCurrency(payload.discountAmount, payload.currencyCode, locale)}`,
+    },
+    {
+      label: t('common.pdf.taxes'),
+      value: formatCurrency(payload.taxAmount, payload.currencyCode, locale),
+    },
+    {
+      label: t('common.pdf.total'),
+      value: formatCurrency(payload.totalAmount, payload.currencyCode, locale),
+      bold: true,
+    },
+    {
+      label: t('common.pdf.paid'),
+      value: formatCurrency(payload.amountPaid, payload.currencyCode, locale),
+    },
+    {
+      label: t('common.pdf.amountDue'),
+      value: formatCurrency(payload.amountDue, payload.currencyCode, locale),
+      bold: true,
+    },
   ]
 
   const labelAnchorX = isRtl ? width - margin : width - margin - 160

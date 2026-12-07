@@ -31,7 +31,7 @@ import {
 import { resolveServerLocale } from '@/i18n/locale.server'
 import { AppError } from '@/server/middleware/error'
 import { requestContextMiddleware } from '@/server/middleware/request-context'
-import { createSupabaseAdminClient, type BluewaveSupabaseClient } from '@/server/supabase'
+import { type BluewaveSupabaseClient, createSupabaseAdminClient } from '@/server/supabase'
 import type { UiLocale } from '@/stores/ui-store'
 import type {
   Json,
@@ -85,8 +85,7 @@ const DEFAULT_SITE_CONFIG: PublicSiteConfigDTO = {
 
 const DEFAULT_SHIPPING_HIGHLIGHT_AR: PublicShippingHighlightDTO = {
   title: 'محرك الشحن والتوصيل المدمج',
-  subtitle:
-    'توزيع أوردرات، ربط مع شركات الشحن، تتبع لايف، ومحاسبة شحنات واضحة مدمجة جوا نظامك.',
+  subtitle: 'توزيع أوردرات، ربط مع شركات الشحن، تتبع لايف، ومحاسبة شحنات واضحة مدمجة جوا نظامك.',
   highlights: [
     'توزيع أوتوماتيك للمناديب وتوجيه خطوط السير',
     'متابعة لحظية لطلبات التتبع وحالة التوصيل',
@@ -156,8 +155,7 @@ const SERVICE_AR_FALLBACKS: Record<
   },
   custom_erp_integrations: {
     title: 'ربط مخصص مع الـ ERP والمحاسبة',
-    shortDescription:
-      'وصّل بوابات الدفع والمتاجر الإلكترونية وهيئة الضرائب عبر APIs محكومة.',
+    shortDescription: 'وصّل بوابات الدفع والمتاجر الإلكترونية وهيئة الضرائب عبر APIs محكومة.',
     detailedDescription:
       'وسّع منظومة BlueWave Tech واربُطها بالأنظمة اللي بتستخدمها حالياً عن طريق webhooks آمنة ومزامنة دورية للمخزون والقيود.',
     deliverables: [
@@ -455,7 +453,12 @@ function mapPlanRow(
   const rawAddons = asArray<PublicPlanAddonJson>(row.addons)
 
   const fallbackPlanName = translatePlanField(locale, row.code, 'name', row.name)
-  const fallbackPlanDesc = translatePlanField(locale, row.code, 'description', row.description ?? '')
+  const fallbackPlanDesc = translatePlanField(
+    locale,
+    row.code,
+    'description',
+    row.description ?? '',
+  )
   const planName =
     locale === 'ar'
       ? resolveLocalizedText(locale, fallbackPlanName, row.translations, 'name')
@@ -561,7 +564,10 @@ async function fetchPublicSiteConfig(locale: UiLocale = 'en'): Promise<PublicSit
   }
 
   const arTranslations =
-    locale === 'ar' && data.translations && typeof data.translations === 'object' && !Array.isArray(data.translations)
+    locale === 'ar' &&
+    data.translations &&
+    typeof data.translations === 'object' &&
+    !Array.isArray(data.translations)
       ? (data.translations as Record<string, unknown>).ar
       : null
   const shippingRaw =
@@ -633,7 +639,12 @@ async function fetchPublicSiteConfig(locale: UiLocale = 'en'): Promise<PublicSit
         : data.seo_title,
     seoDescription:
       locale === 'ar'
-        ? resolveLocalizedText(locale, fallback.seoDescription, data.translations, 'seo_description')
+        ? resolveLocalizedText(
+            locale,
+            fallback.seoDescription,
+            data.translations,
+            'seo_description',
+          )
         : data.seo_description,
     showPublicCustomers: data.show_public_customers,
   }
@@ -667,12 +678,7 @@ async function fetchPublicServices(locale: UiLocale = 'en'): Promise<PublicServi
       code: row.code,
       title:
         locale === 'ar'
-          ? resolveLocalizedText(
-              locale,
-              arFallback?.title ?? row.title,
-              row.translations,
-              'title',
-            )
+          ? resolveLocalizedText(locale, arFallback?.title ?? row.title, row.translations, 'title')
           : row.title,
       slug: row.slug,
       shortDescription:

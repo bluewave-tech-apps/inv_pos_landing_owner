@@ -138,9 +138,7 @@ export async function listPaymentsHandler(ctx: StaffActionContext): Promise<{
   return {
     items: (payRes.data ?? []).map((p) => {
       const tenant = Array.isArray(p.tenants) ? p.tenants[0] : p.tenants
-      const prov = Array.isArray(p.payment_providers)
-        ? p.payment_providers[0]
-        : p.payment_providers
+      const prov = Array.isArray(p.payment_providers) ? p.payment_providers[0] : p.payment_providers
       const meth = Array.isArray(p.payment_methods) ? p.payment_methods[0] : p.payment_methods
       return {
         id: p.id,
@@ -282,7 +280,11 @@ async function applyAllocationInternal(
   const admin = createSupabaseAdminClient()
 
   const [{ data: pay }, { data: inv }] = await Promise.all([
-    admin.from('payments').select('id, amount, allocated_amount, currency_code').eq('id', paymentId).single(),
+    admin
+      .from('payments')
+      .select('id, amount, allocated_amount, currency_code')
+      .eq('id', paymentId)
+      .single(),
     admin
       .from('invoices')
       .select('id, total_amount, amount_paid, amount_due, currency_code, status, finalized_at')

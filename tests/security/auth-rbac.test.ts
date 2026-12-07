@@ -59,10 +59,14 @@ function createAuthedClient(accessToken: string) {
 }
 
 async function signInAndGetToken(email: string): Promise<string> {
-  const client = createClient<Database, 'bluewave_core'>(env.VITE_SUPABASE_URL, env.supabaseAnonKey, {
-    db: { schema: 'bluewave_core' },
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const client = createClient<Database, 'bluewave_core'>(
+    env.VITE_SUPABASE_URL,
+    env.supabaseAnonKey,
+    {
+      db: { schema: 'bluewave_core' },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  )
   const { data, error } = await client.auth.signInWithPassword({ email, password: PASSWORD })
   if (error || !data.session?.access_token) {
     throw new Error(`Failed to sign in test user ${email}: ${error?.message}`)
@@ -276,7 +280,10 @@ describe('US3 internal platform auth, identity separation & RBAC enforcement (T0
     })
 
     // Postgres RLS check via authenticated app_owner client
-    const { data: auditRows } = await appOwnerClient.from('platform_audit_logs').select('id').limit(5)
+    const { data: auditRows } = await appOwnerClient
+      .from('platform_audit_logs')
+      .select('id')
+      .limit(5)
     expect(auditRows ?? []).toHaveLength(0)
 
     const { data: rlsApprove } = await appOwnerClient.rpc('has_platform_permission', {
@@ -451,10 +458,12 @@ describe('US3 internal platform auth, identity separation & RBAC enforcement (T0
       },
     )
 
-    const { data: signInData, error: signInErr } = await defaultAdminClient.auth.signInWithPassword({
-      email: 'admin@bluewavetech.io',
-      password: 'BlueWaveAdmin!2026',
-    })
+    const { data: signInData, error: signInErr } = await defaultAdminClient.auth.signInWithPassword(
+      {
+        email: 'admin@bluewavetech.io',
+        password: 'BlueWaveAdmin!2026',
+      },
+    )
     expect(signInErr).toBeNull()
     expect(signInData.user?.email).toBe('admin@bluewavetech.io')
 

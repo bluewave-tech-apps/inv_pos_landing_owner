@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Building2, ExternalLink, Plus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -40,6 +40,7 @@ function TenantsDirectoryPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.TENANTS_CREATE)
+  const idPrefix = useId()
 
   const [createOpen, setCreateOpen] = useState(false)
   const [companyName, setCompanyName] = useState('')
@@ -118,7 +119,9 @@ function TenantsDirectoryPage() {
         ) : row.original.isPublicReference ? (
           <Badge variant="secondary">{t('admin.tenants.showcaseApproved')}</Badge>
         ) : (
-          <span className="text-xs text-muted-foreground">{t('admin.tenants.showcasePrivate')}</span>
+          <span className="text-xs text-muted-foreground">
+            {t('admin.tenants.showcasePrivate')}
+          </span>
         ),
     },
     {
@@ -176,21 +179,44 @@ function TenantsDirectoryPage() {
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.tenants.companyName')}</label>
-              <Input value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+              <label htmlFor={`${idPrefix}-company-name`} className="text-xs font-medium">
+                {t('admin.tenants.companyName')}
+              </label>
+              <Input
+                id={`${idPrefix}-company-name`}
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.tenants.orgEmail')}</label>
-              <Input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label htmlFor={`${idPrefix}-org-email`} className="text-xs font-medium">
+                {t('admin.tenants.orgEmail')}
+              </label>
+              <Input
+                id={`${idPrefix}-org-email`}
+                type="email"
+                dir="ltr"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.tenants.ownerName')}</label>
-                <Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+                <label htmlFor={`${idPrefix}-owner-name`} className="text-xs font-medium">
+                  {t('admin.tenants.ownerName')}
+                </label>
+                <Input
+                  id={`${idPrefix}-owner-name`}
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.tenants.ownerEmail')}</label>
+                <label htmlFor={`${idPrefix}-owner-email`} className="text-xs font-medium">
+                  {t('admin.tenants.ownerEmail')}
+                </label>
                 <Input
+                  id={`${idPrefix}-owner-email`}
                   type="email"
                   dir="ltr"
                   value={ownerEmail}
@@ -200,8 +226,11 @@ function TenantsDirectoryPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.tenants.deploymentMode')}</label>
+              <label htmlFor={`${idPrefix}-deployment-mode`} className="text-xs font-medium">
+                {t('admin.tenants.deploymentMode')}
+              </label>
               <select
+                id={`${idPrefix}-deployment-mode`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={deploymentMode}
                 onChange={(e) => setDeploymentMode(e.target.value as DeploymentMode)}

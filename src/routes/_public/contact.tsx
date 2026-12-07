@@ -36,8 +36,7 @@ export const Route = createFileRoute('/_public/contact')({
   },
   head: ({ loaderData }) => {
     const locale = loaderData?.locale ?? DEFAULT_LOCALE
-    const brandName =
-      loaderData?.siteSettings.brandName ?? translate(locale, 'common.brand.name')
+    const brandName = loaderData?.siteSettings.brandName ?? translate(locale, 'common.brand.name')
     return {
       meta: [
         { title: translate(locale, 'public.seo.contactTitle', { brandName }) },
@@ -113,7 +112,9 @@ function ContactPage() {
           </div>
 
           <div className="rounded-xl border bg-muted/40 p-5">
-            <p className="text-sm font-semibold text-foreground">{t('public.contact.readyTitle')}</p>
+            <p className="text-sm font-semibold text-foreground">
+              {t('public.contact.readyTitle')}
+            </p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {t('public.contact.readyBody')}
             </p>

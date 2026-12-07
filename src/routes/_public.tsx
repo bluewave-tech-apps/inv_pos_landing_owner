@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Outlet } from '@tanstack/react-router'
 import { PublicShell } from '@/components/blocks/public-shell'
 import { getPublicServicesAndAbout } from '@/server/functions/public'
 

@@ -1,4 +1,3 @@
-import { createContext, useContext, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
@@ -14,6 +13,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  type LucideIcon,
   MessageSquare,
   Package,
   PanelLeftClose,
@@ -23,8 +23,8 @@ import {
   Shield,
   Sliders,
   Users,
-  type LucideIcon,
 } from 'lucide-react'
+import { createContext, type ReactNode, useContext } from 'react'
 import { LanguageSwitcher } from '@/components/blocks/language-switcher'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -36,12 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {
-  translateModuleName,
-  translateRoleName,
-  translateScreenTitle,
-  useI18n,
-} from '@/i18n'
+import { translateModuleName, translateRoleName, translateScreenTitle, useI18n } from '@/i18n'
 import { hasPermission } from '@/lib/permissions'
 import { logoutPlatformUser } from '@/server/functions/auth'
 import { useUiStore } from '@/stores/ui-store'
@@ -116,7 +111,8 @@ export function AdminShell({ session, children }: AdminShellProps) {
   const grouped = groupScreensByModule(session.sidebarScreens)
   const activeScreen = session.sidebarScreens.find(
     (s) =>
-      pathname === s.routePath || (s.routePath !== '/admin' && pathname.startsWith(`${s.routePath}/`)),
+      pathname === s.routePath ||
+      (s.routePath !== '/admin' && pathname.startsWith(`${s.routePath}/`)),
   )
 
   async function handleLogout() {
@@ -151,9 +147,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
               size="icon"
               onClick={toggleSidebar}
               aria-label={
-                sidebarCollapsed
-                  ? t('admin.shell.expandSidebar')
-                  : t('admin.shell.collapseSidebar')
+                sidebarCollapsed ? t('admin.shell.expandSidebar') : t('admin.shell.collapseSidebar')
               }
             >
               {sidebarCollapsed ? (
@@ -164,7 +158,10 @@ export function AdminShell({ session, children }: AdminShellProps) {
             </Button>
           </div>
 
-          <nav aria-label={t('admin.shell.navAria')} className="flex-1 space-y-4 overflow-y-auto p-2.5">
+          <nav
+            aria-label={t('admin.shell.navAria')}
+            className="flex-1 space-y-4 overflow-y-auto p-2.5"
+          >
             {grouped.map((group) => {
               const Icon = MODULE_ICONS[group.moduleCode] ?? Layers
               const moduleLabel = translateModuleName(locale, group.moduleCode, group.moduleName)

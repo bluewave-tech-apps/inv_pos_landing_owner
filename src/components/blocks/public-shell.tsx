@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, Layers, Menu } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { LanguageSwitcher } from '@/components/blocks/language-switcher'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,7 +45,10 @@ export function PublicShell({ siteSettings, children }: PublicShellProps) {
               <span>{siteSettings.brandName}</span>
             </Link>
 
-            <nav aria-label={t('public.nav.primaryNavLabel')} className="hidden items-center gap-6 md:flex">
+            <nav
+              aria-label={t('public.nav.primaryNavLabel')}
+              className="hidden items-center gap-6 md:flex"
+            >
               {navLinks.map((item) => (
                 <Link
                   key={item.to}

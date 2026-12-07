@@ -48,8 +48,7 @@ export const arAdmin: Messages['admin'] = {
   tenants: {
     metaTitle: 'دليل الشركات والعملاء | BlueWave',
     title: 'دليل الشركات (Tenants)',
-    subtitle:
-      'أدر بيانات الشركات، حالات التشغيل، طرق النشر، خطوات التأسيس، وخصوصية العرض العام.',
+    subtitle: 'أدر بيانات الشركات، حالات التشغيل، طرق النشر، خطوات التأسيس، وخصوصية العرض العام.',
     newTenant: 'إضافة شركة جديدة',
     searchPlaceholder: 'ابحث بكود الشركة، الاسم، أو الإيميل...',
     colCode: 'كود الشركة',
@@ -63,8 +62,7 @@ export const arAdmin: Messages['admin'] = {
     showcaseApproved: 'معتمد للعرض',
     showcasePrivate: 'خاص',
     createDialogTitle: 'تأسيس شركة جديدة',
-    createDialogDesc:
-      'أنشئ سجل شركة في لوحة التحكم مع خطوات التأسيس الافتراضية ومتابعة النشر.',
+    createDialogDesc: 'أنشئ سجل شركة في لوحة التحكم مع خطوات التأسيس الافتراضية ومتابعة النشر.',
     companyName: 'اسم الشركة',
     orgEmail: 'إيميل الشركة',
     ownerName: 'اسم المالك الرئيسي',
@@ -602,7 +600,8 @@ export const arAdmin: Messages['admin'] = {
     toastRecordError: 'مقدرناش نسجّل الدفعة.',
     detailMetaTitle: '{{number}} | لوحة تحكم BlueWave',
     backToList: 'ارجع للمدفوعات',
-    summaryLine: '{{company}} ({{code}}) · المبلغ {{amount}} · الموزع {{allocated}} · المرتجع {{refunded}}',
+    summaryLine:
+      '{{company}} ({{code}}) · المبلغ {{amount}} · الموزع {{allocated}} · المرتجع {{refunded}}',
     issueRefund: 'إصدار استرداد (Refund)',
     allocationsTitle: 'توزيع الدفعة على الفواتير',
     noAllocations: 'الدفعة لسه ماتوزعتش على أي فاتورة.',
@@ -636,7 +635,8 @@ export const arAdmin: Messages['admin'] = {
     metricMeta: '{{code}} · الوحدة: {{unit}} ({{method}})',
     searchPlaceholder: 'ابحث في الاستهلاك باسم الشركة...',
     emptyTitle: 'مفيش استهلاك محسوب لسه',
-    emptyDescription: 'أحداث الشحن والتتبع اللي بتوصل هتظهر أرصدة الاستهلاك والزيادات هنا أوتوماتيك.',
+    emptyDescription:
+      'أحداث الشحن والتتبع اللي بتوصل هتظهر أرصدة الاستهلاك والزيادات هنا أوتوماتيك.',
     colTenant: 'الشركة',
     colMetric: 'المقياس',
     colConsumed: 'المستهلك',

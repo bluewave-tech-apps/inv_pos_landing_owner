@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Receipt } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -26,6 +26,7 @@ function TenantUsagePage() {
   const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.USAGE_MANAGE)
   const canInvoice = useStaffPermission(PERMISSIONS.INVOICES_CREATE)
+  const idPrefix = useId()
 
   const [metricId, setMetricId] = useState(usage.metrics[0]?.id ?? '')
   const [hardLimit, setHardLimit] = useState('')
@@ -90,7 +91,12 @@ function TenantUsagePage() {
           <p className="text-xs text-muted-foreground">{t('admin.tenants.usageView.subtitle')}</p>
         </div>
         {canInvoice ? (
-          <Button size="sm" variant="outline" disabled={busy} onClick={handleGenerateOverageInvoice}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={handleGenerateOverageInvoice}
+          >
             <Receipt className="me-1.5 size-3.5" aria-hidden="true" />
             {t('admin.tenants.usageView.billOverages')}
           </Button>
@@ -165,7 +171,9 @@ function TenantUsagePage() {
           <h3 className="text-sm font-semibold">{t('admin.tenants.usageView.hardLimitTitle')}</h3>
           <div className="flex flex-wrap items-end gap-3">
             <label className="space-y-1">
-              <span className="text-xs font-medium">{t('admin.tenants.usageView.metricLabel')}</span>
+              <span className="text-xs font-medium">
+                {t('admin.tenants.usageView.metricLabel')}
+              </span>
               <select
                 value={metricId}
                 onChange={(e) => setMetricId(e.target.value)}
@@ -194,11 +202,12 @@ function TenantUsagePage() {
                 <option value="notify_only">{t('admin.tenants.usageView.modeNotifyOnly')}</option>
               </select>
             </label>
-            <label className="space-y-1">
+            <label htmlFor={`${idPrefix}-hard-limit`} className="space-y-1">
               <span className="text-xs font-medium">
                 {t('admin.tenants.usageView.hardLimitLabel')}
               </span>
               <Input
+                id={`${idPrefix}-hard-limit`}
                 type="number"
                 min="0"
                 value={hardLimit}

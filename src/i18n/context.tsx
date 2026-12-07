@@ -1,18 +1,18 @@
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from 'react'
-import { useUiStore, type UiDirection, type UiLocale } from '@/stores/ui-store'
+import { type UiDirection, type UiLocale, useUiStore } from '@/stores/ui-store'
 import {
   DEFAULT_LOCALE,
+  getDirection,
   LOCALE_COOKIE_MAX_AGE,
   LOCALE_COOKIE_NAME,
-  getDirection,
   normalizeLocale,
 } from './config'
 import { setLocalePreference } from './server'
@@ -84,10 +84,7 @@ export function I18nProvider({
     [normalizedInitial, onLocaleChanged, storeSetLocale],
   )
 
-  const t = useCallback<TranslateFn>(
-    (key, params) => translate(locale, key, params),
-    [locale],
-  )
+  const t = useCallback<TranslateFn>((key, params) => translate(locale, key, params), [locale])
 
   const dir = getDirection(locale)
 

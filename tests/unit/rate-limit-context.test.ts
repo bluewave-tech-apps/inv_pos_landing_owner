@@ -3,17 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RateLimitError } from '@/server/middleware/error'
 import { rateLimitMiddleware } from '@/server/middleware/rate-limit'
 import {
-  MAX_SLIDING_WINDOW_ENTRIES,
   checkSlidingWindowRateLimit,
   getRateLimitStoreSize,
+  MAX_SLIDING_WINDOW_ENTRIES,
   pruneExpiredRateLimits,
   resetRateLimitsForTest,
 } from '@/server/middleware/rate-limit.server'
 import { requestContextMiddleware } from '@/server/middleware/request-context'
 import {
   normalizeIpAddress,
-  resolveCorrelationId,
   type RequestContextData,
+  resolveCorrelationId,
 } from '@/server/middleware/request-context.server'
 
 const serverMocks = vi.hoisted(() => ({

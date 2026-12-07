@@ -17,14 +17,14 @@ declare module 'arabic-persian-reshaper' {
 
 declare module 'bidi-js' {
   interface BidiInstance {
-    getEmbeddingLevels: (text: string, direction?: 'ltr' | 'rtl' | 'auto') => {
+    getEmbeddingLevels: (
+      text: string,
+      direction?: 'ltr' | 'rtl' | 'auto',
+    ) => {
       paragraphs: Array<{ level: number; start: number; end: number }>
       levels: Uint8Array
     }
-    getReorderedIndices: (
-      text: string,
-      embeddingLevels: { levels: Uint8Array },
-    ) => number[]
+    getReorderedIndices: (text: string, embeddingLevels: { levels: Uint8Array }) => number[]
     getMirroredCharactersMap: (
       text: string,
       embeddingLevels: { levels: Uint8Array },

@@ -9,7 +9,9 @@ import type {
   VerifiedWebhookEvent,
 } from './adapter'
 
-function parseStripeSignatureHeader(header: string): { timestamp: string; signatures: string[] } | null {
+function parseStripeSignatureHeader(
+  header: string,
+): { timestamp: string; signatures: string[] } | null {
   const parts = header.split(',').map((p) => p.trim())
   let timestamp = ''
   const signatures: string[] = []
@@ -173,8 +175,7 @@ export class StripePaymentAdapter implements PaymentProviderAdapter {
     }
 
     const rawAmount = obj.amount_received ?? obj.amount
-    const decimalAmount =
-      typeof rawAmount === 'number' ? (rawAmount / 100).toFixed(4) : null
+    const decimalAmount = typeof rawAmount === 'number' ? (rawAmount / 100).toFixed(4) : null
 
     return {
       externalEventId: evt.id,

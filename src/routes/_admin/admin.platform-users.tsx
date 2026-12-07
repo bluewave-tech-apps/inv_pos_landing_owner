@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus, UserCog } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -17,13 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import {
-  DEFAULT_LOCALE,
-  translate,
-  translateRoleName,
-  translateStatus,
-  useI18n,
-} from '@/i18n'
+import { DEFAULT_LOCALE, translate, translateRoleName, translateStatus, useI18n } from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { inviteOrUpdatePlatformUser, listPlatformUsers } from '@/server/functions/rbac'
@@ -35,7 +29,9 @@ export const Route = createFileRoute('/_admin/admin/platform-users')({
     return { ...res, locale: context.locale }
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.platformUsers.metaTitle') }],
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.platformUsers.metaTitle') },
+    ],
   }),
   component: PlatformUsersPage,
 })
@@ -45,6 +41,7 @@ function PlatformUsersPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.PLATFORM_USERS_MANAGE)
+  const idPrefix = useId()
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<PlatformUserListItem | null>(null)
@@ -212,12 +209,21 @@ function PlatformUsersPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">{t('admin.platformUsers.fullName')}</label>
-              <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              <label htmlFor={`${idPrefix}-full-name`} className="text-sm font-medium">
+                {t('admin.platformUsers.fullName')}
+              </label>
+              <Input
+                id={`${idPrefix}-full-name`}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">{t('admin.platformUsers.staffEmail')}</label>
+              <label htmlFor={`${idPrefix}-staff-email`} className="text-sm font-medium">
+                {t('admin.platformUsers.staffEmail')}
+              </label>
               <Input
+                id={`${idPrefix}-staff-email`}
                 type="email"
                 dir="ltr"
                 disabled={Boolean(editing)}
@@ -227,10 +233,11 @@ function PlatformUsersPage() {
             </div>
             {!editing ? (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
+                <label htmlFor={`${idPrefix}-temp-password`} className="text-sm font-medium">
                   {t('admin.platformUsers.initialPassword')}
                 </label>
                 <Input
+                  id={`${idPrefix}-temp-password`}
                   type="password"
                   dir="ltr"
                   value={tempPassword}
@@ -245,8 +252,11 @@ function PlatformUsersPage() {
             ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.platformUsers.status')}</label>
+                <label htmlFor={`${idPrefix}-status`} className="text-sm font-medium">
+                  {t('admin.platformUsers.status')}
+                </label>
                 <select
+                  id={`${idPrefix}-status`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as typeof status)}

@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ExternalLink, Gauge, PackagePlus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -15,12 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import {
-  DEFAULT_LOCALE,
-  translate,
-  translateUsageMetricField,
-  useI18n,
-} from '@/i18n'
+import { DEFAULT_LOCALE, translate, translateUsageMetricField, useI18n } from '@/i18n'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { grantUsagePackage, listUsageSummary } from '@/server/functions/usage'
@@ -42,6 +37,7 @@ function AdminUsageOverviewPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canAdjust = useStaffPermission(PERMISSIONS.USAGE_ADJUST)
+  const idPrefix = useId()
 
   const [pkgOpen, setPkgOpen] = useState(false)
   const [tenantId, setTenantId] = useState(data.tenants[0]?.id ?? '')
@@ -95,7 +91,12 @@ function AdminUsageOverviewPage() {
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium">
-            {translateUsageMetricField(locale, row.original.metricCode, 'name', row.original.metricName)}
+            {translateUsageMetricField(
+              locale,
+              row.original.metricCode,
+              'name',
+              row.original.metricName,
+            )}
           </p>
           <p className="font-mono text-xs text-muted-foreground">{row.original.metricCode}</p>
         </div>
@@ -125,7 +126,8 @@ function AdminUsageOverviewPage() {
       header: t('admin.usage.colOverage'),
       cell: ({ row }) => (
         <span className="font-mono text-xs tabular-nums">
-          {row.original.overageQuantity} ({formatCurrency(row.original.overageAmount, 'USD', locale)})
+          {row.original.overageQuantity} (
+          {formatCurrency(row.original.overageAmount, 'USD', locale)})
         </span>
       ),
     },
@@ -240,23 +242,29 @@ function AdminUsageOverviewPage() {
                 ))}
               </select>
             </label>
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-package-name`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.usage.packageName')}</span>
-              <Input value={packageName} onChange={(e) => setPackageName(e.target.value)} />
+              <Input
+                id={`${idPrefix}-package-name`}
+                value={packageName}
+                onChange={(e) => setPackageName(e.target.value)}
+              />
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-purchased-units`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.usage.purchasedUnits')}</span>
                 <Input
+                  id={`${idPrefix}-purchased-units`}
                   type="number"
                   min="1"
                   value={purchasedUnits}
                   onChange={(e) => setPurchasedUnits(e.target.value)}
                 />
               </label>
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-price-paid`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.usage.pricePaidUsd')}</span>
                 <Input
+                  id={`${idPrefix}-price-paid`}
                   type="number"
                   min="0"
                   step="0.01"

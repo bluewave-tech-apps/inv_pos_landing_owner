@@ -111,7 +111,15 @@ export const createDraftInvoiceSchema = z.object({
     .array(
       z.object({
         lineType: z
-          .enum(['subscription', 'addon', 'usage', 'one_time', 'discount', 'proration', 'adjustment'])
+          .enum([
+            'subscription',
+            'addon',
+            'usage',
+            'one_time',
+            'discount',
+            'proration',
+            'adjustment',
+          ])
           .default('one_time'),
         description: z.string().trim().min(2).max(240),
         quantity: z.number().positive(),
@@ -191,7 +199,13 @@ export async function listInvoicesHandler(
   items: AdminInvoiceListItem[]
   tenants: Array<{ id: string; tenantCode: string; companyName: string }>
   taxRates: Array<{ id: string; code: string; name: string; ratePercent: number }>
-  coupons: Array<{ id: string; code: string; name: string; discountType: string; discountValue: number }>
+  coupons: Array<{
+    id: string
+    code: string
+    name: string
+    discountType: string
+    discountValue: number
+  }>
 }> {
   requireStaffPermission(ctx, PERMISSIONS.INVOICES_VIEW)
   const admin = createSupabaseAdminClient()
@@ -212,7 +226,11 @@ export async function listInvoicesHandler(
       .select('id, tenant_code, company_name')
       .is('deleted_at', null)
       .order('company_name'),
-    admin.from('tax_rates').select('id, code, name, rate_percent').eq('is_active', true).order('code'),
+    admin
+      .from('tax_rates')
+      .select('id, code, name, rate_percent')
+      .eq('is_active', true)
+      .order('code'),
     admin
       .from('coupons')
       .select('id, code, name, discount_type, discount_value')
@@ -281,9 +299,7 @@ export async function getInvoiceDetailHandler(
 
   const { data: inv, error } = await admin
     .from('invoices')
-    .select(
-      '*, tenants(tenant_code, company_name, legal_name, email, tax_registration_number)',
-    )
+    .select('*, tenants(tenant_code, company_name, legal_name, email, tax_registration_number)')
     .eq('id', invoiceId)
     .maybeSingle()
 
@@ -413,7 +429,9 @@ export async function createDraftInvoiceHandler(
   if (input.couponCode) {
     const { data: cp } = await admin
       .from('coupons')
-      .select('id, discount_type, discount_value, redeemed_count, max_redemptions, is_active, valid_from, valid_until')
+      .select(
+        'id, discount_type, discount_value, redeemed_count, max_redemptions, is_active, valid_from, valid_until',
+      )
       .eq('code', input.couponCode)
       .eq('is_active', true)
       .maybeSingle()
@@ -431,8 +449,12 @@ export async function createDraftInvoiceHandler(
     }
   }
 
-  let taxRateInput: { taxRateId: string; taxName: string; ratePercent: number; isInclusive: boolean } | null =
-    null
+  let taxRateInput: {
+    taxRateId: string
+    taxName: string
+    ratePercent: number
+    isInclusive: boolean
+  } | null = null
   if (input.taxRateId) {
     const { data: tr } = await admin
       .from('tax_rates')
@@ -499,7 +521,8 @@ export async function createDraftInvoiceHandler(
   }))
 
   // Record explicit discount line for coupon if applied so finalize_invoice preserves exact coupon discount
-  const couponDiscountAmt = computed.discountAmount - computed.lines.reduce((s, l) => s + l.discountAmount, 0)
+  const couponDiscountAmt =
+    computed.discountAmount - computed.lines.reduce((s, l) => s + l.discountAmount, 0)
   if (couponRow && couponDiscountAmt > 0) {
     lineRows.push({
       invoice_id: invoice.id,
@@ -648,7 +671,9 @@ export async function voidInvoiceHandler(
 
   if (!inv) throw new NotFoundError('Invoice was not found.')
   if (Number(inv.amount_paid) > 0) {
-    throw new ValidationError('Paid or partially paid invoices cannot be voided; issue a credit note.')
+    throw new ValidationError(
+      'Paid or partially paid invoices cannot be voided; issue a credit note.',
+    )
   }
 
   const { error } = await admin
@@ -800,7 +825,9 @@ export async function generateAndCacheInvoicePdf(
 ): Promise<{ filename: string; bytes: Uint8Array }> {
   const detail = await getInvoiceDetailHandler(ctx, invoiceId)
   if (!detail.finalizedAt && !allowDraftPreview) {
-    throw new ValidationError('Official PDF is only available for finalized invoices (use ?preview=true for drafts).')
+    throw new ValidationError(
+      'Official PDF is only available for finalized invoices (use ?preview=true for drafts).',
+    )
   }
 
   const invoiceNumber = detail.invoiceNumber ?? `DRAFT-${detail.id.slice(0, 8).toUpperCase()}`

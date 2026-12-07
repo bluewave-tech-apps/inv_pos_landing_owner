@@ -80,7 +80,7 @@ After creating or selecting an Auth user in `auth.users` for platform administra
 pnpm install
 pnpm dev            # Starts TanStack Start dev server (PORT=3055 or 3000)
 pnpm typecheck      # tsc --noEmit
-pnpm lint           # ESLint / formatting checks
+pnpm lint           # Biome lint, formatting & import checks
 pnpm test           # Vitest unit & business logic suite
 pnpm test:integration # Vitest RBAC, idempotency, billing & RLS verification
 ```

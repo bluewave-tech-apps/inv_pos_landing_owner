@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, CheckCircle2, RotateCcw } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -40,7 +40,9 @@ export const Route = createFileRoute('/_admin/admin/payments/$paymentId')({
     meta: [
       {
         title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.payments.detailMetaTitle', {
-          number: loaderData?.paymentNumber ?? translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.payments.colNumber'),
+          number:
+            loaderData?.paymentNumber ??
+            translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.payments.colNumber'),
         }),
       },
     ],
@@ -54,6 +56,7 @@ function AdminPaymentDetailPage() {
   const { locale, t } = useI18n()
   const canReconcile = useStaffPermission(PERMISSIONS.PAYMENTS_RECONCILE)
   const canRefund = useStaffPermission(PERMISSIONS.PAYMENTS_REFUND)
+  const idPrefix = useId()
 
   const unallocated = Math.max(0, Number((payment.amount - payment.allocatedAmount).toFixed(4)))
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(payment.openInvoices[0]?.id ?? '')
@@ -127,8 +130,8 @@ function AdminPaymentDetailPage() {
             </h1>
             <StatusBadge status={payment.status} />
             <Badge variant="outline" className="font-mono text-xs">
-              {translatePaymentProvider(locale, payment.providerCode, payment.providerName)} &middot;{' '}
-              {translatePaymentMethod(locale, payment.methodCode)}
+              {translatePaymentProvider(locale, payment.providerCode, payment.providerName)}{' '}
+              &middot; {translatePaymentMethod(locale, payment.methodCode)}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -143,7 +146,12 @@ function AdminPaymentDetailPage() {
         </div>
 
         {canRefund && payment.refundedAmount < payment.amount ? (
-          <Button size="sm" variant="destructive" disabled={busy} onClick={() => setRefundOpen(true)}>
+          <Button
+            size="sm"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => setRefundOpen(true)}
+          >
             <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
             {t('admin.payments.issueRefund')}
           </Button>
@@ -255,16 +263,21 @@ function AdminPaymentDetailPage() {
             <DialogTitle>{t('admin.payments.refundModalTitle')}</DialogTitle>
             <DialogDescription>
               {t('admin.payments.refundModalDesc', {
-                provider: translatePaymentProvider(locale, payment.providerCode, payment.providerName),
+                provider: translatePaymentProvider(
+                  locale,
+                  payment.providerCode,
+                  payment.providerName,
+                ),
               })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-refund-amount`} className="block space-y-1">
               <span className="text-xs font-medium">
                 {t('admin.payments.refundAmountLabel', { currency: payment.currencyCode })}
               </span>
               <Input
+                id={`${idPrefix}-refund-amount`}
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -272,9 +285,13 @@ function AdminPaymentDetailPage() {
                 onChange={(e) => setRefundAmount(e.target.value)}
               />
             </label>
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-refund-reason`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.payments.reason')}</span>
-              <Input value={refundReason} onChange={(e) => setRefundReason(e.target.value)} />
+              <Input
+                id={`${idPrefix}-refund-reason`}
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+              />
             </label>
           </div>
           <DialogFooter>

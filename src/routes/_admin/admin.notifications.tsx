@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Bell, CheckCheck, Mail } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { usePlatformSession } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -17,7 +17,9 @@ export const Route = createFileRoute('/_admin/admin/notifications')({
     return { ...res, locale: context.locale }
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.notifications.metaTitle') }],
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.notifications.metaTitle') },
+    ],
   }),
   component: AdminNotificationsPage,
 })
@@ -36,7 +38,9 @@ function AdminNotificationsPage() {
     try {
       await markNotificationRead({ data: target })
       toast.success(
-        target === 'ALL' ? t('admin.notifications.toastMarkedAll') : t('admin.notifications.toastMarkedOne'),
+        target === 'ALL'
+          ? t('admin.notifications.toastMarkedAll')
+          : t('admin.notifications.toastMarkedOne'),
       )
       await router.invalidate()
     } catch (err) {
@@ -50,7 +54,9 @@ function AdminNotificationsPage() {
     <div className="space-y-6 text-start">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.notifications.title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('admin.notifications.title')}
+          </h1>
           <p className="text-sm text-muted-foreground">
             {t('admin.notifications.subtitle', { count: data.unreadCount })}
           </p>

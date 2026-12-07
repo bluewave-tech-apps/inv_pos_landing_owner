@@ -8,4 +8,4 @@ export const MESSAGES_BY_LOCALE: Record<UiLocale, Messages> = {
   ar: arMessages,
 }
 
-export { enMessages, arMessages }
+export { arMessages, enMessages }

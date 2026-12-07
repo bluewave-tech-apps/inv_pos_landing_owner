@@ -1,5 +1,5 @@
-import type { Database, Json, Tables, TablesInsert, TablesUpdate } from './database.types'
 import type { PermissionCode } from '@/lib/permissions'
+import type { Database, Json, Tables, TablesInsert, TablesUpdate } from './database.types'
 
 export type { Database, Json, Tables, TablesInsert, TablesUpdate }
 
@@ -30,15 +30,33 @@ export type PublicInquiryType =
   | 'technical'
   | 'custom_development'
 export type PublicInquiryStatus =
-  'new' | 'in_review' | 'responded' | 'qualified' | 'closed' | 'spam'
+  | 'new'
+  | 'in_review'
+  | 'responded'
+  | 'qualified'
+  | 'closed'
+  | 'spam'
 export type DeploymentMode = 'manual_pending' | 'shared_schema' | 'dedicated_db'
 export type ProductType = 'core_app' | 'integrated_suite' | 'addon_service' | 'shipping_platform'
 export type ProductStatus = 'draft' | 'published' | 'coming_soon' | 'maintenance' | 'discontinued'
 export type PlanStatus = 'draft' | 'published' | 'archived'
 export type SubscriptionStatus =
-  'incomplete' | 'trialing' | 'active' | 'past_due' | 'paused' | 'unpaid' | 'cancelled' | 'expired'
+  | 'incomplete'
+  | 'trialing'
+  | 'active'
+  | 'past_due'
+  | 'paused'
+  | 'unpaid'
+  | 'cancelled'
+  | 'expired'
 export type InvoiceStatus =
-  'draft' | 'open' | 'partially_paid' | 'paid' | 'overdue' | 'void' | 'uncollectible'
+  | 'draft'
+  | 'open'
+  | 'partially_paid'
+  | 'paid'
+  | 'overdue'
+  | 'void'
+  | 'uncollectible'
 export type InvoiceType = 'subscription' | 'renewal' | 'addon' | 'usage' | 'one_time' | 'adjustment'
 export type PaymentStatus =
   | 'pending'
@@ -49,12 +67,22 @@ export type PaymentStatus =
   | 'refunded'
   | 'cancelled'
 export type SupportTicketStatus =
-  'open' | 'assigned' | 'in_progress' | 'waiting_for_customer' | 'resolved' | 'closed'
+  | 'open'
+  | 'assigned'
+  | 'in_progress'
+  | 'waiting_for_customer'
+  | 'resolved'
+  | 'closed'
 
 export type InquiryStatus = 'new' | 'in_review' | 'responded' | 'qualified' | 'closed' | 'spam'
 
 export type PlatformRoleCode =
-  'sys_admin' | 'app_owner' | 'billing_manager' | 'support_agent' | 'sales_manager' | 'auditor'
+  | 'sys_admin'
+  | 'app_owner'
+  | 'billing_manager'
+  | 'support_agent'
+  | 'sales_manager'
+  | 'auditor'
 
 export interface PlatformRoleSummary {
   id: string

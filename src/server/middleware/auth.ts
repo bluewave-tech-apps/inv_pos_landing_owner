@@ -1,6 +1,6 @@
 import { createMiddleware } from '@tanstack/react-start'
-import { createSupabaseAdminClient } from '@/server/supabase'
 import type { PermissionCode } from '@/lib/permissions'
+import { createSupabaseAdminClient } from '@/server/supabase'
 import type { PlatformRoleSummary, PlatformUserStatus, PlatformUserWithRoles } from '@/types/domain'
 import { AuthenticationError, AuthorizationError } from './error'
 import { requestContextMiddleware } from './request-context'

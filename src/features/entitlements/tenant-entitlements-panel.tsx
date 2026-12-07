@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ShieldCheck, Sliders, XCircle } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -55,7 +55,9 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
       setOverrideLimit('')
       await queryClient.invalidateQueries({ queryKey: ['tenant-entitlements', tenantId] })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('admin.tenants.entitlements.toastGrantFailed'))
+      toast.error(
+        err instanceof Error ? err.message : t('admin.tenants.entitlements.toastGrantFailed'),
+      )
     } finally {
       setBusy(false)
     }
@@ -68,7 +70,9 @@ export function TenantEntitlementsPanel({ tenantId }: { tenantId: string }) {
       toast.success(t('admin.tenants.entitlements.toastRevoked'))
       await queryClient.invalidateQueries({ queryKey: ['tenant-entitlements', tenantId] })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('admin.tenants.entitlements.toastRevokeFailed'))
+      toast.error(
+        err instanceof Error ? err.message : t('admin.tenants.entitlements.toastRevokeFailed'),
+      )
     } finally {
       setBusy(false)
     }

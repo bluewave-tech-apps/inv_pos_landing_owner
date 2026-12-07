@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, CheckCircle2, Clock, Copy, KeyRound, ShieldAlert, XCircle } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -473,10 +473,7 @@ function RegistrationDetailPage() {
                   size="sm"
                   variant="outline"
                   onClick={() =>
-                    void copyText(
-                      t('admin.registrations.loginEmail'),
-                      provisionedCredentials.email,
-                    )
+                    void copyText(t('admin.registrations.loginEmail'), provisionedCredentials.email)
                   }
                 >
                   <Copy className="me-1 size-3.5" aria-hidden="true" />

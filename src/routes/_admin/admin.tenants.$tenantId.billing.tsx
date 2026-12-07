@@ -20,9 +20,7 @@ function TenantBillingPage() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-base font-semibold">{t('admin.tenants.billingView.title')}</h2>
-          <p className="text-xs text-muted-foreground">
-            {t('admin.tenants.billingView.subtitle')}
-          </p>
+          <p className="text-xs text-muted-foreground">{t('admin.tenants.billingView.subtitle')}</p>
         </div>
         <Button asChild size="sm" variant="outline">
           <Link to="/admin/invoices">{t('admin.tenants.billingView.openLedger')}</Link>

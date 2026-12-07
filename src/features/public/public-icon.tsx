@@ -1,4 +1,3 @@
-import type { SVGProps } from 'react'
 import {
   BarChart3,
   Building2,
@@ -14,6 +13,7 @@ import {
   Truck,
   Workflow,
 } from 'lucide-react'
+import type { SVGProps } from 'react'
 
 export interface PublicIconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name?: string | null

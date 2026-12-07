@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ExternalLink, Package, Plus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -48,6 +48,7 @@ function AdminProductsPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.PRODUCTS_CREATE)
+  const idPrefix = useId()
 
   const [createOpen, setCreateOpen] = useState(false)
   const [code, setCode] = useState('')
@@ -194,8 +195,11 @@ function AdminProductsPage() {
           <div className="space-y-3 py-2 text-start">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.products.code')}</label>
+                <label htmlFor={`${idPrefix}-code`} className="text-xs font-medium">
+                  {t('admin.products.code')}
+                </label>
                 <Input
+                  id={`${idPrefix}-code`}
                   dir="ltr"
                   placeholder="pos_enterprise"
                   value={code}
@@ -203,8 +207,11 @@ function AdminProductsPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.products.slug')}</label>
+                <label htmlFor={`${idPrefix}-slug`} className="text-xs font-medium">
+                  {t('admin.products.slug')}
+                </label>
                 <Input
+                  id={`${idPrefix}-slug`}
                   dir="ltr"
                   placeholder="pos-enterprise"
                   value={slug}
@@ -213,8 +220,11 @@ function AdminProductsPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.products.productName')}</label>
+              <label htmlFor={`${idPrefix}-product-name`} className="text-xs font-medium">
+                {t('admin.products.productName')}
+              </label>
               <Input
+                id={`${idPrefix}-product-name`}
                 placeholder="BlueWave POS Enterprise"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -222,8 +232,11 @@ function AdminProductsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.products.category')}</label>
+                <label htmlFor={`${idPrefix}-category`} className="text-xs font-medium">
+                  {t('admin.products.category')}
+                </label>
                 <select
+                  id={`${idPrefix}-category`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
@@ -237,8 +250,11 @@ function AdminProductsPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.products.type')}</label>
+                <label htmlFor={`${idPrefix}-type`} className="text-xs font-medium">
+                  {t('admin.products.type')}
+                </label>
                 <select
+                  id={`${idPrefix}-type`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={productType}
                   onChange={(e) => setProductType(e.target.value as ProductType)}
@@ -251,8 +267,11 @@ function AdminProductsPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.products.shortDesc')}</label>
+              <label htmlFor={`${idPrefix}-short-desc`} className="text-xs font-medium">
+                {t('admin.products.shortDesc')}
+              </label>
               <Textarea
+                id={`${idPrefix}-short-desc`}
                 rows={2}
                 value={shortDescription}
                 onChange={(e) => setShortDescription(e.target.value)}
@@ -260,8 +279,11 @@ function AdminProductsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.products.initialStatus')}</label>
+                <label htmlFor={`${idPrefix}-initial-status`} className="text-xs font-medium">
+                  {t('admin.products.initialStatus')}
+                </label>
                 <select
+                  id={`${idPrefix}-initial-status`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as ProductStatus)}

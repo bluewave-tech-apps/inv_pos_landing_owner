@@ -51,7 +51,9 @@ afterAll(async () => {
 
 describe('T098: Comprehensive PostgreSQL RLS Isolation, Anon Denial & Background Job Idempotency', () => {
   it('verifies ENABLE & FORCE ROW LEVEL SECURITY on 100% of bluewave_core base tables', async () => {
-    const tables = await sql<{ tablename: string; relrowsecurity: boolean; relforcerowsecurity: boolean }[]>`
+    const tables = await sql<
+      { tablename: string; relrowsecurity: boolean; relforcerowsecurity: boolean }[]
+    >`
       SELECT c.relname AS tablename, c.relrowsecurity, c.relforcerowsecurity
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -81,7 +83,12 @@ describe('T098: Comprehensive PostgreSQL RLS Isolation, Anon Denial & Background
           await tx.unsafe(`SELECT 1 FROM bluewave_core."${tablename}" LIMIT 1`)
         })
       } catch (err) {
-        if (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === '42501') {
+        if (
+          err &&
+          typeof err === 'object' &&
+          'code' in err &&
+          (err as { code: string }).code === '42501'
+        ) {
           denied = true
         }
       }

@@ -110,9 +110,7 @@ function ServicesPage() {
 
       <div className="surface-hairline mt-14 flex flex-col items-start justify-between gap-6 rounded-2xl bg-muted/50 p-8 text-start sm:flex-row sm:items-center">
         <div className="max-w-xl space-y-2">
-          <h2 className="text-xl font-semibold text-foreground">
-            {t('public.services.ctaTitle')}
-          </h2>
+          <h2 className="text-xl font-semibold text-foreground">{t('public.services.ctaTitle')}</h2>
           <p className="text-sm text-muted-foreground">{t('public.services.ctaSubtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

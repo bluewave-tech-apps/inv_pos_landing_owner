@@ -1,18 +1,12 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
-import {
-  DEFAULT_LOCALE,
-  translate,
-  translateInquiryType,
-  translateStatus,
-  useI18n,
-} from '@/i18n'
+import { DEFAULT_LOCALE, translate, translateInquiryType, translateStatus, useI18n } from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import { listInquiries, updateInquiryStatus } from '@/server/functions/inquiries'

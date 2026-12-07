@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ExternalLink, Layers, Plus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -39,6 +39,7 @@ function AdminPlansListPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.PLANS_CREATE)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState('')
@@ -177,8 +178,11 @@ function AdminPlansListPage() {
           <div className="space-y-3 py-2 text-start">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.code')}</label>
+                <label htmlFor={`${idPrefix}-code`} className="text-xs font-medium">
+                  {t('admin.plans.code')}
+                </label>
                 <Input
+                  id={`${idPrefix}-code`}
                   dir="ltr"
                   placeholder="scale"
                   value={code}
@@ -186,8 +190,11 @@ function AdminPlansListPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.slug')}</label>
+                <label htmlFor={`${idPrefix}-slug`} className="text-xs font-medium">
+                  {t('admin.plans.slug')}
+                </label>
                 <Input
+                  id={`${idPrefix}-slug`}
                   dir="ltr"
                   placeholder="scale"
                   value={slug}
@@ -196,8 +203,11 @@ function AdminPlansListPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.plans.planName')}</label>
+              <label htmlFor={`${idPrefix}-name`} className="text-xs font-medium">
+                {t('admin.plans.planName')}
+              </label>
               <Input
+                id={`${idPrefix}-name`}
                 placeholder="Scale Suite"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -205,8 +215,11 @@ function AdminPlansListPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.pricingModel')}</label>
+                <label htmlFor={`${idPrefix}-pricing-model`} className="text-xs font-medium">
+                  {t('admin.plans.pricingModel')}
+                </label>
                 <select
+                  id={`${idPrefix}-pricing-model`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={pricingModel}
                   onChange={(e) =>
@@ -230,8 +243,11 @@ function AdminPlansListPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.status')}</label>
+                <label htmlFor={`${idPrefix}-status`} className="text-xs font-medium">
+                  {t('admin.plans.status')}
+                </label>
                 <select
+                  id={`${idPrefix}-status`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as PlanStatus)}
@@ -244,16 +260,22 @@ function AdminPlansListPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.monthlyUsd')}</label>
+                <label htmlFor={`${idPrefix}-monthly-usd`} className="text-xs font-medium">
+                  {t('admin.plans.monthlyUsd')}
+                </label>
                 <Input
+                  id={`${idPrefix}-monthly-usd`}
                   type="number"
                   value={monthlyPriceUsd}
                   onChange={(e) => setMonthlyPriceUsd(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.plans.annualUsd')}</label>
+                <label htmlFor={`${idPrefix}-annual-usd`} className="text-xs font-medium">
+                  {t('admin.plans.annualUsd')}
+                </label>
                 <Input
+                  id={`${idPrefix}-annual-usd`}
                   type="number"
                   value={annualPriceUsd}
                   onChange={(e) => setAnnualPriceUsd(e.target.value)}

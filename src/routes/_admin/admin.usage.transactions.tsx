@@ -14,7 +14,14 @@ export const Route = createFileRoute('/_admin/admin/usage/transactions')({
     return { ...res, locale: context.locale }
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.usage.transactions.metaTitle') }],
+    meta: [
+      {
+        title: translate(
+          loaderData?.locale ?? DEFAULT_LOCALE,
+          'admin.usage.transactions.metaTitle',
+        ),
+      },
+    ],
   }),
   component: AdminUsageTransactionsPage,
 })

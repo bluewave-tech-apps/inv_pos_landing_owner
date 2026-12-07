@@ -1,5 +1,12 @@
 export interface InvoiceLineDraftInput {
-  lineType: 'subscription' | 'addon' | 'usage' | 'one_time' | 'discount' | 'proration' | 'adjustment'
+  lineType:
+    | 'subscription'
+    | 'addon'
+    | 'usage'
+    | 'one_time'
+    | 'discount'
+    | 'proration'
+    | 'adjustment'
   description: string
   quantity: number
   unitAmount: number
@@ -128,9 +135,7 @@ export function calculateInvoiceAmounts(params: {
   }
 
   const totalAmount =
-    params.taxRate?.isInclusive && !params.taxExempt
-      ? taxableBase
-      : round4(taxableBase + taxAmount)
+    params.taxRate?.isInclusive && !params.taxExempt ? taxableBase : round4(taxableBase + taxAmount)
 
   return {
     subtotalAmount: subtotal,

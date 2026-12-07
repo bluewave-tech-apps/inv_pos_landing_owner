@@ -1,18 +1,12 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Save } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import {
-  DEFAULT_LOCALE,
-  SUPPORTED_LOCALES,
-  translate,
-  translateStatus,
-  useI18n,
-} from '@/i18n'
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES, translate, translateStatus, useI18n } from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
 import { getPlatformSettings, updatePlatformSettings } from '@/server/functions/rbac'
 
@@ -32,6 +26,7 @@ function AdminSettingsPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canUpdate = useStaffPermission(PERMISSIONS.SETTINGS_UPDATE)
+  const idPrefix = useId()
 
   const [platformName, setPlatformName] = useState(initial.platform_name)
   const [defaultCurrencyCode, setDefaultCurrencyCode] = useState(initial.default_currency_code)
@@ -126,8 +121,11 @@ function AdminSettingsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">{t('admin.settings.platformName')}</label>
+              <label htmlFor={`${idPrefix}-platform-name`} className="text-sm font-medium">
+                {t('admin.settings.platformName')}
+              </label>
               <Input
+                id={`${idPrefix}-platform-name`}
                 disabled={!canUpdate}
                 value={platformName}
                 onChange={(e) => setPlatformName(e.target.value)}
@@ -135,8 +133,11 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.defaultCurrency')}</label>
+                <label htmlFor={`${idPrefix}-default-currency`} className="text-sm font-medium">
+                  {t('admin.settings.defaultCurrency')}
+                </label>
                 <Input
+                  id={`${idPrefix}-default-currency`}
                   dir="ltr"
                   disabled={!canUpdate}
                   maxLength={3}
@@ -145,8 +146,11 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.defaultLocale')}</label>
+                <label htmlFor={`${idPrefix}-default-locale`} className="text-sm font-medium">
+                  {t('admin.settings.defaultLocale')}
+                </label>
                 <select
+                  id={`${idPrefix}-default-locale`}
                   disabled={!canUpdate}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={defaultLocale}
@@ -162,8 +166,11 @@ function AdminSettingsPage() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.timezone')}</label>
+                <label htmlFor={`${idPrefix}-timezone`} className="text-sm font-medium">
+                  {t('admin.settings.timezone')}
+                </label>
                 <Input
+                  id={`${idPrefix}-timezone`}
                   dir="ltr"
                   disabled={!canUpdate}
                   value={defaultTimezone}
@@ -199,8 +206,11 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.supportEmail')}</label>
+                <label htmlFor={`${idPrefix}-support-email`} className="text-sm font-medium">
+                  {t('admin.settings.supportEmail')}
+                </label>
                 <Input
+                  id={`${idPrefix}-support-email`}
                   dir="ltr"
                   disabled={!canUpdate}
                   value={supportEmail}
@@ -208,8 +218,11 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.supportPhone')}</label>
+                <label htmlFor={`${idPrefix}-support-phone`} className="text-sm font-medium">
+                  {t('admin.settings.supportPhone')}
+                </label>
                 <Input
+                  id={`${idPrefix}-support-phone`}
                   dir="ltr"
                   disabled={!canUpdate}
                   value={supportPhone}
@@ -219,16 +232,22 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.emailFromName')}</label>
+                <label htmlFor={`${idPrefix}-email-from-name`} className="text-sm font-medium">
+                  {t('admin.settings.emailFromName')}
+                </label>
                 <Input
+                  id={`${idPrefix}-email-from-name`}
                   disabled={!canUpdate}
                   value={emailFromName}
                   onChange={(e) => setEmailFromName(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.emailFromAddress')}</label>
+                <label htmlFor={`${idPrefix}-email-from-address`} className="text-sm font-medium">
+                  {t('admin.settings.emailFromAddress')}
+                </label>
                 <Input
+                  id={`${idPrefix}-email-from-address`}
                   dir="ltr"
                   disabled={!canUpdate}
                   value={emailFromAddress}
@@ -247,8 +266,11 @@ function AdminSettingsPage() {
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.defaultTrialDays')}</label>
+                <label htmlFor={`${idPrefix}-default-trial-days`} className="text-sm font-medium">
+                  {t('admin.settings.defaultTrialDays')}
+                </label>
                 <Input
+                  id={`${idPrefix}-default-trial-days`}
                   type="number"
                   disabled={!canUpdate}
                   value={defaultTrialDays}
@@ -256,8 +278,11 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.gracePeriodDays')}</label>
+                <label htmlFor={`${idPrefix}-grace-period-days`} className="text-sm font-medium">
+                  {t('admin.settings.gracePeriodDays')}
+                </label>
                 <Input
+                  id={`${idPrefix}-grace-period-days`}
                   type="number"
                   disabled={!canUpdate}
                   value={gracePeriodDays}
@@ -267,10 +292,11 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
+                <label htmlFor={`${idPrefix}-retry-max-attempts`} className="text-sm font-medium">
                   {t('admin.settings.retryMaxAttempts')}
                 </label>
                 <Input
+                  id={`${idPrefix}-retry-max-attempts`}
                   type="number"
                   disabled={!canUpdate}
                   value={paymentRetryMaxAttempts}
@@ -278,10 +304,11 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
+                <label htmlFor={`${idPrefix}-retry-interval-hours`} className="text-sm font-medium">
                   {t('admin.settings.retryIntervalHours')}
                 </label>
                 <Input
+                  id={`${idPrefix}-retry-interval-hours`}
                   type="number"
                   disabled={!canUpdate}
                   value={paymentRetryIntervalHours}
@@ -291,10 +318,14 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
+                <label
+                  htmlFor={`${idPrefix}-default-invoice-due-days`}
+                  className="text-sm font-medium"
+                >
                   {t('admin.settings.defaultInvoiceDueDays')}
                 </label>
                 <Input
+                  id={`${idPrefix}-default-invoice-due-days`}
                   type="number"
                   disabled={!canUpdate}
                   value={defaultInvoiceDueDays}
@@ -302,8 +333,11 @@ function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{t('admin.settings.invoicePrefix')}</label>
+                <label htmlFor={`${idPrefix}-invoice-prefix`} className="text-sm font-medium">
+                  {t('admin.settings.invoicePrefix')}
+                </label>
                 <Input
+                  id={`${idPrefix}-invoice-prefix`}
                   dir="ltr"
                   disabled={!canUpdate}
                   value={invoiceNumberPrefix}
@@ -313,10 +347,11 @@ function AdminSettingsPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
+                <label htmlFor={`${idPrefix}-cancellation-policy`} className="text-sm font-medium">
                   {t('admin.settings.cancellationPolicy')}
                 </label>
                 <select
+                  id={`${idPrefix}-cancellation-policy`}
                   disabled={!canUpdate}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={cancellationPolicy}
@@ -328,10 +363,11 @@ function AdminSettingsPage() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
+                <label htmlFor={`${idPrefix}-usage-overage-policy`} className="text-sm font-medium">
                   {t('admin.settings.usageOveragePolicy')}
                 </label>
                 <select
+                  id={`${idPrefix}-usage-overage-policy`}
                   disabled={!canUpdate}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={usageOveragePolicy}

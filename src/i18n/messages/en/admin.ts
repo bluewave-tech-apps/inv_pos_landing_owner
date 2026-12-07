@@ -157,7 +157,8 @@ export const enAdmin = {
     entitlements: {
       loading: 'Resolving centralized tenant entitlements...',
       resolvedTitle: 'Resolved Entitlements ({{count}})',
-      resolvedDesc: 'Single source of truth via resolveTenantEntitlements (last resolved {{date}}).',
+      resolvedDesc:
+        'Single source of truth via resolveTenantEntitlements (last resolved {{date}}).',
       source: 'Source: {{source}}',
       expires: ' · expires {{date}}',
       grantTitle: 'Grant Temporary Override',
@@ -397,8 +398,7 @@ export const enAdmin = {
     changeSummaryPlaceholder: 'Updated annual tier pricing for Q1',
     monthlyPriceUsd: 'Monthly Price (USD)',
     annualPriceUsd: 'Annual Price (USD)',
-    applyToExisting:
-      'Apply to existing subscribers (default: false — grandfather prior versions)',
+    applyToExisting: 'Apply to existing subscribers (default: false — grandfather prior versions)',
     publishing: 'Publishing...',
     publishVersion: 'Publish Version',
     toastVersionPublished: 'Published non-retroactive version v{{version}}.',
@@ -612,7 +612,8 @@ export const enAdmin = {
     toastRecordError: 'Unable to record payment.',
     detailMetaTitle: '{{number}} | BlueWave Control Plane',
     backToList: 'Back to Payments',
-    summaryLine: '{{company}} ({{code}}) · Amount {{amount}} · Allocated {{allocated}} · Refunded {{refunded}}',
+    summaryLine:
+      '{{company}} ({{code}}) · Amount {{amount}} · Allocated {{allocated}} · Refunded {{refunded}}',
     issueRefund: 'Issue Refund',
     allocationsTitle: 'Invoice Allocations',
     noAllocations: 'Not allocated to any invoice yet.',
@@ -723,8 +724,7 @@ export const enAdmin = {
     newTicketBtn: 'New Support Ticket',
     searchPlaceholder: 'Search support tickets...',
     emptyTitle: 'Support queue is empty',
-    emptyDescription:
-      'Create a new support ticket or wait for customer inquiries to escalate.',
+    emptyDescription: 'Create a new support ticket or wait for customer inquiries to escalate.',
     colNumber: 'Ticket #',
     colSubject: 'Subject',
     colPriority: 'Priority / SLA',

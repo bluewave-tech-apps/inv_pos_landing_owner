@@ -141,7 +141,11 @@ async function recordUsageThresholdNotifications(
   })
 
   // Record in notification_events if notification tables exist
-  const { error } = await admin.from('platform_settings').select('id').eq('setting_key', 'default').maybeSingle()
+  const { error } = await admin
+    .from('platform_settings')
+    .select('id')
+    .eq('setting_key', 'default')
+    .maybeSingle()
   if (error) return
   void getServerEnv()
 }
@@ -154,7 +158,9 @@ export async function generateOverageInvoiceForTenant(
 
   const { data: unbilled, error } = await admin
     .from('usage_overages')
-    .select('id, metric_id, overage_quantity, unit_price, total_amount, currency_code, usage_metrics(name, code)')
+    .select(
+      'id, metric_id, overage_quantity, unit_price, total_amount, currency_code, usage_metrics(name, code)',
+    )
     .eq('tenant_id', tenantId)
     .is('billed_invoice_id', null)
     .gt('total_amount', 0)
@@ -173,9 +179,7 @@ export async function generateOverageInvoiceForTenant(
 
   const currencyCode = rows[0]!.currency_code
   const customer = await ensureBillingCustomer(tenantId, currencyCode)
-  const subtotal = Number(
-    rows.reduce((acc, r) => acc + Number(r.total_amount), 0).toFixed(4),
-  )
+  const subtotal = Number(rows.reduce((acc, r) => acc + Number(r.total_amount), 0).toFixed(4))
 
   const { data: inv, error: invErr } = await admin
     .from('invoices')

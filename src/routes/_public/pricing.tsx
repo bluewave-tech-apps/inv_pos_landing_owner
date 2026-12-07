@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowRight, Check, Minus, Sparkles, Truck } from 'lucide-react'
+import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -117,8 +117,7 @@ function PricingPage() {
         </div>
 
         <div className="flex flex-col items-start gap-2 sm:items-end">
-          <div
-            role="group"
+          <fieldset
             aria-label={t('public.pricing.intervalGroupAria')}
             className="inline-flex rounded-lg border bg-muted p-1"
           >
@@ -136,7 +135,7 @@ function PricingPage() {
                 {translateInterval(locale, interval)}
               </button>
             ))}
-          </div>
+          </fieldset>
           {hasMonthly && hasAnnual ? (
             <p className="text-xs font-medium text-success">{t('public.pricing.annualSavings')}</p>
           ) : null}

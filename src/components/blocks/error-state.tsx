@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -12,13 +12,7 @@ export interface ErrorStateProps {
   className?: string
 }
 
-export function ErrorState({
-  title,
-  description,
-  onRetry,
-  action,
-  className,
-}: ErrorStateProps) {
+export function ErrorState({ title, description, onRetry, action, className }: ErrorStateProps) {
   const t = useT()
   const resolvedTitle = title ?? t('common.errors.somethingWentWrong')
   const resolvedDescription = description ?? t('common.errors.unexpectedLoadError')

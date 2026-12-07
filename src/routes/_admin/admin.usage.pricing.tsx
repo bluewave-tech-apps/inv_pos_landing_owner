@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ArrowLeft, Plus, SlidersHorizontal } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -34,7 +34,9 @@ export const Route = createFileRoute('/_admin/admin/usage/pricing')({
     return { ...res, locale: context.locale }
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.usage.pricing.metaTitle') }],
+    meta: [
+      { title: translate(loaderData?.locale ?? DEFAULT_LOCALE, 'admin.usage.pricing.metaTitle') },
+    ],
   }),
   component: AdminUsagePricingPage,
 })
@@ -44,6 +46,7 @@ function AdminUsagePricingPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.USAGE_MANAGE)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [metricId, setMetricId] = useState(data.metrics[0]?.id ?? '')
@@ -92,7 +95,12 @@ function AdminUsagePricingPage() {
       cell: ({ row }) => (
         <div>
           <p className="text-sm font-medium">
-            {translateUsageMetricField(locale, row.original.metricCode, 'name', row.original.metricName)}
+            {translateUsageMetricField(
+              locale,
+              row.original.metricCode,
+              'name',
+              row.original.metricName,
+            )}
           </p>
           <p className="font-mono text-xs text-muted-foreground">{row.original.metricCode}</p>
         </div>
@@ -138,7 +146,9 @@ function AdminUsagePricingPage() {
             <ArrowLeft className="me-1 size-3.5 rtl:rotate-180" aria-hidden="true" />
             {t('admin.usage.pricing.backToOverview')}
           </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.usage.pricing.title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('admin.usage.pricing.title')}
+          </h1>
         </div>
         {canManage ? (
           <Button size="sm" onClick={() => setOpen(true)}>
@@ -182,12 +192,19 @@ function AdminUsagePricingPage() {
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-currency`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.usage.pricing.currency')}</span>
-                <Input dir="ltr" value={currencyCode} onChange={(e) => setCurrencyCode(e.target.value)} />
+                <Input
+                  id={`${idPrefix}-currency`}
+                  dir="ltr"
+                  value={currencyCode}
+                  onChange={(e) => setCurrencyCode(e.target.value)}
+                />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">{t('admin.usage.pricing.enforcementMode')}</span>
+                <span className="text-xs font-medium">
+                  {t('admin.usage.pricing.enforcementMode')}
+                </span>
                 <select
                   value={enforcementMode}
                   onChange={(e) =>
@@ -202,18 +219,20 @@ function AdminUsagePricingPage() {
               </label>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-included`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.usage.pricing.included')}</span>
                 <Input
+                  id={`${idPrefix}-included`}
                   type="number"
                   min="0"
                   value={includedQuantity}
                   onChange={(e) => setIncludedQuantity(e.target.value)}
                 />
               </label>
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-unit-price`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.usage.pricing.unitPrice')}</span>
                 <Input
+                  id={`${idPrefix}-unit-price`}
                   type="number"
                   min="0"
                   step="0.0001"
@@ -221,9 +240,10 @@ function AdminUsagePricingPage() {
                   onChange={(e) => setOverageUnitPrice(e.target.value)}
                 />
               </label>
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-block-size`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.usage.pricing.blockSize')}</span>
                 <Input
+                  id={`${idPrefix}-block-size`}
                   type="number"
                   min="1"
                   value={overageBlockSize}

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
 import { writeAuditLog } from '@/server/audit'
-import { resolveTenantEntitlements, type ResolvedTenantEntitlements } from '@/server/entitlements'
+import { type ResolvedTenantEntitlements, resolveTenantEntitlements } from '@/server/entitlements'
 import { AppError, NotFoundError, ValidationError } from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { Json } from '@/types/domain'
@@ -46,7 +46,11 @@ export const grantEntitlementOverrideSchema = z.object({
   overrideIsEnabled: z.boolean().nullable().optional(),
   overrideLimitValue: z.number().min(0).nullable().optional(),
   overrideIsUnlimited: z.boolean().nullable().optional(),
-  reason: z.string().trim().min(3, 'Provide an audit reason for the entitlement override.').max(500),
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Provide an audit reason for the entitlement override.')
+    .max(500),
   startsAt: z.string().datetime().optional(),
   expiresAt: z.string().datetime().nullable().optional(),
 })
@@ -264,10 +268,7 @@ export async function revokeEntitlementOverrideHandler(
   return { overrideId: input.overrideId }
 }
 
-export async function listEntitlementHistoryHandler(
-  ctx: StaffActionContext,
-  rawTenantId: unknown,
-) {
+export async function listEntitlementHistoryHandler(ctx: StaffActionContext, rawTenantId: unknown) {
   const detail = await getTenantEntitlementsHandler(ctx, rawTenantId)
   return detail.history
 }

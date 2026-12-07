@@ -21,10 +21,7 @@ import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/
 import { shapePdfText } from '@/server/billing/arabic-pdf-text'
 import { generateInvoicePdfBytes } from '@/server/billing/pdf-generator'
 
-function flattenEntries(
-  obj: Record<string, unknown>,
-  prefix = '',
-): Array<[string, string]> {
+function flattenEntries(obj: Record<string, unknown>, prefix = ''): Array<[string, string]> {
   const entries: Array<[string, string]> = []
   for (const [key, value] of Object.entries(obj)) {
     const path = prefix ? `${prefix}.${key}` : key
@@ -102,7 +99,9 @@ describe('i18n dictionaries and parity', () => {
 
     expect(translateProductField('ar', 'pos', 'name', 'POS')).not.toBe('POS')
     expect(translatePlanField('ar', 'growth', 'name', 'Growth')).toBeTruthy()
-    expect(translateRoleName('ar', 'billing_manager', 'Billing Manager')).not.toBe('Billing Manager')
+    expect(translateRoleName('ar', 'billing_manager', 'Billing Manager')).not.toBe(
+      'Billing Manager',
+    )
     expect(translateModuleName('ar', 'Tenants', 'Tenants')).toBe('الشركات والعملاء')
     expect(translateSupportCategory('ar', 'Billing & Invoices', 'Billing & Invoices')).not.toBe(
       'Billing & Invoices',

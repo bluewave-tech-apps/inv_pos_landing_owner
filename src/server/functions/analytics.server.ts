@@ -71,35 +71,27 @@ export async function getDashboardMetricsHandler(
 
   const admin = createSupabaseAdminClient()
 
-  const [
-    subsRes,
-    tenantsRes,
-    regsRes,
-    invRes,
-    payRes,
-    usageAggRes,
-    ticketsRes,
-  ] = await Promise.all([
-    admin
-      .from('subscriptions')
-      .select(
-        'id, tenant_id, billing_interval_code, status, trial_end_at, cancelled_at, tenants(company_name), plans(name), subscription_items(unit_amount, quantity, is_active)',
-      ),
-    admin.from('tenants').select('id, status, created_at, deleted_at').is('deleted_at', null),
-    admin
-      .from('tenant_registration_requests')
-      .select('id, status')
-      .in('status', ['pending', 'under_review']),
-    admin
-      .from('invoices')
-      .select('id, status, amount_due, total_amount, created_at')
-      .neq('status', 'void'),
-    admin.from('payments').select('id, status, amount, received_at, created_at'),
-    admin
-      .from('usage_aggregations')
-      .select('overage_amount, period_start'),
-    admin.from('support_tickets').select('id, status, sla_breached'),
-  ])
+  const [subsRes, tenantsRes, regsRes, invRes, payRes, usageAggRes, ticketsRes] = await Promise.all(
+    [
+      admin
+        .from('subscriptions')
+        .select(
+          'id, tenant_id, billing_interval_code, status, trial_end_at, cancelled_at, tenants(company_name), plans(name), subscription_items(unit_amount, quantity, is_active)',
+        ),
+      admin.from('tenants').select('id, status, created_at, deleted_at').is('deleted_at', null),
+      admin
+        .from('tenant_registration_requests')
+        .select('id, status')
+        .in('status', ['pending', 'under_review']),
+      admin
+        .from('invoices')
+        .select('id, status, amount_due, total_amount, created_at')
+        .neq('status', 'void'),
+      admin.from('payments').select('id, status, amount, received_at, created_at'),
+      admin.from('usage_aggregations').select('overage_amount, period_start'),
+      admin.from('support_tickets').select('id, status, sla_breached'),
+    ],
+  )
 
   if (subsRes.error) {
     throw new AppError(`Failed computing dashboard analytics: ${subsRes.error.message}`, {
@@ -157,7 +149,8 @@ export async function getDashboardMetricsHandler(
 
   mrr = round4(mrr)
   const arr = round4(mrr * 12)
-  const totalDenominator = activeSubscriptions + pastDueSubscriptions + cancelledSubscriptionsInRange
+  const totalDenominator =
+    activeSubscriptions + pastDueSubscriptions + cancelledSubscriptionsInRange
   const churnRatePercent =
     totalDenominator > 0
       ? Number(((cancelledSubscriptionsInRange / totalDenominator) * 100).toFixed(2))
@@ -206,7 +199,8 @@ export async function getDashboardMetricsHandler(
       usageRevenueInRange += Number(agg.overage_amount)
       const key = format(ts, 'MMM dd')
       const existing = bucketMap.get(key)
-      if (existing) existing.usageRevenue = round4(existing.usageRevenue + Number(agg.overage_amount))
+      if (existing)
+        existing.usageRevenue = round4(existing.usageRevenue + Number(agg.overage_amount))
     }
   }
 

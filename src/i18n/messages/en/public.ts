@@ -87,8 +87,7 @@ export const enPublic = {
     pipelineEyebrow: 'Metered Logistics Pipeline',
     pipeline1Title: 'Order-to-Dispatch Automation',
     pipeline1Badge: '1-Click',
-    pipeline1Body:
-      'Turn POS & ERP sales orders into driver dispatches or carrier airwaybills.',
+    pipeline1Body: 'Turn POS & ERP sales orders into driver dispatches or carrier airwaybills.',
     pipeline2Title: 'Included Monthly Allowances',
     pipeline2Badge: '250 – 15,000+',
     pipeline2Body:
@@ -247,8 +246,7 @@ export const enPublic = {
     subjectLabel: 'Subject',
     subjectPlaceholder: 'Multi-branch POS & built-in shipping demo',
     messageLabel: 'Message',
-    messagePlaceholder:
-      'Tell us about your branches, shipping volume, or technical questions...',
+    messagePlaceholder: 'Tell us about your branches, shipping volume, or technical questions...',
     sending: 'Sending...',
     submit: 'Submit Inquiry',
   },

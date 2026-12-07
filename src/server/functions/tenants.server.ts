@@ -162,7 +162,9 @@ export const createTenantSchema = z.object({
   timezone: z.string().trim().min(2).max(80).default('UTC'),
   ownerName: z.string().trim().min(2).max(120),
   ownerEmail: z.string().trim().toLowerCase().email(),
-  deploymentMode: z.enum(['manual_pending', 'shared_schema', 'dedicated_db']).default('manual_pending'),
+  deploymentMode: z
+    .enum(['manual_pending', 'shared_schema', 'dedicated_db'])
+    .default('manual_pending'),
 })
 
 export const updateTenantProfileSchema = z.object({
@@ -373,12 +375,20 @@ export async function getTenantDetailHandler(
     admin.from('tenant_settings').select('*').eq('tenant_id', tenantId).maybeSingle(),
     admin.from('tenant_deployments').select('*').eq('tenant_id', tenantId).maybeSingle(),
     admin.from('tenant_domains').select('*').eq('tenant_id', tenantId).order('created_at'),
-    admin.from('tenant_contacts').select('*').eq('tenant_id', tenantId).order('is_primary_owner', { ascending: false }),
+    admin
+      .from('tenant_contacts')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .order('is_primary_owner', { ascending: false }),
     admin
       .from('tenant_business_activities')
       .select('is_primary, business_activities(id, code, name)')
       .eq('tenant_id', tenantId),
-    admin.from('business_activities').select('id, code, name').eq('is_active', true).order('display_order'),
+    admin
+      .from('business_activities')
+      .select('id, code, name')
+      .eq('is_active', true)
+      .order('display_order'),
     admin.from('countries').select('id, iso2, name').eq('is_active', true).order('name'),
     admin.from('currencies').select('code, name, symbol').eq('is_active', true).order('code'),
     admin
@@ -598,10 +608,30 @@ export async function createTenantHandler(
       provisioned_at: input.deploymentMode === 'shared_schema' ? new Date().toISOString() : null,
     }),
     admin.from('tenant_onboarding_steps').insert([
-      { tenant_id: created.id, step_code: 'company_profile', title: 'Verify company profile & tax details', step_order: 1 },
-      { tenant_id: created.id, step_code: 'products_activation', title: 'Confirm enabled products & modules', step_order: 2 },
-      { tenant_id: created.id, step_code: 'billing_setup', title: 'Configure subscription plan & billing contacts', step_order: 3 },
-      { tenant_id: created.id, step_code: 'workspace_launch', title: 'Complete deployment & workspace handover', step_order: 4 },
+      {
+        tenant_id: created.id,
+        step_code: 'company_profile',
+        title: 'Verify company profile & tax details',
+        step_order: 1,
+      },
+      {
+        tenant_id: created.id,
+        step_code: 'products_activation',
+        title: 'Confirm enabled products & modules',
+        step_order: 2,
+      },
+      {
+        tenant_id: created.id,
+        step_code: 'billing_setup',
+        title: 'Configure subscription plan & billing contacts',
+        step_order: 3,
+      },
+      {
+        tenant_id: created.id,
+        step_code: 'workspace_launch',
+        title: 'Complete deployment & workspace handover',
+        step_order: 4,
+      },
     ]),
     admin.from('tenant_status_history').insert({
       tenant_id: created.id,
@@ -749,10 +779,7 @@ export async function changeTenantStatusHandler(
   }
 
   if (existing.status !== toStatus) {
-    const { error } = await admin
-      .from('tenants')
-      .update({ status: toStatus })
-      .eq('id', tenantId)
+    const { error } = await admin.from('tenants').update({ status: toStatus }).eq('id', tenantId)
 
     if (error) {
       throw new AppError(`Failed to update tenant status: ${error.message}`, {
@@ -799,7 +826,8 @@ export async function manageBusinessActivitiesHandler(
   }
   const { tenantId, activityIds, primaryActivityId } = parsed.data
   const uniqueIds = [...new Set(activityIds)]
-  const primaryId = primaryActivityId && uniqueIds.includes(primaryActivityId) ? primaryActivityId : uniqueIds[0]!
+  const primaryId =
+    primaryActivityId && uniqueIds.includes(primaryActivityId) ? primaryActivityId : uniqueIds[0]!
   const admin = createSupabaseAdminClient()
 
   await admin.from('tenant_business_activities').delete().eq('tenant_id', tenantId)
@@ -848,10 +876,7 @@ export async function upsertTenantDomainHandler(
   const admin = createSupabaseAdminClient()
 
   if (input.isPrimary) {
-    await admin
-      .from('tenant_domains')
-      .update({ is_primary: false })
-      .eq('tenant_id', input.tenantId)
+    await admin.from('tenant_domains').update({ is_primary: false }).eq('tenant_id', input.tenantId)
   }
 
   const { data, error } = await admin

@@ -98,7 +98,9 @@ export const upsertProductSchema = z.object({
   logoUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
   coverImageUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
   productType: z.enum(['core_app', 'integrated_suite', 'addon_service', 'shipping_platform']),
-  status: z.enum(['draft', 'published', 'coming_soon', 'maintenance', 'discontinued']).default('draft'),
+  status: z
+    .enum(['draft', 'published', 'coming_soon', 'maintenance', 'discontinued'])
+    .default('draft'),
   isPublicVisible: z.boolean().default(false),
   isFeatured: z.boolean().default(false),
   displayOrder: z.number().int().min(0).default(0),
@@ -149,9 +151,7 @@ export const changeProductStatusSchema = z.object({
   reason: z.string().trim().min(2).max(500),
 })
 
-export async function listProductsAdminHandler(
-  ctx: StaffActionContext,
-): Promise<{
+export async function listProductsAdminHandler(ctx: StaffActionContext): Promise<{
   items: AdminProductListItem[]
   categories: Array<{ id: string; code: string; name: string }>
 }> {
@@ -238,10 +238,22 @@ export async function getProductAdminHandler(
     admin.from('product_categories').select('id, code, name').order('display_order'),
     admin.from('product_modules').select('*').eq('product_id', productId).order('display_order'),
     admin.from('product_features').select('*').eq('product_id', productId).order('display_order'),
-    admin.from('product_screenshots').select('*').eq('product_id', productId).order('display_order'),
+    admin
+      .from('product_screenshots')
+      .select('*')
+      .eq('product_id', productId)
+      .order('display_order'),
     admin.from('product_media').select('*').eq('product_id', productId).order('display_order'),
-    admin.from('product_versions').select('*').eq('product_id', productId).order('released_at', { ascending: false }),
-    admin.from('product_status_history').select('*').eq('product_id', productId).order('created_at', { ascending: false }),
+    admin
+      .from('product_versions')
+      .select('*')
+      .eq('product_id', productId)
+      .order('released_at', { ascending: false }),
+    admin
+      .from('product_status_history')
+      .select('*')
+      .eq('product_id', productId)
+      .order('created_at', { ascending: false }),
   ])
 
   return {
@@ -318,7 +330,10 @@ export async function upsertProductHandler(
     throw new ValidationError('Invalid product payload.', parsed.error.flatten())
   }
   const input = parsed.data
-  requireStaffPermission(ctx, input.productId ? PERMISSIONS.PRODUCTS_UPDATE : PERMISSIONS.PRODUCTS_CREATE)
+  requireStaffPermission(
+    ctx,
+    input.productId ? PERMISSIONS.PRODUCTS_UPDATE : PERMISSIONS.PRODUCTS_CREATE,
+  )
 
   const admin = createSupabaseAdminClient()
   const payload = {

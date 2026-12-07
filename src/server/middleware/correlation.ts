@@ -1,5 +1,5 @@
 export {
+  type RequestContextData,
   requestContextMiddleware,
   requestContextMiddleware as correlationMiddleware,
-  type RequestContextData,
 } from './request-context'

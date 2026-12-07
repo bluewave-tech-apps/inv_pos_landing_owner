@@ -3,7 +3,13 @@ import { translateStatus, useLocale } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 type StatusTone =
-  'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'info'
+  | 'default'
+  | 'secondary'
+  | 'destructive'
+  | 'outline'
+  | 'success'
+  | 'warning'
+  | 'info'
 
 const STATUS_TONE_MAP: Record<string, StatusTone> = {
   active: 'success',
@@ -65,10 +71,7 @@ export function StatusBadge({ status, label, className }: StatusBadgeProps) {
   const displayLabel = translateStatus(locale, status, label)
 
   return (
-    <Badge
-      variant={variant}
-      className={cn(locale === 'en' ? 'capitalize' : undefined, className)}
-    >
+    <Badge variant={variant} className={cn(locale === 'en' ? 'capitalize' : undefined, className)}>
       {displayLabel}
     </Badge>
   )

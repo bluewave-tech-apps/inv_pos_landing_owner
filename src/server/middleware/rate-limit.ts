@@ -1,6 +1,6 @@
 import { createMiddleware } from '@tanstack/react-start'
+import { type BucketConfig, enforceRateLimit, type RateLimitBucket } from './rate-limit.server'
 import { requestContextMiddleware } from './request-context'
-import { enforceRateLimit, type BucketConfig, type RateLimitBucket } from './rate-limit.server'
 
 export type { BucketConfig, RateLimitBucket }
 

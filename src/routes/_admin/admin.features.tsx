@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus, Sliders } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -44,6 +44,7 @@ function AdminFeaturesPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.FEATURES_MANAGE)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState('')
@@ -160,8 +161,11 @@ function AdminFeaturesPage() {
           </DialogHeader>
           <div className="space-y-3 py-2 text-start">
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.features.featureCode')}</label>
+              <label htmlFor={`${idPrefix}-code`} className="text-xs font-medium">
+                {t('admin.features.featureCode')}
+              </label>
               <Input
+                id={`${idPrefix}-code`}
                 dir="ltr"
                 placeholder="max_warehouses"
                 value={code}
@@ -169,8 +173,11 @@ function AdminFeaturesPage() {
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.features.displayName')}</label>
+              <label htmlFor={`${idPrefix}-name`} className="text-xs font-medium">
+                {t('admin.features.displayName')}
+              </label>
               <Input
+                id={`${idPrefix}-name`}
                 placeholder="Maximum Warehouses"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -178,14 +185,15 @@ function AdminFeaturesPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.features.valueType')}</label>
+                <label htmlFor={`${idPrefix}-value-type`} className="text-xs font-medium">
+                  {t('admin.features.valueType')}
+                </label>
                 <select
+                  id={`${idPrefix}-value-type`}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                   value={valueType}
                   onChange={(e) =>
-                    setValueType(
-                      e.target.value as 'boolean' | 'numeric_limit' | 'tier' | 'metered',
-                    )
+                    setValueType(e.target.value as 'boolean' | 'numeric_limit' | 'tier' | 'metered')
                   }
                 >
                   <option value="boolean">boolean</option>
@@ -195,8 +203,11 @@ function AdminFeaturesPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.features.defaultUnit')}</label>
+                <label htmlFor={`${idPrefix}-default-unit`} className="text-xs font-medium">
+                  {t('admin.features.defaultUnit')}
+                </label>
                 <Input
+                  id={`${idPrefix}-default-unit`}
                   placeholder="warehouses"
                   value={defaultUnit}
                   onChange={(e) => setDefaultUnit(e.target.value)}
@@ -204,10 +215,11 @@ function AdminFeaturesPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">
+              <label htmlFor={`${idPrefix}-product`} className="text-xs font-medium">
                 {t('admin.features.linkedProductOptional')}
               </label>
               <select
+                id={`${idPrefix}-product`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={productId}
                 onChange={(e) => setProductId(e.target.value)}

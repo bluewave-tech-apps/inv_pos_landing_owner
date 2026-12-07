@@ -1,7 +1,7 @@
 import { createMiddleware } from '@tanstack/react-start'
 import type { PermissionCode } from '@/lib/permissions'
-import { AuthorizationError } from './error'
 import { authMiddleware } from './auth'
+import { AuthorizationError } from './error'
 
 export function requirePermission(required: PermissionCode | readonly PermissionCode[]) {
   const requiredList = Array.isArray(required) ? required : [required]

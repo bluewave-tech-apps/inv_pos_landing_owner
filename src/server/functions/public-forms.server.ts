@@ -1,10 +1,10 @@
 import crypto from 'node:crypto'
 import { format } from 'date-fns'
 import {
-  publicInquirySchema,
-  workspaceRegistrationSchema,
   type PublicInquiryInput,
+  publicInquirySchema,
   type WorkspaceRegistrationInput,
+  workspaceRegistrationSchema,
 } from '@/features/public/schemas'
 import {
   resolveLocalizedText,
@@ -14,7 +14,6 @@ import {
   translateProductField,
 } from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
-import type { UiLocale } from '@/stores/ui-store'
 import { writeAuditLog } from '@/server/audit'
 import { AppError, ConflictError, RateLimitError, ValidationError } from '@/server/middleware/error'
 import {
@@ -26,7 +25,8 @@ import {
   resolveActiveStaffIdsWithPermission,
 } from '@/server/notifications/dispatcher'
 import { getPrismaClient } from '@/server/prisma'
-import { createSupabaseAdminClient, type BluewaveSupabaseClient } from '@/server/supabase'
+import { type BluewaveSupabaseClient, createSupabaseAdminClient } from '@/server/supabase'
+import type { UiLocale } from '@/stores/ui-store'
 
 const MIN_HUMAN_SUBMIT_AGE_MS = 1500
 const MAX_CLOCK_SKEW_MS = 60_000

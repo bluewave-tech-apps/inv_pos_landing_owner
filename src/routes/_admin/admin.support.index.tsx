@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ExternalLink, LifeBuoy, Plus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -46,6 +46,7 @@ function AdminSupportQueuePage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canManage = useStaffPermission(PERMISSIONS.SUPPORT_MANAGE)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [tenantId, setTenantId] = useState('')
@@ -244,13 +245,18 @@ function AdminSupportQueuePage() {
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-requester-name`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.support.requesterName')}</span>
-                <Input value={requesterName} onChange={(e) => setRequesterName(e.target.value)} />
+                <Input
+                  id={`${idPrefix}-requester-name`}
+                  value={requesterName}
+                  onChange={(e) => setRequesterName(e.target.value)}
+                />
               </label>
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-requester-email`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.support.requesterEmail')}</span>
                 <Input
+                  id={`${idPrefix}-requester-email`}
                   type="email"
                   dir="ltr"
                   value={requesterEmail}
@@ -258,13 +264,18 @@ function AdminSupportQueuePage() {
                 />
               </label>
             </div>
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-subject`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.support.subject')}</span>
-              <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
+              <Input
+                id={`${idPrefix}-subject`}
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+              />
             </label>
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-initial-message`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.support.initialMessage')}</span>
               <Textarea
+                id={`${idPrefix}-initial-message`}
                 rows={3}
                 value={initialMessage}
                 onChange={(e) => setInitialMessage(e.target.value)}

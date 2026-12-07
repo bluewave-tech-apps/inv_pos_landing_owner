@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Plus, Save } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -50,6 +50,7 @@ function ProductDetailPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canUpdate = useStaffPermission(PERMISSIONS.PRODUCTS_UPDATE)
+  const idPrefix = useId()
 
   const [name, setName] = useState(product.name)
   const [shortDescription, setShortDescription] = useState(product.shortDescription)
@@ -200,18 +201,22 @@ function ProductDetailPage() {
             <form onSubmit={(e) => void handleSaveProduct(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">{t('admin.products.productName')}</label>
+                  <label htmlFor={`${idPrefix}-product-name`} className="text-xs font-medium">
+                    {t('admin.products.productName')}
+                  </label>
                   <Input
+                    id={`${idPrefix}-product-name`}
                     value={name}
                     disabled={!canUpdate}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">
+                  <label htmlFor={`${idPrefix}-classification`} className="text-xs font-medium">
                     {t('admin.products.classification')}
                   </label>
                   <select
+                    id={`${idPrefix}-classification`}
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                     value={productType}
                     disabled={!canUpdate}
@@ -225,18 +230,22 @@ function ProductDetailPage() {
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.products.shortDesc')}</label>
+                <label htmlFor={`${idPrefix}-short-desc`} className="text-xs font-medium">
+                  {t('admin.products.shortDesc')}
+                </label>
                 <Input
+                  id={`${idPrefix}-short-desc`}
                   value={shortDescription}
                   disabled={!canUpdate}
                   onChange={(e) => setShortDescription(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">
+                <label htmlFor={`${idPrefix}-detailed-overview`} className="text-xs font-medium">
                   {t('admin.products.detailedOverview')}
                 </label>
                 <Textarea
+                  id={`${idPrefix}-detailed-overview`}
                   rows={3}
                   value={detailedDescription}
                   disabled={!canUpdate}

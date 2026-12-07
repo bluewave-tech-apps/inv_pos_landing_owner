@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ExternalLink, FileDown, Plus, Receipt } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -38,6 +38,7 @@ function AdminInvoicesPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canCreate = useStaffPermission(PERMISSIONS.INVOICES_CREATE)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [tenantId, setTenantId] = useState(data.tenants[0]?.id ?? '')
@@ -245,9 +246,10 @@ function AdminInvoicesPage() {
               </label>
             </div>
 
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-coupon-code`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.invoices.couponCodeOptional')}</span>
               <Input
+                id={`${idPrefix}-coupon-code`}
                 dir="ltr"
                 value={couponCode}
                 onChange={(e) => setCouponCode(e.target.value)}
@@ -255,24 +257,30 @@ function AdminInvoicesPage() {
               />
             </label>
 
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-line-desc`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.invoices.lineItemDesc')}</span>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+              <Input
+                id={`${idPrefix}-line-desc`}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
             </label>
 
             <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-quantity`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.invoices.quantity')}</span>
                 <Input
+                  id={`${idPrefix}-quantity`}
                   type="number"
                   min="1"
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                 />
               </label>
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-unit-amount`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.invoices.unitAmount')}</span>
                 <Input
+                  id={`${idPrefix}-unit-amount`}
                   type="number"
                   min="0"
                   step="0.01"

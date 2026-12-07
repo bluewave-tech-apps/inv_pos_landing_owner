@@ -1,18 +1,12 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Pause, Play, RefreshCw, XCircle } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  DEFAULT_LOCALE,
-  translate,
-  translateInterval,
-  translateStatus,
-  useI18n,
-} from '@/i18n'
+import { DEFAULT_LOCALE, translate, translateInterval, translateStatus, useI18n } from '@/i18n'
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
 import {
@@ -157,7 +151,11 @@ function AdminSubscriptionDetailPage() {
           </div>
           <p className="text-xs text-muted-foreground">
             {t('admin.subscriptions.tenantMetaPrefix')}
-            <Link to="/admin/tenants/$tenantId" params={{ tenantId: sub.tenantId }} className="underline">
+            <Link
+              to="/admin/tenants/$tenantId"
+              params={{ tenantId: sub.tenantId }}
+              className="underline"
+            >
               {sub.tenantCode}
             </Link>
             {t('admin.subscriptions.tenantMetaPeriod', {
@@ -172,12 +170,22 @@ function AdminSubscriptionDetailPage() {
         {canManage && sub.status !== 'cancelled' && sub.status !== 'expired' ? (
           <div className="flex flex-wrap gap-2">
             {sub.status === 'paused' ? (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseResume('resume')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => handlePauseResume('resume')}
+              >
                 <Play className="me-1.5 size-3.5" aria-hidden="true" />
                 {t('admin.subscriptions.resume')}
               </Button>
             ) : (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseResume('pause')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => handlePauseResume('pause')}
+              >
                 <Pause className="me-1.5 size-3.5" aria-hidden="true" />
                 {t('admin.subscriptions.pause')}
               </Button>
@@ -190,7 +198,12 @@ function AdminSubscriptionDetailPage() {
             >
               {t('admin.subscriptions.cancelAtPeriodEnd')}
             </Button>
-            <Button size="sm" variant="destructive" disabled={busy} onClick={() => handleCancel('immediate')}>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => handleCancel('immediate')}
+            >
               <XCircle className="me-1.5 size-3.5" aria-hidden="true" />
               {t('admin.subscriptions.cancelNow')}
             </Button>

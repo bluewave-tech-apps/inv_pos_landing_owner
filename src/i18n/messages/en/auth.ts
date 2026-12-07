@@ -54,12 +54,10 @@ export const enAuth = {
   callback: {
     metaTitle: 'Verifying Session | BlueWave Tech Control Plane',
     verifyingTitle: 'Verifying your staff session',
-    verifyingSubtitle:
-      'Confirming your BlueWave Tech invitation or password recovery link...',
+    verifyingSubtitle: 'Confirming your BlueWave Tech invitation or password recovery link...',
     verifyingBody: 'You will be redirected automatically in a moment.',
     errorTitle: 'Verification link expired or invalid',
-    errorFallback:
-      'Unable to verify your invitation or recovery link. Please request a new one.',
+    errorFallback: 'Unable to verify your invitation or recovery link. Please request a new one.',
     returnToSignIn: 'Return to Sign In',
     requestNewLink: 'Request a new reset link',
   },

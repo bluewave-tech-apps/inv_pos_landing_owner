@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { AlertCircle, Building2, CheckCircle2, Loader2, ShieldCheck, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { type FieldErrors, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -348,7 +348,9 @@ export function RequestWorkspaceForm({ catalog, search = {} }: RequestWorkspaceF
 
                 {/* Honeypot anti-spam field */}
                 <div className="sr-only" aria-hidden="true">
-                  <label htmlFor="reg-website-hp">{t('public.requestWorkspace.honeypotLabel')}</label>
+                  <label htmlFor="reg-website-hp">
+                    {t('public.requestWorkspace.honeypotLabel')}
+                  </label>
                   <input
                     id="reg-website-hp"
                     type="text"

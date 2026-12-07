@@ -76,8 +76,7 @@ export const arPublic: Messages['public'] = {
       'مبيعات الكاشير POS بتخصم من رصيد المخزون أوتوماتيك، وتسمّع في قيود الـ ERP، وتطلع أوردر الشحن المدمج مع حساب دقيق لعدد الشحنات.',
     coreAppsEyebrow: 'التطبيقات الأساسية',
     coreAppsTitle: 'منتجات مصممة عشان تشتغل سوا بسلاسة',
-    coreAppsSubtitle:
-      'ابدأ بتطبيق واحد محتاجه دلوقتي أو شغّل المنظومة كلها على كل فروعك ومخازنك.',
+    coreAppsSubtitle: 'ابدأ بتطبيق واحد محتاجه دلوقتي أو شغّل المنظومة كلها على كل فروعك ومخازنك.',
     viewAllProducts: 'شوف كل المنتجات',
     exploreProduct: 'اعرف أكتر عن {{name}}',
     shippingBadge: 'الشحن والتوصيل المدمج',
@@ -94,8 +93,7 @@ export const arPublic: Messages['public'] = {
       'كل باقة معاها حصة شحنات شهرية ثابتة، وتقدر تزودها في أي وقت بباقات شحن مسبقة الدفع.',
     pipeline3Title: 'تنبيهات الاستهلاك ومنع التكرار',
     pipeline3Badge: '80% / 100%',
-    pipeline3Body:
-      'حساب لحظي للاستهلاك يمنع أي تكرار في الفواتير ويبعتلك تنبيه قبل ما تخلص حصتك.',
+    pipeline3Body: 'حساب لحظي للاستهلاك يمنع أي تكرار في الفواتير ويبعتلك تنبيه قبل ما تخلص حصتك.',
     pricingEyebrow: 'باقات تجارية واضحة وشفافة',
     pricingTitle: 'أسعار متوقعة بتكبر مع توسع فروعك',
     pricingSubtitle:
@@ -167,8 +165,7 @@ export const arPublic: Messages['public'] = {
     included: 'مشمولة',
     notIncluded: 'غير مشمولة',
     addonsTitle: 'إضافات مرنة لتوسيع الباقة',
-    addonsSubtitle:
-      'زوّد فروع إضافية، رصيد شحنات أكبر، أو مهندس ترحيل بيانات مخصوص في أي وقت.',
+    addonsSubtitle: 'زوّد فروع إضافية، رصيد شحنات أكبر، أو مهندس ترحيل بيانات مخصوص في أي وقت.',
     customLabel: 'حسب الاتفاق',
     shippingEyebrow: 'الشحن المدمج ومتابعة الاستهلاك',
     requestCustomQuote: 'اطلب عرض سعر مخصص',
@@ -183,8 +180,7 @@ export const arPublic: Messages['public'] = {
     featuredBadge: 'مميزة',
     deliverablesHeading: 'هتستلم إيه؟',
     ctaTitle: 'محتاج خطة ترحيل بيانات أو تجهيز شحن مخصوصة؟',
-    ctaSubtitle:
-      'شاركنا عدد فروعك والأنظمة اللي بتستخدمها حالياً وميعاد التشغيل المستهدف.',
+    ctaSubtitle: 'شاركنا عدد فروعك والأنظمة اللي بتستخدمها حالياً وميعاد التشغيل المستهدف.',
     bookConsultation: 'احجز استشارة تنفيذ',
     requestWorkspace: 'اطلب مساحة عمل',
   },
@@ -203,8 +199,7 @@ export const arPublic: Messages['public'] = {
     customersSubtitle: 'شركات وافقت على عرض اسمها ضمن قائمة عملائنا الموثّقين.',
     referencesBadge: '{{count}} عميل معلن',
     connectTitle: 'تواصل مع BlueWave Tech',
-    connectBody:
-      'ابعتلنا لو محتاج مراجعة معمارية للشركة أو تجهيز عدة فروع أو شروط شراكة.',
+    connectBody: 'ابعتلنا لو محتاج مراجعة معمارية للشركة أو تجهيز عدة فروع أو شروط شراكة.',
     requestWorkspace: 'اطلب مساحة عمل',
     sendInquiry: 'ابعت استفسار',
   },
@@ -217,8 +212,7 @@ export const arPublic: Messages['public'] = {
     phoneLabel: 'التليفون',
     officeLabel: 'المقر',
     readyTitle: 'جاهز تفتح مساحة عمل لشركتك؟',
-    readyBody:
-      'قدّم طلب تسجيل رسمي وحدد فيه المنتجات والأنشطة التجارية المناسبة لشغلك.',
+    readyBody: 'قدّم طلب تسجيل رسمي وحدد فيه المنتجات والأنشطة التجارية المناسبة لشغلك.',
     requestWorkspace: 'اطلب مساحة عمل',
   },
   inquiryForm: {

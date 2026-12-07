@@ -43,7 +43,10 @@ export const upsertNotificationTemplateSchema = z.object({
   eventType: z.string().trim().min(2).max(80),
   subjectTemplate: z.string().trim().min(2).max(240),
   bodyTemplate: z.string().trim().min(2).max(4000),
-  defaultChannels: z.array(z.enum(['in_app', 'email'])).min(1).default(['in_app', 'email']),
+  defaultChannels: z
+    .array(z.enum(['in_app', 'email']))
+    .min(1)
+    .default(['in_app', 'email']),
   isActive: z.boolean().default(true),
 })
 
@@ -59,7 +62,9 @@ export async function listMyNotificationsHandler(ctx: StaffActionContext): Promi
   const [inboxRes, tplRes, logsRes] = await Promise.all([
     admin
       .from('notification_recipients')
-      .select('id, read_at, created_at, notifications(id, title, body, severity, action_url, created_at)')
+      .select(
+        'id, read_at, created_at, notifications(id, title, body, severity, action_url, created_at)',
+      )
       .eq('recipient_platform_user_id', ctx.platformUser.id)
       .is('archived_at', null)
       .order('created_at', { ascending: false })

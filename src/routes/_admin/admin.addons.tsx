@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -46,6 +46,7 @@ function AdminAddonsPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canUpdate = useStaffPermission(PERMISSIONS.PLANS_UPDATE)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState('')
@@ -165,8 +166,11 @@ function AdminAddonsPage() {
           <div className="space-y-3 py-2 text-start">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.addons.code')}</label>
+                <label htmlFor={`${idPrefix}-code`} className="text-xs font-medium">
+                  {t('admin.addons.code')}
+                </label>
                 <Input
+                  id={`${idPrefix}-code`}
                   dir="ltr"
                   placeholder="extra_5_users"
                   value={code}
@@ -174,8 +178,11 @@ function AdminAddonsPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.addons.displayName')}</label>
+                <label htmlFor={`${idPrefix}-name`} className="text-xs font-medium">
+                  {t('admin.addons.displayName')}
+                </label>
                 <Input
+                  id={`${idPrefix}-name`}
                   placeholder="Extra 5 Staff Seats"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -183,8 +190,11 @@ function AdminAddonsPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.addons.expandedFeature')}</label>
+              <label htmlFor={`${idPrefix}-feature`} className="text-xs font-medium">
+                {t('admin.addons.expandedFeature')}
+              </label>
               <select
+                id={`${idPrefix}-feature`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={featureId}
                 onChange={(e) => setFeatureId(e.target.value)}
@@ -199,16 +209,22 @@ function AdminAddonsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.addons.quantityIncrement')}</label>
+                <label htmlFor={`${idPrefix}-increment`} className="text-xs font-medium">
+                  {t('admin.addons.quantityIncrement')}
+                </label>
                 <Input
+                  id={`${idPrefix}-increment`}
                   type="number"
                   value={quantityIncrement}
                   onChange={(e) => setQuantityIncrement(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">{t('admin.addons.monthlyPriceUsd')}</label>
+                <label htmlFor={`${idPrefix}-price`} className="text-xs font-medium">
+                  {t('admin.addons.monthlyPriceUsd')}
+                </label>
                 <Input
+                  id={`${idPrefix}-price`}
                   type="number"
                   value={monthlyPriceUsd}
                   onChange={(e) => setMonthlyPriceUsd(e.target.value)}

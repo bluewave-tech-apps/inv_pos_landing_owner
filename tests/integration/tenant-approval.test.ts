@@ -63,20 +63,28 @@ async function createStaffContext(roleCode: 'sys_admin' | 'app_owner' | 'sales_m
     VALUES (${pu!.id}, ${roleRow!.id})
   `
 
-  const client = createClient<Database, 'bluewave_core'>(env.VITE_SUPABASE_URL, env.supabaseAnonKey, {
-    db: { schema: 'bluewave_core' },
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const client = createClient<Database, 'bluewave_core'>(
+    env.VITE_SUPABASE_URL,
+    env.supabaseAnonKey,
+    {
+      db: { schema: 'bluewave_core' },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  )
   const signIn = await client.auth.signInWithPassword({ email, password: PASSWORD })
   if (signIn.error || !signIn.data.session?.access_token) {
     throw new Error(`Sign-in failed: ${signIn.error?.message}`)
   }
 
-  const authed = createClient<Database, 'bluewave_core'>(env.VITE_SUPABASE_URL, env.supabaseAnonKey, {
-    db: { schema: 'bluewave_core' },
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${signIn.data.session.access_token}` } },
-  })
+  const authed = createClient<Database, 'bluewave_core'>(
+    env.VITE_SUPABASE_URL,
+    env.supabaseAnonKey,
+    {
+      db: { schema: 'bluewave_core' },
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${signIn.data.session.access_token}` } },
+    },
+  )
 
   return resolveAuthenticatedPlatformContext(authed)
 }
@@ -129,7 +137,9 @@ async function cleanup() {
     await tx`SET LOCAL session_replication_role = 'replica'`
 
     if (createdProvisionedEmails.length > 0) {
-      const empRows = await tx<{ id: string; auth_user_id: string | null; primary_branch_id: string }[]>`
+      const empRows = await tx<
+        { id: string; auth_user_id: string | null; primary_branch_id: string }[]
+      >`
         SELECT id, auth_user_id, primary_branch_id
         FROM public.employees
         WHERE email IN ${tx(createdProvisionedEmails)}
@@ -195,7 +205,9 @@ async function cleanup() {
     }
 
     if (createdProvisionedEmails.length > 0) {
-      const empRows = await tx<{ id: string; auth_user_id: string | null; primary_branch_id: string }[]>`
+      const empRows = await tx<
+        { id: string; auth_user_id: string | null; primary_branch_id: string }[]
+      >`
         SELECT id, auth_user_id, primary_branch_id
         FROM public.employees
         WHERE email IN ${tx(createdProvisionedEmails)}
@@ -286,9 +298,10 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     expect(first.tenantCode).toBe(second.tenantCode)
     expect([first.wasAlreadyApproved, second.wasAlreadyApproved].sort()).toEqual([false, true])
 
-    const passwords = [first.provisioning.temporaryPassword, second.provisioning.temporaryPassword].filter(
-      Boolean,
-    )
+    const passwords = [
+      first.provisioning.temporaryPassword,
+      second.provisioning.temporaryPassword,
+    ].filter(Boolean)
     expect(passwords).toHaveLength(1)
     const tempPassword = passwords[0]!
 
@@ -308,17 +321,19 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     `
     expect(tenantRow?.owner_auth_user_id).toBe(first.provisioning.authUserId)
 
-    const [empRow] = await sql<{
-      id: string
-      auth_user_id: string | null
-      first_name: string
-      last_name: string
-      email: string
-      phone: string | null
-      primary_branch_id: string
-      status: string
-      is_password_changed: boolean
-    }[]>`
+    const [empRow] = await sql<
+      {
+        id: string
+        auth_user_id: string | null
+        first_name: string
+        last_name: string
+        email: string
+        phone: string | null
+        primary_branch_id: string
+        status: string
+        is_password_changed: boolean
+      }[]
+    >`
       SELECT id, auth_user_id, first_name, last_name, email, phone, primary_branch_id, status, is_password_changed
       FROM public.employees
       WHERE id = ${first.provisioning.employeeId}

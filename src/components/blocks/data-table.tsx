@@ -1,17 +1,17 @@
-import * as React from 'react'
 import {
+  type ColumnDef,
+  type ColumnFiltersState,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
-  useReactTable,
-  type ColumnDef,
-  type ColumnFiltersState,
   type SortingState,
+  useReactTable,
   type VisibilityState,
 } from '@tanstack/react-table'
 import { ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Search } from 'lucide-react'
+import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -31,6 +31,8 @@ import {
 } from '@/components/ui/table'
 import { useT } from '@/i18n'
 import { EmptyState } from './empty-state'
+
+const SKELETON_ROW_KEYS = ['sk-row-1', 'sk-row-2', 'sk-row-3', 'sk-row-4', 'sk-row-5'] as const
 
 export interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
@@ -176,10 +178,10 @@ export function DataTable<TData, TValue>({
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              Array.from({ length: 5 }).map((_, rowIdx) => (
-                <TableRow key={`skeleton-${rowIdx}`}>
-                  {columns.map((_, colIdx) => (
-                    <TableCell key={`skeleton-${rowIdx}-${colIdx}`}>
+              SKELETON_ROW_KEYS.map((rowKey) => (
+                <TableRow key={rowKey}>
+                  {table.getAllLeafColumns().map((column) => (
+                    <TableCell key={`${rowKey}-${column.id}`}>
                       <Skeleton className="h-5 w-full max-w-36" />
                     </TableCell>
                   ))}

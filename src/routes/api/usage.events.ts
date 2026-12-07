@@ -11,7 +11,8 @@ function timingSafeEqualString(a: string, b: string): boolean {
 }
 
 function isAuthorizedUsageIngestRequest(request: Request): boolean {
-  const authHeader = request.headers.get('authorization') ?? request.headers.get('x-usage-token') ?? ''
+  const authHeader =
+    request.headers.get('authorization') ?? request.headers.get('x-usage-token') ?? ''
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim()
   if (!token) return false
 

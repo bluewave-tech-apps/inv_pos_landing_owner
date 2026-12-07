@@ -120,8 +120,7 @@ export async function dispatchNotificationEvent(input: DispatchNotificationInput
     input.title ??
     (tpl ? renderTemplateText(tpl.subject_template, vars) : `Platform Event: ${input.eventType}`)
   const body =
-    input.body ??
-    (tpl ? renderTemplateText(tpl.body_template, vars) : JSON.stringify(vars))
+    input.body ?? (tpl ? renderTemplateText(tpl.body_template, vars) : JSON.stringify(vars))
 
   const { data: notification, error: notifErr } = await admin
     .from('notifications')

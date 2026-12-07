@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { CheckCircle2, Globe, Plus, Save, ShieldCheck } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -53,6 +53,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
   const canSuspend = useStaffPermission(PERMISSIONS.TENANTS_SUSPEND)
   const canExport = useStaffPermission(PERMISSIONS.TENANTS_EXPORT)
   const canDelete = useStaffPermission(PERMISSIONS.TENANTS_DELETE)
+  const idPrefix = useId()
 
   const [companyName, setCompanyName] = useState(tenant.companyName)
   const [legalName, setLegalName] = useState(tenant.legalName)
@@ -151,9 +152,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       toast.success(t('admin.tenants.tabs.toastActivitiesSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t('admin.tenants.tabs.toastActivitiesError'),
-      )
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastActivitiesError'))
     } finally {
       setBusy(false)
     }
@@ -240,9 +239,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       toast.success(t('admin.tenants.tabs.toastDeploymentSaved'))
       await router.invalidate()
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t('admin.tenants.tabs.toastDeploymentError'),
-      )
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastDeploymentError'))
     } finally {
       setBusy(false)
     }
@@ -285,9 +282,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       if (kind === 'deletion') setDeletionReason('')
       await router.invalidate()
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t('admin.tenants.tabs.toastComplianceError'),
-      )
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastComplianceError'))
     } finally {
       setBusy(false)
     }
@@ -317,26 +312,33 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
             <form onSubmit={(e) => void saveProfile(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">{t('admin.tenants.companyName')}</label>
+                  <label htmlFor={`${idPrefix}-company-name`} className="text-xs font-medium">
+                    {t('admin.tenants.companyName')}
+                  </label>
                   <Input
+                    id={`${idPrefix}-company-name`}
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     disabled={!canUpdate}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">{t('admin.tenants.tabs.legalName')}</label>
+                  <label htmlFor={`${idPrefix}-legal-name`} className="text-xs font-medium">
+                    {t('admin.tenants.tabs.legalName')}
+                  </label>
                   <Input
+                    id={`${idPrefix}-legal-name`}
                     value={legalName}
                     onChange={(e) => setLegalName(e.target.value)}
                     disabled={!canUpdate}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">
+                  <label htmlFor={`${idPrefix}-primary-email`} className="text-xs font-medium">
                     {t('admin.tenants.tabs.primaryEmail')}
                   </label>
                   <Input
+                    id={`${idPrefix}-primary-email`}
                     type="email"
                     dir="ltr"
                     value={email}
@@ -345,10 +347,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">
+                  <label htmlFor={`${idPrefix}-invoice-email`} className="text-xs font-medium">
                     {t('admin.tenants.tabs.invoiceEmail')}
                   </label>
                   <Input
+                    id={`${idPrefix}-invoice-email`}
                     type="email"
                     dir="ltr"
                     value={invoiceEmail}
@@ -357,8 +360,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">{t('admin.tenants.tabs.phone')}</label>
+                  <label htmlFor={`${idPrefix}-phone`} className="text-xs font-medium">
+                    {t('admin.tenants.tabs.phone')}
+                  </label>
                   <Input
+                    id={`${idPrefix}-phone`}
                     dir="ltr"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -366,10 +372,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">
+                  <label htmlFor={`${idPrefix}-public-website`} className="text-xs font-medium">
                     {t('admin.tenants.tabs.publicWebsiteUrl')}
                   </label>
                   <Input
+                    id={`${idPrefix}-public-website`}
                     dir="ltr"
                     value={publicWebsiteUrl}
                     onChange={(e) => setPublicWebsiteUrl(e.target.value)}
@@ -377,8 +384,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">{t('admin.tenants.tabs.country')}</label>
+                  <label htmlFor={`${idPrefix}-country`} className="text-xs font-medium">
+                    {t('admin.tenants.tabs.country')}
+                  </label>
                   <select
+                    id={`${idPrefix}-country`}
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                     value={countryId}
                     onChange={(e) => setCountryId(e.target.value)}
@@ -393,10 +403,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">
+                  <label htmlFor={`${idPrefix}-currency`} className="text-xs font-medium">
                     {t('admin.tenants.tabs.defaultCurrency')}
                   </label>
                   <select
+                    id={`${idPrefix}-currency`}
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                     value={currencyCode}
                     onChange={(e) => setCurrencyCode(e.target.value)}
@@ -410,8 +421,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">{t('admin.tenants.tabs.timezone')}</label>
+                  <label htmlFor={`${idPrefix}-timezone`} className="text-xs font-medium">
+                    {t('admin.tenants.tabs.timezone')}
+                  </label>
                   <Input
+                    id={`${idPrefix}-timezone`}
                     dir="ltr"
                     value={timezone}
                     onChange={(e) => setTimezone(e.target.value)}
@@ -694,8 +708,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1">
-              <label className="text-xs font-medium">{t('admin.tenants.deploymentMode')}</label>
+              <label htmlFor={`${idPrefix}-deployment-mode`} className="text-xs font-medium">
+                {t('admin.tenants.deploymentMode')}
+              </label>
               <select
+                id={`${idPrefix}-deployment-mode`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={deploymentMode}
                 disabled={!canUpdate}
@@ -707,10 +724,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">
+              <label htmlFor={`${idPrefix}-provision-status`} className="text-xs font-medium">
                 {t('admin.tenants.tabs.provisionStatus')}
               </label>
               <select
+                id={`${idPrefix}-provision-status`}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={provisionStatus}
                 disabled={!canUpdate}
@@ -724,10 +742,11 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium">
+              <label htmlFor={`${idPrefix}-external-company-id`} className="text-xs font-medium">
                 {t('admin.tenants.tabs.externalCompanyId')}
               </label>
               <Input
+                id={`${idPrefix}-external-company-id`}
                 value={externalCompanyId}
                 placeholder={t('admin.tenants.tabs.externalCompanyPlaceholder')}
                 disabled={!canUpdate}

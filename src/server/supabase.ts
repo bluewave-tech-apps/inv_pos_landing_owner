@@ -1,8 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { getCookies, setCookie } from '@tanstack/react-start/server'
-import { getServerEnv } from './env'
 import type { Database } from '@/types/database.types'
+import { getServerEnv } from './env'
 
 export type BluewaveSupabaseClient = SupabaseClient<Database, 'bluewave_core'>
 

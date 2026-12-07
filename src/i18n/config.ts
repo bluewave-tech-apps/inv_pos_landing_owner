@@ -25,9 +25,8 @@ export function getDirection(locale: UiLocale): UiDirection {
 }
 
 export function getIntlLocale(locale: UiLocale | string | null | undefined): string {
-  const normalized = typeof locale === 'string' && locale.trim().toLowerCase().startsWith('ar')
-    ? 'ar'
-    : 'en'
+  const normalized =
+    typeof locale === 'string' && locale.trim().toLowerCase().startsWith('ar') ? 'ar' : 'en'
   // Always use Western digits (0-9) in Arabic for crisp tabular-nums B2B SaaS alignment
   return normalized === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US'
 }

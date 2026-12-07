@@ -3,7 +3,12 @@ import { addMinutes } from 'date-fns'
 import { z } from 'zod'
 import { hasPermission, PERMISSIONS } from '@/lib/permissions'
 import { writeAuditLog } from '@/server/audit'
-import { AppError, AuthorizationError, NotFoundError, ValidationError } from '@/server/middleware/error'
+import {
+  AppError,
+  AuthorizationError,
+  NotFoundError,
+  ValidationError,
+} from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { SupportTicketStatus } from '@/types/domain'
 import { requireStaffPermission } from './auth.server'
@@ -105,8 +110,16 @@ export async function listTicketsHandler(ctx: StaffActionContext): Promise<{
       )
       .order('created_at', { ascending: false })
       .limit(200),
-    admin.from('support_categories').select('id, code, name').eq('is_active', true).order('display_order'),
-    admin.from('support_priorities').select('id, code, name').eq('is_active', true).order('severity_rank'),
+    admin
+      .from('support_categories')
+      .select('id, code, name')
+      .eq('is_active', true)
+      .order('display_order'),
+    admin
+      .from('support_priorities')
+      .select('id, code, name')
+      .eq('is_active', true)
+      .order('severity_rank'),
     admin
       .from('tenants')
       .select('id, tenant_code, company_name')
@@ -123,8 +136,12 @@ export async function listTicketsHandler(ctx: StaffActionContext): Promise<{
 
   return {
     items: (ticketsRes.data ?? []).map((t) => {
-      const cat = Array.isArray(t.support_categories) ? t.support_categories[0] : t.support_categories
-      const prio = Array.isArray(t.support_priorities) ? t.support_priorities[0] : t.support_priorities
+      const cat = Array.isArray(t.support_categories)
+        ? t.support_categories[0]
+        : t.support_categories
+      const prio = Array.isArray(t.support_priorities)
+        ? t.support_priorities[0]
+        : t.support_priorities
       const tenant = Array.isArray(t.tenants) ? t.tenants[0] : t.tenants
       const assignee = Array.isArray(t.platform_users) ? t.platform_users[0] : t.platform_users
       return {
@@ -190,7 +207,9 @@ export async function getTicketDetailHandler(
     msgQuery,
     admin
       .from('support_assignments')
-      .select('id, note, created_at, platform_users!support_assignments_to_platform_user_id_fkey(full_name)')
+      .select(
+        'id, note, created_at, platform_users!support_assignments_to_platform_user_id_fkey(full_name)',
+      )
       .eq('ticket_id', ticketId)
       .order('created_at', { ascending: false }),
     admin
@@ -291,7 +310,12 @@ export async function getCustomerTicketPayload(
 export async function createTicketHandler(
   ctx: StaffActionContext,
   rawInput: unknown,
-): Promise<{ ticketId: string; ticketNumber: string; firstResponseDueAt: string | null; resolutionDueAt: string | null }> {
+): Promise<{
+  ticketId: string
+  ticketNumber: string
+  firstResponseDueAt: string | null
+  resolutionDueAt: string | null
+}> {
   requireStaffPermission(ctx, PERMISSIONS.SUPPORT_MANAGE)
   const parsed = createTicketSchema.safeParse(rawInput)
   if (!parsed.success) {
@@ -308,8 +332,12 @@ export async function createTicketHandler(
     .maybeSingle()
 
   const now = new Date()
-  const firstDue = slaPolicy ? addMinutes(now, slaPolicy.first_response_minutes).toISOString() : null
-  const resolutionDue = slaPolicy ? addMinutes(now, slaPolicy.resolution_minutes).toISOString() : null
+  const firstDue = slaPolicy
+    ? addMinutes(now, slaPolicy.first_response_minutes).toISOString()
+    : null
+  const resolutionDue = slaPolicy
+    ? addMinutes(now, slaPolicy.resolution_minutes).toISOString()
+    : null
   const ticketNumber = `BW-TKT-${now.getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
 
   const { data: ticket, error } = await admin

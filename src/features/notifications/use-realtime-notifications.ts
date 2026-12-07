@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { toast } from 'sonner'
 import type { Database } from '@/types/database.types'
 

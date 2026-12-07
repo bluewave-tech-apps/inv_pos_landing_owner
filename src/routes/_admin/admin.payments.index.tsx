@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Banknote, ExternalLink, Plus } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { DataTable } from '@/components/blocks/data-table'
@@ -44,6 +44,7 @@ function AdminPaymentsPage() {
   const router = useRouter()
   const { locale, t } = useI18n()
   const canRecord = useStaffPermission(PERMISSIONS.PAYMENTS_RECORD)
+  const idPrefix = useId()
 
   const [open, setOpen] = useState(false)
   const [tenantId, setTenantId] = useState(data.tenants[0]?.id ?? '')
@@ -107,7 +108,8 @@ function AdminPaymentsPage() {
       cell: ({ row }) => (
         <span className="text-xs">
           {translatePaymentProvider(locale, row.original.providerCode, row.original.providerCode)}{' '}
-          &middot; {translatePaymentMethod(locale, row.original.methodCode, row.original.methodCode)}
+          &middot;{' '}
+          {translatePaymentMethod(locale, row.original.methodCode, row.original.methodCode)}
         </span>
       ),
     },
@@ -220,9 +222,10 @@ function AdminPaymentsPage() {
                   <option value="EUR">EUR</option>
                 </select>
               </label>
-              <label className="block space-y-1">
+              <label htmlFor={`${idPrefix}-amount`} className="block space-y-1">
                 <span className="text-xs font-medium">{t('admin.payments.amount')}</span>
                 <Input
+                  id={`${idPrefix}-amount`}
                   type="number"
                   min="0.01"
                   step="0.01"
@@ -231,9 +234,10 @@ function AdminPaymentsPage() {
                 />
               </label>
             </div>
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-bank-ref`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.payments.bankRef')}</span>
               <Input
+                id={`${idPrefix}-bank-ref`}
                 dir="ltr"
                 value={externalReference}
                 onChange={(e) => setExternalReference(e.target.value)}

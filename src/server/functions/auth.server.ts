@@ -3,7 +3,7 @@ import { writeAuditLog } from '@/server/audit'
 import { getServerEnv } from '@/server/env'
 import type { AuthenticatedPlatformContext } from '@/server/middleware/auth'
 import { AuthenticationError, AuthorizationError, ValidationError } from '@/server/middleware/error'
-import { createSupabaseAdminClient, type BluewaveSupabaseClient } from '@/server/supabase'
+import { type BluewaveSupabaseClient, createSupabaseAdminClient } from '@/server/supabase'
 import type {
   PlatformRoleSummary,
   PlatformScreenNavItem,
@@ -41,7 +41,10 @@ async function resolveStaffRecord(authUserId: string): Promise<{
     .maybeSingle()
 
   if (staffError) {
-    throw new AuthorizationError('Unable to verify platform staff membership.', 'STAFF_CHECK_FAILED')
+    throw new AuthorizationError(
+      'Unable to verify platform staff membership.',
+      'STAFF_CHECK_FAILED',
+    )
   }
 
   if (!staffRow || !staffRow.is_active || staffRow.status !== 'active') {
@@ -131,7 +134,9 @@ async function resolveStaffRecord(authUserId: string): Promise<{
   }
 }
 
-async function loadSidebarScreens(permissions: ReadonlySet<string>): Promise<PlatformScreenNavItem[]> {
+async function loadSidebarScreens(
+  permissions: ReadonlySet<string>,
+): Promise<PlatformScreenNavItem[]> {
   const admin = createSupabaseAdminClient()
   const { data: screenRows, error } = await admin
     .from('platform_screens')
@@ -150,9 +155,7 @@ async function loadSidebarScreens(permissions: ReadonlySet<string>): Promise<Pla
     if (row.required_permission_code && !permissions.has(row.required_permission_code)) {
       continue
     }
-    const mod = Array.isArray(row.platform_modules)
-      ? row.platform_modules[0]
-      : row.platform_modules
+    const mod = Array.isArray(row.platform_modules) ? row.platform_modules[0] : row.platform_modules
     items.push({
       id: row.id,
       moduleCode: mod?.code ?? 'general',
@@ -384,7 +387,10 @@ export async function handleAuthCallback(
     .maybeSingle()
 
   if (staffError) {
-    throw new AuthorizationError('Unable to verify platform staff membership.', 'STAFF_CHECK_FAILED')
+    throw new AuthorizationError(
+      'Unable to verify platform staff membership.',
+      'STAFF_CHECK_FAILED',
+    )
   }
 
   if (

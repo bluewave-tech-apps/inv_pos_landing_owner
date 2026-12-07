@@ -10,9 +10,11 @@ export const Route = createFileRoute('/_public/')({
   },
   head: ({ loaderData }) => {
     const locale = loaderData?.locale ?? DEFAULT_LOCALE
-    const title = loaderData?.data.siteSettings.seoTitle ?? translate(locale, 'public.seo.homeTitle')
+    const title =
+      loaderData?.data.siteSettings.seoTitle ?? translate(locale, 'public.seo.homeTitle')
     const description =
-      loaderData?.data.siteSettings.seoDescription ?? translate(locale, 'public.seo.homeDescription')
+      loaderData?.data.siteSettings.seoDescription ??
+      translate(locale, 'public.seo.homeDescription')
     return {
       meta: [
         { title },

@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { motion, MotionConfig } from 'framer-motion'
+import { MotionConfig, motion } from 'framer-motion'
 import {
   ArrowRight,
   Building2,
@@ -11,6 +10,7 @@ import {
   Sparkles,
   Truck,
 } from 'lucide-react'
+import { useState } from 'react'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,9 +24,9 @@ import {
 } from '@/components/ui/card'
 import { PublicInquiryForm } from '@/features/public/inquiry-form'
 import {
-  resolvePublicIcon,
   type PublicLandingData,
   type PublicPlanDTO,
+  resolvePublicIcon,
 } from '@/features/public/types'
 import { useI18n } from '@/i18n'
 import { formatCurrency, formatNumber } from '@/lib/format'
@@ -128,25 +128,33 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
 
                 <dl className="mt-6 grid grid-cols-2 gap-4">
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">{t('public.landing.statProducts')}</dt>
+                    <dt className="text-xs text-muted-foreground">
+                      {t('public.landing.statProducts')}
+                    </dt>
                     <dd className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
                       {formatNumber(data.allProducts.length, locale)}
                     </dd>
                   </div>
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">{t('public.landing.statPlans')}</dt>
+                    <dt className="text-xs text-muted-foreground">
+                      {t('public.landing.statPlans')}
+                    </dt>
                     <dd className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
                       {formatNumber(plans.length, locale)}
                     </dd>
                   </div>
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">{t('public.landing.statShipping')}</dt>
+                    <dt className="text-xs text-muted-foreground">
+                      {t('public.landing.statShipping')}
+                    </dt>
                     <dd className="mt-1 text-sm font-semibold text-primary">
                       {t('public.landing.statShippingValue')}
                     </dd>
                   </div>
                   <div className="rounded-lg border bg-muted/50 p-4">
-                    <dt className="text-xs text-muted-foreground">{t('public.landing.statCurrency')}</dt>
+                    <dt className="text-xs text-muted-foreground">
+                      {t('public.landing.statCurrency')}
+                    </dt>
                     <dd className="mt-1 text-sm font-semibold text-foreground">
                       {t('public.landing.statCurrencyValue')}
                     </dd>
@@ -371,13 +379,10 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
             <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
               {t('public.landing.pricingTitle')}
             </h2>
-            <p className="text-base text-muted-foreground">
-              {t('public.landing.pricingSubtitle')}
-            </p>
+            <p className="text-base text-muted-foreground">{t('public.landing.pricingSubtitle')}</p>
           </div>
 
-          <div
-            role="group"
+          <fieldset
             aria-label={t('public.landing.cadenceAriaLabel')}
             className="inline-flex rounded-lg border bg-muted p-1"
           >
@@ -403,7 +408,7 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
             >
               {t('common.intervals.annual')}
             </button>
-          </div>
+          </fieldset>
         </div>
 
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
@@ -558,7 +563,9 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                       href={customer.publicWebsiteUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={t('public.landing.visitWebsiteAria', { name: customer.companyName })}
+                      aria-label={t('public.landing.visitWebsiteAria', {
+                        name: customer.companyName,
+                      })}
                       className="text-muted-foreground transition-colors hover:text-primary"
                     >
                       <ExternalLink className="size-4 rtl:-scale-x-100" aria-hidden="true" />

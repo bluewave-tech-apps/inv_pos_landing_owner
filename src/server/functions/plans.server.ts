@@ -359,7 +359,11 @@ export async function getPlanDetailAdminHandler(
       )
       .eq('plan_id', planId)
       .order('version_number', { ascending: false }),
-    admin.from('features').select('*, feature_categories(name), products(name)').eq('is_active', true).order('code'),
+    admin
+      .from('features')
+      .select('*, feature_categories(name), products(name)')
+      .eq('is_active', true)
+      .order('code'),
     admin.from('currencies').select('code, name').eq('is_active', true).order('code'),
     admin.from('billing_intervals').select('code, name').order('display_order'),
     admin

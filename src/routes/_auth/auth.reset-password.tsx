@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { KeyRound, Loader2 } from 'lucide-react'
+import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -50,7 +50,9 @@ function ResetPasswordPage() {
     try {
       const result = await completePlatformPasswordReset({ data: { password: values.password } })
       toast.success(
-        result.activated ? t('auth.resetPassword.toastActivated') : t('auth.resetPassword.toastSuccess'),
+        result.activated
+          ? t('auth.resetPassword.toastActivated')
+          : t('auth.resetPassword.toastSuccess'),
       )
       await navigate({
         to: '/auth/login',

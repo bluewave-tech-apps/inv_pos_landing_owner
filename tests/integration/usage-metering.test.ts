@@ -59,20 +59,28 @@ async function createSysAdminContext() {
     VALUES (${pu!.id}, ${roleRow!.id})
   `
 
-  const client = createClient<Database, 'bluewave_core'>(env.VITE_SUPABASE_URL, env.supabaseAnonKey, {
-    db: { schema: 'bluewave_core' },
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const client = createClient<Database, 'bluewave_core'>(
+    env.VITE_SUPABASE_URL,
+    env.supabaseAnonKey,
+    {
+      db: { schema: 'bluewave_core' },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  )
   const signIn = await client.auth.signInWithPassword({ email, password: PASSWORD })
   if (signIn.error || !signIn.data.session?.access_token) {
     throw new Error(`Sign-in failed: ${signIn.error?.message}`)
   }
 
-  const authed = createClient<Database, 'bluewave_core'>(env.VITE_SUPABASE_URL, env.supabaseAnonKey, {
-    db: { schema: 'bluewave_core' },
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${signIn.data.session.access_token}` } },
-  })
+  const authed = createClient<Database, 'bluewave_core'>(
+    env.VITE_SUPABASE_URL,
+    env.supabaseAnonKey,
+    {
+      db: { schema: 'bluewave_core' },
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${signIn.data.session.access_token}` } },
+    },
+  )
 
   return resolveAuthenticatedPlatformContext(authed)
 }

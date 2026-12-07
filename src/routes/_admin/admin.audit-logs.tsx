@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Eye } from 'lucide-react'
+import { useState } from 'react'
 import { DataTable } from '@/components/blocks/data-table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -56,9 +56,7 @@ function AdminAuditLogsPage() {
       accessorKey: 'action',
       header: t('admin.auditLogs.colAction'),
       cell: ({ row }) => (
-        <span className="font-mono text-xs font-medium text-foreground">
-          {row.original.action}
-        </span>
+        <span className="font-mono text-xs font-medium text-foreground">{row.original.action}</span>
       ),
     },
     {

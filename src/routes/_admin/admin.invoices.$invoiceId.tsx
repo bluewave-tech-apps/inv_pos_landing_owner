@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Ban, CheckCircle2, FileDown, FileMinus2 } from 'lucide-react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
@@ -37,7 +37,8 @@ export const Route = createFileRoute('/_admin/admin/invoices/$invoiceId')({
         {
           title: translate(locale, 'admin.invoices.detailMetaTitle', {
             number:
-              loaderData?.inv.invoiceNumber ?? translate(locale, 'admin.invoices.draftInvoiceLabel'),
+              loaderData?.inv.invoiceNumber ??
+              translate(locale, 'admin.invoices.draftInvoiceLabel'),
           }),
         },
       ],
@@ -53,10 +54,13 @@ function AdminInvoiceDetailPage() {
   const canFinalize = useStaffPermission(PERMISSIONS.INVOICES_FINALIZE)
   const canVoid = useStaffPermission(PERMISSIONS.INVOICES_VOID)
   const canCreditNote = useStaffPermission(PERMISSIONS.CREDIT_NOTES_ISSUE)
+  const idPrefix = useId()
 
   const [cnOpen, setCnOpen] = useState(false)
   const [cnReason, setCnReason] = useState(() => t('admin.invoices.cnDefaultReason'))
-  const [cnAmount, setCnAmount] = useState(String(inv.amountDue > 0 ? inv.amountDue : inv.totalAmount))
+  const [cnAmount, setCnAmount] = useState(
+    String(inv.amountDue > 0 ? inv.amountDue : inv.totalAmount),
+  )
   const [busy, setBusy] = useState(false)
 
   async function handleFinalize() {
@@ -292,15 +296,20 @@ function AdminInvoiceDetailPage() {
             <DialogDescription>{t('admin.invoices.cnModalDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-cn-reason`} className="block space-y-1">
               <span className="text-xs font-medium">{t('admin.invoices.cnReason')}</span>
-              <Input value={cnReason} onChange={(e) => setCnReason(e.target.value)} />
+              <Input
+                id={`${idPrefix}-cn-reason`}
+                value={cnReason}
+                onChange={(e) => setCnReason(e.target.value)}
+              />
             </label>
-            <label className="block space-y-1">
+            <label htmlFor={`${idPrefix}-cn-amount`} className="block space-y-1">
               <span className="text-xs font-medium">
                 {t('admin.invoices.cnAmount', { currency: inv.currencyCode })}
               </span>
               <Input
+                id={`${idPrefix}-cn-amount`}
                 type="number"
                 min="0.01"
                 step="0.01"

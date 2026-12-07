@@ -8,16 +8,16 @@ import {
   ValidationError,
 } from '@/server/middleware/error'
 import {
-  assertEmailAvailableForProvisioning,
-  provisionOperationalWorkspaceAdmin,
-  PUBLIC_SUPER_ADMIN_ROLE_ID,
-  splitContactName,
-  type WorkspaceProvisioningResult,
-} from '@/server/services/workspace-provisioning.server'
-import {
   dispatchNotificationEvent,
   resolveActiveStaffIdsWithPermission,
 } from '@/server/notifications/dispatcher'
+import {
+  assertEmailAvailableForProvisioning,
+  PUBLIC_SUPER_ADMIN_ROLE_ID,
+  provisionOperationalWorkspaceAdmin,
+  splitContactName,
+  type WorkspaceProvisioningResult,
+} from '@/server/services/workspace-provisioning.server'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { DeploymentMode, PaginatedResult, RegistrationStatus } from '@/types/domain'
 import { requireStaffPermission } from './auth.server'
@@ -89,7 +89,9 @@ export const markUnderReviewSchema = z.object({
 
 export const approveRegistrationSchema = z.object({
   requestId: z.string().uuid(),
-  deploymentMode: z.enum(['manual_pending', 'shared_schema', 'dedicated_db']).default('manual_pending'),
+  deploymentMode: z
+    .enum(['manual_pending', 'shared_schema', 'dedicated_db'])
+    .default('manual_pending'),
 })
 
 export const rejectRegistrationSchema = z.object({
@@ -236,9 +238,7 @@ export async function getRegistrationDetailHandler(
       .eq('request_id', requestId),
     admin
       .from('tenant_registration_request_history')
-      .select(
-        'id, from_status, to_status, note, created_at, platform_users(full_name)',
-      )
+      .select('id, from_status, to_status, note, created_at, platform_users(full_name)')
       .eq('request_id', requestId)
       .order('created_at', { ascending: true }),
     reqRow.desired_plan_id
@@ -291,7 +291,9 @@ export async function getRegistrationDetailHandler(
     createdAt: reqRow.created_at,
     updatedAt: reqRow.updated_at,
     activities: (actRes.data ?? [])
-      .map((a) => (Array.isArray(a.business_activities) ? a.business_activities[0] : a.business_activities))
+      .map((a) =>
+        Array.isArray(a.business_activities) ? a.business_activities[0] : a.business_activities,
+      )
       .filter((a): a is { id: string; code: string; name: string } => Boolean(a)),
     products: (prodRes.data ?? [])
       .map((p) => (Array.isArray(p.products) ? p.products[0] : p.products))

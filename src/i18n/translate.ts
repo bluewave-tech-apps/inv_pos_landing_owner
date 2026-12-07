@@ -19,16 +19,9 @@ export function interpolate(template: string, params?: TranslateParams): string 
   })
 }
 
-export function translate(
-  locale: UiLocale,
-  key: TranslationKey,
-  params?: TranslateParams,
-): string {
+export function translate(locale: UiLocale, key: TranslationKey, params?: TranslateParams): string {
   const dict = MESSAGES_BY_LOCALE[locale] ?? MESSAGES_BY_LOCALE.en
-  const raw =
-    getNestedValue(dict, key) ??
-    getNestedValue(MESSAGES_BY_LOCALE.en, key) ??
-    key
+  const raw = getNestedValue(dict, key) ?? getNestedValue(MESSAGES_BY_LOCALE.en, key) ?? key
   return interpolate(raw, params)
 }
 
@@ -199,7 +192,10 @@ export function translatePlanField(
   field: 'name' | 'description',
   fallback: string,
 ): string {
-  const dict = getCatalogMessages(locale).plans as Record<string, Record<'name' | 'description', string>>
+  const dict = getCatalogMessages(locale).plans as Record<
+    string,
+    Record<'name' | 'description', string>
+  >
   return dict[code]?.[field] ?? fallback
 }
 
@@ -209,7 +205,10 @@ export function translateFeatureField(
   field: 'name' | 'unit',
   fallback: string,
 ): string {
-  const dict = getCatalogMessages(locale).features as Record<string, Record<'name' | 'unit', string>>
+  const dict = getCatalogMessages(locale).features as Record<
+    string,
+    Record<'name' | 'unit', string>
+  >
   const val = dict[code]?.[field]
   return val !== undefined && val.length > 0 ? val : fallback
 }

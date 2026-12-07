@@ -2,9 +2,9 @@ import * as startServer from '@tanstack/react-start/server'
 import type { UiLocale } from '@/stores/ui-store'
 import {
   DEFAULT_LOCALE,
+  isSupportedLocale,
   LOCALE_COOKIE_MAX_AGE,
   LOCALE_COOKIE_NAME,
-  isSupportedLocale,
   normalizeLocale,
 } from './config'
 

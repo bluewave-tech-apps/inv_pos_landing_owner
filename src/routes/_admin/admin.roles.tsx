@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Save, Shield } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { Badge } from '@/components/ui/badge'
@@ -36,9 +36,7 @@ function AdminRolesPage() {
 
   const [selectedRoleId, setSelectedRoleId] = useState<string>(roles[0]?.id ?? '')
   const activeRole = roles.find((r) => r.id === selectedRoleId) ?? roles[0]
-  const [selectedPermIds, setSelectedPermIds] = useState<string[]>(
-    activeRole?.permissionIds ?? [],
-  )
+  const [selectedPermIds, setSelectedPermIds] = useState<string[]>(activeRole?.permissionIds ?? [])
   const [saving, setSaving] = useState(false)
 
   function handleSelectRole(roleId: string) {

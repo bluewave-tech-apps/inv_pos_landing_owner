@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { addDays, addMonths } from 'date-fns'
-import { createSupabaseAdminClient } from '@/server/supabase'
 import { dispatchNotificationEvent } from '@/server/notifications/dispatcher'
+import { createSupabaseAdminClient } from '@/server/supabase'
 import { generateOverageInvoiceForTenant } from '@/server/usage/metering-engine'
 import type { Json } from '@/types/domain'
 
@@ -290,7 +290,9 @@ async function runSingleJobLogic(jobKey: BackgroundJobKey): Promise<{
         .select('id, ticket_number')
         .in('status', ['open', 'assigned', 'in_progress'])
         .eq('sla_breached', false)
-        .or(`resolution_due_at.lte.${nowIso},and(first_responded_at.is.null,first_response_due_at.lte.${nowIso})`)
+        .or(
+          `resolution_due_at.lte.${nowIso},and(first_responded_at.is.null,first_response_due_at.lte.${nowIso})`,
+        )
 
       let flagged = 0
       for (const tk of breaching ?? []) {
@@ -324,7 +326,8 @@ export async function runBackgroundJobs(options?: {
 
   const results: JobExecutionSummary[] = []
   const runKey =
-    options?.idempotencyKey ?? `manual_${new Date().toISOString().slice(0, 16)}_${crypto.randomBytes(3).toString('hex')}`
+    options?.idempotencyKey ??
+    `manual_${new Date().toISOString().slice(0, 16)}_${crypto.randomBytes(3).toString('hex')}`
 
   for (const key of targetKeys) {
     const { data: jobRow } = await admin

@@ -23,8 +23,7 @@ export const Route = createFileRoute('/_public/about')({
   },
   head: ({ loaderData }) => {
     const locale = loaderData?.locale ?? DEFAULT_LOCALE
-    const brandName =
-      loaderData?.siteSettings.brandName ?? translate(locale, 'common.brand.name')
+    const brandName = loaderData?.siteSettings.brandName ?? translate(locale, 'common.brand.name')
     return {
       meta: [
         { title: translate(locale, 'public.seo.aboutTitle', { brandName }) },
@@ -159,7 +158,9 @@ function AboutPage() {
                     href={customer.publicWebsiteUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={t('public.landing.visitWebsiteAria', { name: customer.companyName })}
+                    aria-label={t('public.landing.visitWebsiteAria', {
+                      name: customer.companyName,
+                    })}
                     className="text-muted-foreground hover:text-primary"
                   >
                     <ExternalLink className="size-4 rtl:-scale-x-100" aria-hidden="true" />

@@ -89,7 +89,9 @@ export const createSubscriptionSchema = z.object({
   tenantId: z.string().uuid(),
   planId: z.string().uuid(),
   planVersionId: z.string().uuid().optional(),
-  billingIntervalCode: z.enum(['free', 'trial', 'monthly', 'quarterly', 'annual', 'custom']).default('monthly'),
+  billingIntervalCode: z
+    .enum(['free', 'trial', 'monthly', 'quarterly', 'annual', 'custom'])
+    .default('monthly'),
   currencyCode: z.string().trim().length(3).toUpperCase().default('USD'),
   startAsTrial: z.boolean().default(false),
   trialDays: z.number().int().min(0).max(365).optional(),
@@ -99,9 +101,13 @@ export const changeSubscriptionPlanSchema = z.object({
   subscriptionId: z.string().uuid(),
   targetPlanId: z.string().uuid(),
   targetPlanVersionId: z.string().uuid().optional(),
-  targetBillingIntervalCode: z.enum(['free', 'trial', 'monthly', 'quarterly', 'annual', 'custom']).optional(),
+  targetBillingIntervalCode: z
+    .enum(['free', 'trial', 'monthly', 'quarterly', 'annual', 'custom'])
+    .optional(),
   timing: z.enum(['immediate', 'period_end']).default('immediate'),
-  prorationBehavior: z.enum(['create_prorations', 'none', 'always_invoice']).default('create_prorations'),
+  prorationBehavior: z
+    .enum(['create_prorations', 'none', 'always_invoice'])
+    .default('create_prorations'),
 })
 
 export const pauseOrResumeSubscriptionSchema = z.object({
@@ -248,7 +254,9 @@ export async function getSubscriptionDetailHandler(
       .order('scheduled_effective_at', { ascending: false }),
     admin
       .from('plans')
-      .select('id, name, plan_versions(id, version_number, is_active, plan_prices(billing_interval_code, currency_code, unit_amount))')
+      .select(
+        'id, name, plan_versions(id, version_number, is_active, plan_prices(billing_interval_code, currency_code, unit_amount))',
+      )
       .is('deleted_at', null)
       .order('display_order'),
   ])
@@ -443,7 +451,11 @@ export async function createSubscriptionHandler(
     .maybeSingle()
 
   const nextTenantStatus = isTrial ? 'trial' : 'active'
-  if (tenantRow && tenantRow.status !== nextTenantStatus && ['pending', 'onboarding', 'trial'].includes(tenantRow.status)) {
+  if (
+    tenantRow &&
+    tenantRow.status !== nextTenantStatus &&
+    ['pending', 'onboarding', 'trial'].includes(tenantRow.status)
+  ) {
     await admin.from('tenants').update({ status: nextTenantStatus }).eq('id', input.tenantId)
     await admin.from('tenant_status_history').insert({
       tenant_id: input.tenantId,
@@ -568,10 +580,7 @@ export async function changeSubscriptionPlanHandler(
           effectiveAt: new Date(),
         })
 
-  const changeType =
-    newAmount >= oldAmount
-      ? 'upgrade'
-      : 'downgrade'
+  const changeType = newAmount >= oldAmount ? 'upgrade' : 'downgrade'
 
   const nextStatus = sub.status === 'trialing' ? 'active' : sub.status
 
