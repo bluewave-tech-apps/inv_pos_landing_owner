@@ -81,3 +81,20 @@ COMMENT ON COLUMN bluewave_core.coupon_redemptions.created_at IS 'Row creation t
 
 ALTER TABLE bluewave_core.coupon_redemptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bluewave_core.coupon_redemptions FORCE ROW LEVEL SECURITY;
+
+-- Add deferred FK to 0011 invoices(id)
+DO $$
+BEGIN
+  IF to_regclass('bluewave_core.invoices') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'fk_coupon_redemptions_invoice_id'
+        AND conrelid = to_regclass('bluewave_core.coupon_redemptions')
+    ) THEN
+      ALTER TABLE bluewave_core.coupon_redemptions
+        ADD CONSTRAINT fk_coupon_redemptions_invoice_id
+        FOREIGN KEY (invoice_id) REFERENCES bluewave_core.invoices(id) ON DELETE SET NULL;
+    END IF;
+  END IF;
+END;
+$$;

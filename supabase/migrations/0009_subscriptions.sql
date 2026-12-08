@@ -67,15 +67,16 @@ ALTER TABLE bluewave_core.subscriptions FORCE ROW LEVEL SECURITY;
 -- Add deferred FK from 0010 tenant_addons.subscription_id -> subscriptions(id)
 DO $$
 BEGIN
-  IF to_regclass('bluewave_core.tenant_addons') IS NOT NULL
-     AND NOT EXISTS (
-       SELECT 1 FROM pg_constraint
-       WHERE conname = 'fk_tenant_addons_subscription_id'
-         AND conrelid = 'bluewave_core.tenant_addons'::regclass
-     ) THEN
-    ALTER TABLE bluewave_core.tenant_addons
-      ADD CONSTRAINT fk_tenant_addons_subscription_id
-      FOREIGN KEY (subscription_id) REFERENCES bluewave_core.subscriptions(id) ON DELETE SET NULL;
+  IF to_regclass('bluewave_core.tenant_addons') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'fk_tenant_addons_subscription_id'
+        AND conrelid = to_regclass('bluewave_core.tenant_addons')
+    ) THEN
+      ALTER TABLE bluewave_core.tenant_addons
+        ADD CONSTRAINT fk_tenant_addons_subscription_id
+        FOREIGN KEY (subscription_id) REFERENCES bluewave_core.subscriptions(id) ON DELETE SET NULL;
+    END IF;
   END IF;
 END;
 $$;

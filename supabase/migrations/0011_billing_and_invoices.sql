@@ -154,15 +154,16 @@ ALTER TABLE bluewave_core.invoices FORCE ROW LEVEL SECURITY;
 -- Add deferred FK from 0014 coupon_redemptions.invoice_id -> invoices(id)
 DO $$
 BEGIN
-  IF to_regclass('bluewave_core.coupon_redemptions') IS NOT NULL
-     AND NOT EXISTS (
-       SELECT 1 FROM pg_constraint
-       WHERE conname = 'fk_coupon_redemptions_invoice_id'
-         AND conrelid = 'bluewave_core.coupon_redemptions'::regclass
-     ) THEN
-    ALTER TABLE bluewave_core.coupon_redemptions
-      ADD CONSTRAINT fk_coupon_redemptions_invoice_id
-      FOREIGN KEY (invoice_id) REFERENCES bluewave_core.invoices(id) ON DELETE SET NULL;
+  IF to_regclass('bluewave_core.coupon_redemptions') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'fk_coupon_redemptions_invoice_id'
+        AND conrelid = to_regclass('bluewave_core.coupon_redemptions')
+    ) THEN
+      ALTER TABLE bluewave_core.coupon_redemptions
+        ADD CONSTRAINT fk_coupon_redemptions_invoice_id
+        FOREIGN KEY (invoice_id) REFERENCES bluewave_core.invoices(id) ON DELETE SET NULL;
+    END IF;
   END IF;
 END;
 $$;
@@ -212,11 +213,11 @@ CREATE TRIGGER trg_invoice_lines_updated_at
 ALTER TABLE bluewave_core.invoice_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bluewave_core.invoice_lines FORCE ROW LEVEL SECURITY;
 
--- 6. invoice_taxes
+-- 6. invoice_taxes (forward FK to 0015 tax_rates added in 0015)
 CREATE TABLE IF NOT EXISTS bluewave_core.invoice_taxes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   invoice_id uuid NOT NULL REFERENCES bluewave_core.invoices(id) ON DELETE CASCADE,
-  tax_rate_id uuid NULL REFERENCES bluewave_core.tax_rates(id) ON DELETE SET NULL,
+  tax_rate_id uuid NULL,
   tax_name text NOT NULL,
   rate_percent numeric(7, 4) NOT NULL,
   taxable_amount numeric(18, 4) NOT NULL,
@@ -237,11 +238,11 @@ COMMENT ON COLUMN bluewave_core.invoice_taxes.created_at IS 'Row creation timest
 ALTER TABLE bluewave_core.invoice_taxes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bluewave_core.invoice_taxes FORCE ROW LEVEL SECURITY;
 
--- 7. invoice_line_taxes
+-- 7. invoice_line_taxes (forward FK to 0015 tax_rates added in 0015)
 CREATE TABLE IF NOT EXISTS bluewave_core.invoice_line_taxes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   invoice_line_id uuid NOT NULL REFERENCES bluewave_core.invoice_lines(id) ON DELETE CASCADE,
-  tax_rate_id uuid NULL REFERENCES bluewave_core.tax_rates(id) ON DELETE SET NULL,
+  tax_rate_id uuid NULL,
   tax_name text NOT NULL,
   rate_percent numeric(7, 4) NOT NULL,
   tax_amount numeric(18, 4) NOT NULL,

@@ -32,6 +32,23 @@ CREATE TRIGGER trg_tenant_addons_updated_at
 ALTER TABLE bluewave_core.tenant_addons ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bluewave_core.tenant_addons FORCE ROW LEVEL SECURITY;
 
+-- Add deferred FK to 0009 subscriptions(id)
+DO $$
+BEGIN
+  IF to_regclass('bluewave_core.subscriptions') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'fk_tenant_addons_subscription_id'
+        AND conrelid = to_regclass('bluewave_core.tenant_addons')
+    ) THEN
+      ALTER TABLE bluewave_core.tenant_addons
+        ADD CONSTRAINT fk_tenant_addons_subscription_id
+        FOREIGN KEY (subscription_id) REFERENCES bluewave_core.subscriptions(id) ON DELETE SET NULL;
+    END IF;
+  END IF;
+END;
+$$;
+
 -- 2. tenant_entitlements (materialized/resolved current entitlement snapshot per tenant & feature)
 CREATE TABLE IF NOT EXISTS bluewave_core.tenant_entitlements (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -76,3 +76,37 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- Add deferred FK from 0011 invoice_taxes.tax_rate_id -> tax_rates(id)
+DO $$
+BEGIN
+  IF to_regclass('bluewave_core.invoice_taxes') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'invoice_taxes_tax_rate_id_fkey'
+        AND conrelid = to_regclass('bluewave_core.invoice_taxes')
+    ) THEN
+      ALTER TABLE bluewave_core.invoice_taxes
+        ADD CONSTRAINT invoice_taxes_tax_rate_id_fkey
+        FOREIGN KEY (tax_rate_id) REFERENCES bluewave_core.tax_rates(id) ON DELETE SET NULL;
+    END IF;
+  END IF;
+END;
+$$;
+
+-- Add deferred FK from 0011 invoice_line_taxes.tax_rate_id -> tax_rates(id)
+DO $$
+BEGIN
+  IF to_regclass('bluewave_core.invoice_line_taxes') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'invoice_line_taxes_tax_rate_id_fkey'
+        AND conrelid = to_regclass('bluewave_core.invoice_line_taxes')
+    ) THEN
+      ALTER TABLE bluewave_core.invoice_line_taxes
+        ADD CONSTRAINT invoice_line_taxes_tax_rate_id_fkey
+        FOREIGN KEY (tax_rate_id) REFERENCES bluewave_core.tax_rates(id) ON DELETE SET NULL;
+    END IF;
+  END IF;
+END;
+$$;
