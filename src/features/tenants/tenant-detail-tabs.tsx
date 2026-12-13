@@ -78,7 +78,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
   const [contactRole, setContactRole] = useState('')
 
   const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>(
-    tenant.deployment?.deploymentMode ?? 'manual_pending',
+    tenant.deployment?.deploymentMode ?? 'dedicated_schema',
   )
   const [provisionStatus, setProvisionStatus] = useState(
     tenant.deployment?.provisionStatus ?? 'pending',
@@ -708,6 +708,12 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1">
+              <p className="text-xs font-medium">{t('admin.tenants.tabs.tenantSchemaName')}</p>
+              <div className="flex h-9 w-full items-center rounded-md border border-input bg-muted/40 px-3 font-mono text-xs">
+                {tenant.tenantSchemaName ?? t('admin.tenants.tabs.tenantSchemaUnassigned')}
+              </div>
+            </div>
+            <div className="space-y-1">
               <label htmlFor={`${idPrefix}-deployment-mode`} className="text-xs font-medium">
                 {t('admin.tenants.deploymentMode')}
               </label>
@@ -718,6 +724,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
                 disabled={!canUpdate}
                 onChange={(e) => setDeploymentMode(e.target.value as DeploymentMode)}
               >
+                <option value="dedicated_schema">dedicated_schema</option>
                 <option value="manual_pending">manual_pending</option>
                 <option value="shared_schema">shared_schema</option>
                 <option value="dedicated_db">dedicated_db</option>

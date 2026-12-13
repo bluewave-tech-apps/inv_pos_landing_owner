@@ -24,6 +24,7 @@ export interface TenantListItem {
   id: string
   tenantCode: string
   slug: string
+  tenantSchemaName: string | null
   companyName: string
   email: string
   status: TenantStatus
@@ -39,6 +40,7 @@ export interface TenantDetailDTO {
   id: string
   tenantCode: string
   slug: string
+  tenantSchemaName: string | null
   companyName: string
   legalName: string
   logoUrl: string | null
@@ -163,7 +165,7 @@ export const createTenantSchema = z.object({
   ownerName: z.string().trim().min(2).max(120),
   ownerEmail: z.string().trim().toLowerCase().email(),
   deploymentMode: z
-    .enum(['manual_pending', 'shared_schema', 'dedicated_db'])
+    .enum(['manual_pending', 'shared_schema', 'dedicated_schema', 'dedicated_db'])
     .default('manual_pending'),
 })
 
@@ -226,7 +228,7 @@ export const updateOnboardingStepSchema = z.object({
 
 export const updateTenantDeploymentSchema = z.object({
   tenantId: z.string().uuid(),
-  deploymentMode: z.enum(['manual_pending', 'shared_schema', 'dedicated_db']),
+  deploymentMode: z.enum(['manual_pending', 'shared_schema', 'dedicated_schema', 'dedicated_db']),
   externalCompanyId: z.number().int().positive().nullable().optional(),
   databaseRef: z.string().trim().max(200).nullable().optional(),
   provisionStatus: z.enum(['pending', 'provisioning', 'active', 'failed', 'suspended']),
@@ -271,7 +273,7 @@ export async function listTenantsHandler(
   let dbQuery = admin
     .from('tenants')
     .select(
-      'id, tenant_code, slug, company_name, email, status, default_currency_code, is_public_reference, public_reference_opted_out, registered_at, countries(name), tenant_deployments(deployment_mode)',
+      'id, tenant_code, slug, tenant_schema_name, company_name, email, status, default_currency_code, is_public_reference, public_reference_opted_out, registered_at, countries(name), tenant_deployments(deployment_mode)',
       { count: 'exact' },
     )
     .is('deleted_at', null)
@@ -310,6 +312,7 @@ export async function listTenantsHandler(
         id: row.id,
         tenantCode: row.tenant_code,
         slug: row.slug,
+        tenantSchemaName: row.tenant_schema_name,
         companyName: row.company_name,
         email: row.email,
         status: row.status as TenantStatus,
@@ -419,6 +422,7 @@ export async function getTenantDetailHandler(
     id: tRow.id,
     tenantCode: tRow.tenant_code,
     slug: tRow.slug,
+    tenantSchemaName: tRow.tenant_schema_name,
     companyName: tRow.company_name,
     legalName: tRow.legal_name,
     logoUrl: tRow.logo_url,

@@ -159,6 +159,8 @@ export const enAdmin = {
       deploymentDescMid: ' with optional ',
       deploymentDescSuffix: ' linking.',
       provisionStatus: 'Provision Status',
+      tenantSchemaName: 'Assigned Tenant Schema',
+      tenantSchemaUnassigned: 'Not provisioned yet',
       externalCompanyId: 'External Operational Company ID',
       externalCompanyPlaceholder: 'Optional bigint ID in shared_schema',
       saveDeployment: 'Save Deployment Config',
@@ -293,6 +295,7 @@ export const enAdmin = {
     approveModalDesc:
       'Transactional approval provisions the control-plane tenant, Supabase Auth owner account, operational company & HQ branch, employee profile, and super_admin role assignment for {{company}}.',
     deployModeLabel: 'Deployment Mode',
+    deployDedicatedSchema: 'dedicated_schema (Isolated Tenant Schema — Recommended)',
     deployManual: 'manual_pending (Async / Guided Onboarding)',
     deployShared: 'shared_schema (Shared Operational Environment)',
     deployDedicated: 'dedicated_db (Dedicated Tenant Database)',
@@ -309,11 +312,12 @@ export const enAdmin = {
     credsModalDesc:
       'Share these one-time credentials securely with the tenant owner. The temporary password is not stored in plaintext and cannot be retrieved again after closing this dialog.',
     tenantCode: 'Tenant Code',
+    tenantSchemaName: 'Tenant Schema',
     employeeNumber: 'Employee Number',
     loginEmail: 'Login Email',
     tempPassword: 'One-Time Temporary Password',
     copyAllCreds:
-      'Tenant: {{tenantCode}}\nEmployee: {{employeeNumber}}\nEmail: {{email}}\nTemporary Password: {{password}}',
+      'Tenant: {{tenantCode}}\nSchema: {{tenantSchemaName}}\nEmployee: {{employeeNumber}}\nEmail: {{email}}\nTemporary Password: {{password}}',
     toastUnderReview: 'Marked registration request under review.',
     toastUnderReviewError: 'Unable to mark under review.',
     toastAlreadyApproved: 'Already approved — tenant {{code}}.',
@@ -1096,7 +1100,8 @@ export const enAdmin = {
     hidePassword: 'Hide password',
     updatePasswordBtn: 'Update Password',
     updatingPassword: 'Updating...',
-    sessionKeptNotice: 'Your current session stays active after the change. The update is audit-logged.',
+    sessionKeptNotice:
+      'Your current session stays active after the change. The update is audit-logged.',
     toastPasswordUpdated: 'Password updated successfully.',
     toastPasswordError: 'Unable to update password.',
     strengthLabel: 'Strength',

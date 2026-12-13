@@ -66,11 +66,12 @@ function RegistrationDetailPage() {
 
   const [approveOpen, setApproveOpen] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
-  const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>('manual_pending')
+  const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>('dedicated_schema')
   const [rejectionReason, setRejectionReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [provisionedCredentials, setProvisionedCredentials] = useState<{
     tenantCode: string
+    tenantSchemaName: string
     employeeNumber: string
     email: string
     temporaryPassword: string
@@ -108,6 +109,7 @@ function RegistrationDetailPage() {
       if (result.provisioning?.temporaryPassword) {
         setProvisionedCredentials({
           tenantCode: result.tenantCode,
+          tenantSchemaName: result.tenantSchemaName,
           employeeNumber: result.provisioning.employeeNumber,
           email: result.provisioning.email,
           temporaryPassword: result.provisioning.temporaryPassword,
@@ -271,6 +273,16 @@ function RegistrationDetailPage() {
               <p className="text-xs text-muted-foreground">{t('admin.registrations.sourceIp')}</p>
               <p className="font-mono text-xs">{req.sourceIp ?? '—'}</p>
             </div>
+            {req.tenantSchemaName ? (
+              <div className="sm:col-span-2">
+                <p className="text-xs text-muted-foreground">
+                  {t('admin.registrations.tenantSchemaName')}
+                </p>
+                <p className="font-mono text-xs font-medium" dir="ltr">
+                  {req.tenantSchemaName}
+                </p>
+              </div>
+            ) : null}
             {req.additionalNotes ? (
               <div className="sm:col-span-2">
                 <p className="text-xs text-muted-foreground">
@@ -374,6 +386,9 @@ function RegistrationDetailPage() {
               value={deploymentMode}
               onChange={(e) => setDeploymentMode(e.target.value as DeploymentMode)}
             >
+              <option value="dedicated_schema">
+                {t('admin.registrations.deployDedicatedSchema')}
+              </option>
               <option value="manual_pending">{t('admin.registrations.deployManual')}</option>
               <option value="shared_schema">{t('admin.registrations.deployShared')}</option>
               <option value="dedicated_db">{t('admin.registrations.deployDedicated')}</option>
@@ -459,6 +474,14 @@ function RegistrationDetailPage() {
                   </p>
                   <p className="font-mono font-semibold">{provisionedCredentials.employeeNumber}</p>
                 </div>
+                <div className="col-span-2">
+                  <p className="text-xs text-muted-foreground">
+                    {t('admin.registrations.tenantSchemaName')}
+                  </p>
+                  <p className="font-mono text-xs font-semibold" dir="ltr">
+                    {provisionedCredentials.tenantSchemaName}
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 rounded-lg border bg-background p-3">
@@ -517,6 +540,7 @@ function RegistrationDetailPage() {
                     t('admin.registrations.credsModalTitle'),
                     t('admin.registrations.copyAllCreds', {
                       tenantCode: provisionedCredentials.tenantCode,
+                      tenantSchemaName: provisionedCredentials.tenantSchemaName,
                       employeeNumber: provisionedCredentials.employeeNumber,
                       email: provisionedCredentials.email,
                       password: provisionedCredentials.temporaryPassword,

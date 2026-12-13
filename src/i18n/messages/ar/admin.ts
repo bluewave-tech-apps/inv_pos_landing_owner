@@ -159,6 +159,8 @@ export const arAdmin: Messages['admin'] = {
       deploymentDescMid: ' مع إمكانية الربط الاختياري على ',
       deploymentDescSuffix: '.',
       provisionStatus: 'حالة التجهيز',
+      tenantSchemaName: 'الـ Schema المخصصة للشركة',
+      tenantSchemaUnassigned: 'لم يتم الإنشاء بعد',
       externalCompanyId: 'معرّف الشركة التشغيلي الخارجي',
       externalCompanyPlaceholder: 'رقم معرف اختياري في shared_schema',
       saveDeployment: 'حفظ إعدادات النشر',
@@ -290,6 +292,7 @@ export const arAdmin: Messages['admin'] = {
     approveModalDesc:
       'الاعتماد هينشئ تلقائياً سجل الشركة في لوحة التحكم، وحساب المالك في Supabase Auth، وملف الشركة والفرع الرئيسي، وملف الموظف مع صلاحية super_admin لشركة {{company}}.',
     deployModeLabel: 'وضع التشغيل (Deployment Mode)',
+    deployDedicatedSchema: 'dedicated_schema (سكيما منفصلة للشركة — مُوصى به)',
     deployManual: 'manual_pending (تأسيس موجه / غير متزامن)',
     deployShared: 'shared_schema (بيئة تشغيل مشتركة)',
     deployDedicated: 'dedicated_db (قاعدة بيانات منفصلة للشركة)',
@@ -305,11 +308,12 @@ export const arAdmin: Messages['admin'] = {
     credsModalDesc:
       'شارك البيانات دي بأمان مع مالك الشركة (تظهر مرة واحدة بس). كلمة المرور المؤقتة مش بتتخزن بشكل مقروء ومش هتقدر تشوفها تاني بعد قفل النافذة دي.',
     tenantCode: 'كود الشركة',
+    tenantSchemaName: 'اسم الـ Schema',
     employeeNumber: 'الرقم الوظيفي',
     loginEmail: 'بريد تسجيل الدخول',
     tempPassword: 'كلمة المرور المؤقتة (لمرة واحدة)',
     copyAllCreds:
-      'الشركة: {{tenantCode}}\nالرقم الوظيفي: {{employeeNumber}}\nالبريد: {{email}}\nكلمة المرور المؤقتة: {{password}}',
+      'الشركة: {{tenantCode}}\nالـ Schema: {{tenantSchemaName}}\nالرقم الوظيفي: {{employeeNumber}}\nالبريد: {{email}}\nكلمة المرور المؤقتة: {{password}}',
     toastUnderReview: 'تم تحويل الطلب لحالة تحت المراجعة.',
     toastUnderReviewError: 'مقدرناش نحدّث حالة الطلب.',
     toastAlreadyApproved: 'معتمد بالفعل — شركة {{code}}.',
@@ -608,8 +612,7 @@ export const arAdmin: Messages['admin'] = {
     colIssued: 'تاريخ الإصدار / الإنشاء',
     colActions: 'الإجراءات',
     newModalTitle: 'إصدار أو إنشاء فاتورة',
-    newModalDesc:
-      'أصدر فاتورة دقيقة تلقائياً من باقة اشتراك الشركة أو أنشئ مسودة يدوية لمرة واحدة.',
+    newModalDesc: 'أصدر فاتورة دقيقة تلقائياً من باقة اشتراك الشركة أو أنشئ مسودة يدوية لمرة واحدة.',
     tabFromSubscription: 'من باقة الاشتراك',
     tabManualOneTime: 'يدوية / لمرة واحدة',
     loadingPreview: 'بنحمل بيانات اشتراك الشركة ومعاينة الفاتورة...',

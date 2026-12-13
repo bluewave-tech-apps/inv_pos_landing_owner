@@ -36,7 +36,11 @@ export type PublicInquiryStatus =
   | 'qualified'
   | 'closed'
   | 'spam'
-export type DeploymentMode = 'manual_pending' | 'shared_schema' | 'dedicated_db'
+export type DeploymentMode =
+  | 'manual_pending'
+  | 'shared_schema'
+  | 'dedicated_schema'
+  | 'dedicated_db'
 export type ProductType = 'core_app' | 'integrated_suite' | 'addon_service' | 'shipping_platform'
 export type ProductStatus = 'draft' | 'published' | 'coming_soon' | 'maintenance' | 'discontinued'
 export type PlanStatus = 'draft' | 'published' | 'archived'

@@ -1,16 +1,20 @@
 import crypto from 'node:crypto'
 import { format } from 'date-fns'
-import { AppError, ConflictError } from '@/server/middleware/error'
-import { getPrismaClient } from '@/server/prisma'
+import postgres, { type Sql } from 'postgres'
+import { getServerEnv } from '@/server/env'
+import { AppError, ConflictError, ValidationError } from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 
 export const PUBLIC_SUPER_ADMIN_ROLE_ID = '8a57074d-59cd-4eb5-a358-fa386088f4e5'
 export const HEAD_OFFICE_BRANCH_TYPE_CODE = 'HEAD_OFFICE'
 export const DEFAULT_ROLE_SCOPE_TYPE = 'COMPANY'
 
+const TENANT_SCHEMA_NAME_REGEX = /^tenant_[a-z0-9][a-z0-9_]{0,55}$/
+
 export interface ProvisionOperationalWorkspaceParams {
   tenantId: string
   tenantCode: string
+  tenantSchemaName: string
   companyName: string
   firstName: string
   lastName: string
@@ -22,6 +26,7 @@ export interface ProvisionOperationalWorkspaceParams {
 
 export interface WorkspaceProvisioningResult {
   alreadyProvisioned: boolean
+  tenantSchemaName: string
   authUserId: string
   companyId: string
   branchId: string
@@ -39,6 +44,42 @@ const SYMBOL_CHARS = '!@#$%^&*'
 const ALL_PASSWORD_CHARS = `${UPPERCASE_CHARS}${LOWERCASE_CHARS}${DIGIT_CHARS}${SYMBOL_CHARS}`
 
 const inFlightProvisioning = new Map<string, Promise<WorkspaceProvisioningResult>>()
+
+const globalForOperationalSql = globalThis as unknown as {
+  __bluewaveOperationalSql?: Sql
+}
+
+function getOperationalSql(): Sql {
+  if (typeof window !== 'undefined') {
+    throw new Error('getOperationalSql() must NEVER be called in browser context.')
+  }
+
+  if (!globalForOperationalSql.__bluewaveOperationalSql) {
+    const env = getServerEnv()
+    globalForOperationalSql.__bluewaveOperationalSql = postgres(
+      env.DIRECT_URL ?? env.DATABASE_URL,
+      {
+        max: 5,
+        idle_timeout: 20,
+        connect_timeout: 15,
+      },
+    )
+  }
+
+  return globalForOperationalSql.__bluewaveOperationalSql
+}
+
+/**
+ * Validates that a tenant schema name matches the safe PostgreSQL identifier convention
+ * (`tenant_<slug>_<short8>`, lowercase alphanumeric/underscore, max 63 chars).
+ */
+export function assertValidTenantSchemaName(schemaName: string): string {
+  const trimmed = schemaName.trim()
+  if (!TENANT_SCHEMA_NAME_REGEX.test(trimmed) || trimmed.length > 63) {
+    throw new ValidationError(`Invalid tenant schema name: ${schemaName}`)
+  }
+  return trimmed
+}
 
 function pickRandomChar(charset: string): string {
   return charset[crypto.randomInt(0, charset.length)]!
@@ -115,19 +156,42 @@ function isDuplicateAuthEmailError(message: string | undefined, status?: number)
 }
 
 /**
- * Pre-checks that an applicant email is not already owned by an operational employee
- * before approving an unapproved registration request.
+ * Pre-checks that an applicant email is not already owned by an existing tenant owner /
+ * Supabase Auth user (or an operational employee inside `tenantSchemaName` when supplied).
  */
-export async function assertEmailAvailableForProvisioning(email: string): Promise<void> {
+export async function assertEmailAvailableForProvisioning(
+  email: string,
+  tenantSchemaName?: string,
+): Promise<void> {
   const normalizedEmail = email.trim().toLowerCase()
-  const prisma = getPrismaClient()
-  const existing = await prisma.employees.findUnique({
-    where: { email: normalizedEmail },
-    select: { id: true },
-  })
-  if (existing) {
+  const sql = getOperationalSql()
+
+  if (tenantSchemaName) {
+    const validSchema = assertValidTenantSchemaName(tenantSchemaName)
+    const [existingEmp] = await sql<{ id: string }[]>`
+      SELECT id
+      FROM ${sql(validSchema)}.employees
+      WHERE lower(email) = ${normalizedEmail}
+      LIMIT 1
+    `
+    if (existingEmp) {
+      throw new ConflictError(
+        `Cannot approve workspace request: operational employee with email ${normalizedEmail} already exists in ${validSchema}.`,
+      )
+    }
+    return
+  }
+
+  const [existingAuth] = await sql<{ id: string }[]>`
+    SELECT id
+    FROM auth.users
+    WHERE lower(email) = ${normalizedEmail}
+      AND deleted_at IS NULL
+    LIMIT 1
+  `
+  if (existingAuth) {
     throw new ConflictError(
-      `Cannot approve workspace request: operational employee with email ${normalizedEmail} already exists.`,
+      `Cannot approve workspace request: a Supabase Auth account with email ${normalizedEmail} already exists.`,
     )
   }
 }
@@ -135,69 +199,97 @@ export async function assertEmailAvailableForProvisioning(email: string): Promis
 async function runProvisionOperationalWorkspaceAdmin(
   params: ProvisionOperationalWorkspaceParams,
 ): Promise<WorkspaceProvisioningResult> {
-  const prisma = getPrismaClient()
+  const tenantSchemaName = assertValidTenantSchemaName(params.tenantSchemaName)
+  const sql = getOperationalSql()
   const admin = createSupabaseAdminClient()
   const normalizedEmail = params.email.trim().toLowerCase()
   const normalizedPhone = params.phone?.trim() ? params.phone.trim().slice(0, 30) : null
   const firstName = params.firstName.trim().slice(0, 100) || 'Workspace'
   const lastName = params.lastName.trim().slice(0, 100) || firstName
 
-  // 1. Idempotency check against existing tenant owner & operational employee
-  const tenant = await prisma.tenants.findUnique({
-    where: { id: params.tenantId },
-    select: { owner_auth_user_id: true },
-  })
+  // 0. Ensure target tenant schema exists in PostgreSQL
+  const [schemaRow] = await sql<{ schema_name: string }[]>`
+    SELECT schema_name
+    FROM information_schema.schemata
+    WHERE schema_name = ${tenantSchemaName}
+    LIMIT 1
+  `
+  if (!schemaRow) {
+    throw new AppError(`Provisioned tenant schema ${tenantSchemaName} does not exist.`, {
+      statusCode: 500,
+      code: 'TENANT_SCHEMA_MISSING',
+    })
+  }
+
+  // 1. Idempotency check against existing tenant owner & operational employee in the tenant schema
+  const [tenant] = await sql<{ owner_auth_user_id: string | null }[]>`
+    SELECT owner_auth_user_id
+    FROM bluewave_core.tenants
+    WHERE id = ${params.tenantId}
+    LIMIT 1
+  `
 
   if (tenant?.owner_auth_user_id) {
-    const existingEmployee = await prisma.employees.findUnique({
-      where: { auth_user_id: tenant.owner_auth_user_id },
-      include: {
-        branches_employees_primary_branch_idTobranches: {
-          select: { id: true, company_id: true },
-        },
-        employee_role_assignments_employee_role_assignments_employee_idToemployees: {
-          where: {
-            role_id: PUBLIC_SUPER_ADMIN_ROLE_ID,
-            status: 'ACTIVE',
-          },
-          orderBy: { created_at: 'asc' },
-          take: 1,
-        },
-      },
-    })
+    const [existingEmployee] = await sql<
+      {
+        id: string
+        employee_number: string
+        email: string
+        primary_branch_id: string
+        company_id: string
+        role_assignment_id: string | null
+      }[]
+    >`
+      SELECT
+        e.id::text AS id,
+        e.employee_number,
+        e.email,
+        e.primary_branch_id::text AS primary_branch_id,
+        b.company_id::text AS company_id,
+        (
+          SELECT era.id::text
+          FROM ${sql(tenantSchemaName)}.employee_role_assignments era
+          WHERE era.employee_id = e.id
+            AND era.role_id = ${PUBLIC_SUPER_ADMIN_ROLE_ID}::uuid
+            AND era.status = 'ACTIVE'
+          ORDER BY era.created_at ASC
+          LIMIT 1
+        ) AS role_assignment_id
+      FROM ${sql(tenantSchemaName)}.employees e
+      JOIN ${sql(tenantSchemaName)}.branches b ON b.id = e.primary_branch_id
+      WHERE e.auth_user_id = ${tenant.owner_auth_user_id}::uuid
+      LIMIT 1
+    `
 
-    const existingAssignment =
-      existingEmployee
-        ?.employee_role_assignments_employee_role_assignments_employee_idToemployees[0]
-
-    if (existingEmployee && existingAssignment) {
+    if (existingEmployee?.role_assignment_id) {
       return {
         alreadyProvisioned: true,
+        tenantSchemaName,
         authUserId: tenant.owner_auth_user_id,
-        companyId: String(
-          existingEmployee.branches_employees_primary_branch_idTobranches.company_id,
-        ),
-        branchId: String(existingEmployee.primary_branch_id),
-        employeeId: String(existingEmployee.id),
+        companyId: existingEmployee.company_id,
+        branchId: existingEmployee.primary_branch_id,
+        employeeId: existingEmployee.id,
         employeeNumber: existingEmployee.employee_number,
-        roleAssignmentId: existingAssignment.id,
+        roleAssignmentId: existingEmployee.role_assignment_id,
         email: existingEmployee.email,
         temporaryPassword: null,
       }
     }
   }
 
-  // Ensure email isn't already bound to a different employee record
-  await assertEmailAvailableForProvisioning(normalizedEmail)
+  // Ensure email isn't already bound to a different employee record inside this tenant schema
+  await assertEmailAvailableForProvisioning(normalizedEmail, tenantSchemaName)
 
-  // 2. Verify target public.roles super_admin exists and is active
-  const superAdminRole = await prisma.roles.findUnique({
-    where: { id: PUBLIC_SUPER_ADMIN_ROLE_ID },
-    select: { id: true, is_active: true },
-  })
+  // 2. Verify target <tenantSchema>.roles super_admin exists and is active
+  const [superAdminRole] = await sql<{ id: string; is_active: boolean }[]>`
+    SELECT id::text AS id, is_active
+    FROM ${sql(tenantSchemaName)}.roles
+    WHERE id = ${PUBLIC_SUPER_ADMIN_ROLE_ID}::uuid
+    LIMIT 1
+  `
   if (!superAdminRole || !superAdminRole.is_active) {
     throw new AppError(
-      `Operational super_admin role (${PUBLIC_SUPER_ADMIN_ROLE_ID}) is missing or inactive.`,
+      `Operational super_admin role (${PUBLIC_SUPER_ADMIN_ROLE_ID}) is missing or inactive in ${tenantSchemaName}.`,
       {
         statusCode: 500,
         code: 'PUBLIC_SUPER_ADMIN_ROLE_MISSING',
@@ -218,6 +310,7 @@ async function runProvisionOperationalWorkspaceAdmin(
       phone: normalizedPhone,
       tenant_id: params.tenantId,
       tenant_code: params.tenantCode,
+      tenant_schema_name: tenantSchemaName,
     },
   })
 
@@ -238,182 +331,315 @@ async function runProvisionOperationalWorkspaceAdmin(
 
   const createdAuthUserId = authCreated.user.id
 
-  // 4. Provision public schema company, HQ branch, employee, role assignment & link tenant
+  // 4. Provision company, HQ branch, employee, role assignment inside <tenantSchemaName> & link tenant
   try {
-    const provisioned = await prisma.$transaction(async (tx) => {
-      const bwCountry = params.bluewaveCountryId
-        ? await tx.countries.findUnique({
-            where: { id: params.bluewaveCountryId },
-            select: {
-              iso2: true,
-              iso3: true,
-              name: true,
-              phone_code: true,
-              default_currency_code: true,
-            },
-          })
-        : null
+    const provisioned = await sql.begin(async (tx) => {
+      // Pin transaction-local search_path so triggers & constraints inside <tenantSchemaName> resolve locally
+      await tx.unsafe(`SET LOCAL search_path = "${tenantSchemaName}", public, extensions, auth`)
 
-      let publicCountry = bwCountry
-        ? await tx.public_countries.findFirst({
-            where: {
-              OR: [
-                { iso2: bwCountry.iso2.trim().toUpperCase() },
-                { iso3: bwCountry.iso3.trim().toUpperCase() },
-              ],
-            },
-            select: { id: true },
-          })
-        : null
+      const [bwCountry] = params.bluewaveCountryId
+        ? await tx<
+            {
+              iso2: string
+              iso3: string
+              name: string
+              phone_code: string | null
+              default_currency_code: string | null
+            }[]
+          >`
+            SELECT iso2, iso3, name, phone_code, default_currency_code
+            FROM bluewave_core.countries
+            WHERE id = ${params.bluewaveCountryId}::uuid
+            LIMIT 1
+          `
+        : await tx<
+            {
+              iso2: string
+              iso3: string
+              name: string
+              phone_code: string | null
+              default_currency_code: string | null
+            }[]
+          >`
+            SELECT iso2, iso3, name, phone_code, default_currency_code
+            FROM bluewave_core.countries
+            WHERE is_active = true
+            ORDER BY name ASC
+            LIMIT 1
+          `
 
-      if (!publicCountry && bwCountry) {
-        publicCountry = await tx.public_countries.create({
-          data: {
-            iso2: bwCountry.iso2.trim().toUpperCase().slice(0, 2),
-            iso3: bwCountry.iso3.trim().toUpperCase().slice(0, 3),
-            name: bwCountry.name.trim().slice(0, 100),
-            phone_code: bwCountry.phone_code?.trim().slice(0, 10) ?? null,
-            is_active: true,
-          },
-          select: { id: true },
-        })
+      let tenantCountry: { id: number } | undefined
+      if (bwCountry) {
+        const iso2 = bwCountry.iso2.trim().toUpperCase().slice(0, 2)
+        const iso3 = bwCountry.iso3.trim().toUpperCase().slice(0, 3)
+        ;[tenantCountry] = await tx<{ id: number }[]>`
+          SELECT id
+          FROM ${tx(tenantSchemaName)}.countries
+          WHERE iso2 = ${iso2} OR iso3 = ${iso3}
+          LIMIT 1
+        `
+        if (!tenantCountry) {
+          ;[tenantCountry] = await tx<{ id: number }[]>`
+            INSERT INTO ${tx(tenantSchemaName)}.countries (
+              iso2, iso3, name, phone_code, is_active
+            )
+            VALUES (
+              ${iso2},
+              ${iso3},
+              ${bwCountry.name.trim().slice(0, 100)},
+              ${bwCountry.phone_code?.trim().slice(0, 10) ?? null},
+              true
+            )
+            RETURNING id
+          `
+        }
       }
 
-      if (!publicCountry) {
-        publicCountry = await tx.public_countries.findFirst({
-          where: { is_active: true },
-          orderBy: { id: 'asc' },
-          select: { id: true },
-        })
+      if (!tenantCountry) {
+        ;[tenantCountry] = await tx<{ id: number }[]>`
+          SELECT id
+          FROM ${tx(tenantSchemaName)}.countries
+          WHERE is_active = true
+          ORDER BY id ASC
+          LIMIT 1
+        `
       }
 
-      if (!publicCountry) {
-        throw new AppError('No active country available in public.countries.', {
+      if (!tenantCountry) {
+        ;[tenantCountry] = await tx<{ id: number }[]>`
+          INSERT INTO ${tx(tenantSchemaName)}.countries (
+            iso2, iso3, name, phone_code, is_active
+          )
+          VALUES ('US', 'USA', 'United States', '+1', true)
+          RETURNING id
+        `
+      }
+
+      if (!tenantCountry) {
+        throw new AppError(`Failed to resolve or seed country in ${tenantSchemaName}.`, {
           statusCode: 500,
           code: 'PUBLIC_COUNTRY_MISSING',
         })
       }
 
       const targetCurrencyCode = bwCountry?.default_currency_code?.trim().toUpperCase() || 'USD'
-      const publicCurrency =
-        (await tx.public_currencies.findUnique({
-          where: { code: targetCurrencyCode },
-          select: { id: true },
-        })) ??
-        (await tx.public_currencies.findUnique({
-          where: { code: 'USD' },
-          select: { id: true },
-        })) ??
-        (await tx.public_currencies.findFirst({
-          where: { is_active: true },
-          orderBy: { id: 'asc' },
-          select: { id: true },
-        }))
+      let [tenantCurrency] = await tx<{ id: number }[]>`
+        SELECT id
+        FROM ${tx(tenantSchemaName)}.currencies
+        WHERE code = ${targetCurrencyCode}
+        LIMIT 1
+      `
 
-      if (!publicCurrency) {
-        throw new AppError('No active currency available in public.currencies.', {
+      if (!tenantCurrency) {
+        const [bwCurrency] = await tx<
+          { code: string; name: string; symbol: string; decimal_places: number }[]
+        >`
+          SELECT code, name, symbol, decimal_places
+          FROM bluewave_core.currencies
+          WHERE code IN (${targetCurrencyCode}, 'USD')
+          ORDER BY (code = ${targetCurrencyCode}) DESC
+          LIMIT 1
+        `
+
+        const currencyToInsert = bwCurrency ?? {
+          code: targetCurrencyCode.slice(0, 10),
+          name: targetCurrencyCode === 'USD' ? 'US Dollar' : targetCurrencyCode,
+          symbol: targetCurrencyCode === 'USD' ? '$' : targetCurrencyCode,
+          decimal_places: 2,
+        }
+
+        ;[tenantCurrency] = await tx<{ id: number }[]>`
+          INSERT INTO ${tx(tenantSchemaName)}.currencies (
+            code, name, symbol, decimal_places, is_active
+          )
+          VALUES (
+            ${currencyToInsert.code.trim().toUpperCase()},
+            ${currencyToInsert.name.trim().slice(0, 100)},
+            ${currencyToInsert.symbol.trim().slice(0, 10)},
+            ${currencyToInsert.decimal_places},
+            true
+          )
+          ON CONFLICT (code) DO UPDATE SET is_active = true
+          RETURNING id
+        `
+      }
+
+      if (!tenantCurrency) {
+        throw new AppError(`Failed to resolve or seed currency in ${tenantSchemaName}.`, {
           statusCode: 500,
           code: 'PUBLIC_CURRENCY_MISSING',
         })
       }
 
-      const branchType =
-        (await tx.branch_types.findUnique({
-          where: { code: HEAD_OFFICE_BRANCH_TYPE_CODE },
-          select: { id: true },
-        })) ??
-        (await tx.branch_types.findFirst({
-          where: { is_active: true },
-          orderBy: { id: 'asc' },
-          select: { id: true },
-        }))
+      let [branchType] = await tx<{ id: number }[]>`
+        SELECT id
+        FROM ${tx(tenantSchemaName)}.branch_types
+        WHERE code = ${HEAD_OFFICE_BRANCH_TYPE_CODE}
+        LIMIT 1
+      `
 
       if (!branchType) {
-        throw new AppError('No active branch type available in public.branch_types.', {
+        ;[branchType] = await tx<{ id: number }[]>`
+          SELECT id
+          FROM ${tx(tenantSchemaName)}.branch_types
+          WHERE is_active = true
+          ORDER BY id ASC
+          LIMIT 1
+        `
+      }
+
+      if (!branchType) {
+        ;[branchType] = await tx<{ id: number }[]>`
+          INSERT INTO ${tx(tenantSchemaName)}.branch_types (
+            code, name, description, is_active
+          )
+          VALUES (
+            ${HEAD_OFFICE_BRANCH_TYPE_CODE},
+            'Head Office',
+            'Primary company headquarters branch',
+            true
+          )
+          RETURNING id
+        `
+      }
+
+      if (!branchType) {
+        throw new AppError(`Failed to resolve or seed branch_type in ${tenantSchemaName}.`, {
           statusCode: 500,
           code: 'PUBLIC_BRANCH_TYPE_MISSING',
         })
       }
 
       const baseCompanyCode = params.tenantCode.trim().slice(0, 30)
-      const existingCompanyWithCode = await tx.companies.findUnique({
-        where: { code: baseCompanyCode },
-        select: { id: true },
-      })
+      const [existingCompanyWithCode] = await tx<{ id: number }[]>`
+        SELECT id
+        FROM ${tx(tenantSchemaName)}.companies
+        WHERE code = ${baseCompanyCode}
+        LIMIT 1
+      `
       const companyCode = existingCompanyWithCode
         ? `${baseCompanyCode.slice(0, 23)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
         : baseCompanyCode
 
-      const company = await tx.companies.create({
-        data: {
-          code: companyCode,
-          legal_name: params.companyName.trim().slice(0, 200),
-          commercial_name: params.companyName.trim().slice(0, 200),
-          country_id: publicCountry.id,
-          default_currency_id: publicCurrency.id,
-          email: normalizedEmail.slice(0, 150),
-          phone: normalizedPhone,
-          is_active: true,
-        },
-        select: { id: true },
-      })
+      const [company] = await tx<{ id: number }[]>`
+        INSERT INTO ${tx(tenantSchemaName)}.companies (
+          code,
+          legal_name,
+          commercial_name,
+          country_id,
+          default_currency_id,
+          email,
+          phone,
+          is_active
+        )
+        VALUES (
+          ${companyCode},
+          ${params.companyName.trim().slice(0, 200)},
+          ${params.companyName.trim().slice(0, 200)},
+          ${tenantCountry.id},
+          ${tenantCurrency.id},
+          ${normalizedEmail.slice(0, 150)},
+          ${normalizedPhone},
+          true
+        )
+        RETURNING id
+      `
 
-      const branch = await tx.branches.create({
-        data: {
-          company_id: company.id,
-          branch_code: 'HQ-01',
-          name: `${params.companyName.trim().slice(0, 140)} HQ`,
-          branch_type_id: branchType.id,
-          email: normalizedEmail.slice(0, 150),
-          phone: normalizedPhone,
-          is_active: true,
-        },
-        select: { id: true },
-      })
+      const [branch] = await tx<{ id: number }[]>`
+        INSERT INTO ${tx(tenantSchemaName)}.branches (
+          company_id,
+          branch_code,
+          name,
+          branch_type_id,
+          email,
+          phone,
+          is_active
+        )
+        VALUES (
+          ${company!.id},
+          'HQ-01',
+          ${`${params.companyName.trim().slice(0, 140)} HQ`},
+          ${branchType.id},
+          ${normalizedEmail.slice(0, 150)},
+          ${normalizedPhone},
+          true
+        )
+        RETURNING id
+      `
 
-      const employee = await tx.employees.create({
-        data: {
-          auth_user_id: createdAuthUserId,
-          employee_number: generateEmployeeNumber(),
-          first_name: firstName,
-          last_name: lastName,
-          email: normalizedEmail.slice(0, 150),
-          phone: normalizedPhone,
-          job_title: 'Super Administrator',
-          primary_branch_id: branch.id,
-          status: 'ACTIVE',
-          joined_at: new Date(),
-          is_password_changed: false,
-        },
-        select: { id: true, employee_number: true, email: true },
-      })
+      const employeeNumber = generateEmployeeNumber()
+      const [employee] = await tx<{ id: number; employee_number: string; email: string }[]>`
+        INSERT INTO ${tx(tenantSchemaName)}.employees (
+          auth_user_id,
+          employee_number,
+          first_name,
+          last_name,
+          email,
+          phone,
+          job_title,
+          primary_branch_id,
+          status,
+          joined_at,
+          is_password_changed
+        )
+        VALUES (
+          ${createdAuthUserId}::uuid,
+          ${employeeNumber},
+          ${firstName},
+          ${lastName},
+          ${normalizedEmail.slice(0, 150)},
+          ${normalizedPhone},
+          'Super Administrator',
+          ${branch!.id},
+          'ACTIVE',
+          now(),
+          false
+        )
+        RETURNING id, employee_number, email
+      `
 
-      const roleAssignment = await tx.employee_role_assignments.create({
-        data: {
-          id: crypto.randomUUID(),
-          employee_id: employee.id,
-          role_id: PUBLIC_SUPER_ADMIN_ROLE_ID,
-          scope_type: DEFAULT_ROLE_SCOPE_TYPE,
-          status: 'ACTIVE',
-          assignment_reason: `Provisioned super admin on approval of workspace request ${params.requestCode}`,
-        },
-        select: { id: true },
-      })
+      const roleAssignmentId = crypto.randomUUID()
+      await tx`
+        INSERT INTO ${tx(tenantSchemaName)}.employee_role_assignments (
+          id,
+          employee_id,
+          role_id,
+          scope_type,
+          status,
+          assignment_reason
+        )
+        VALUES (
+          ${roleAssignmentId}::uuid,
+          ${employee!.id},
+          ${PUBLIC_SUPER_ADMIN_ROLE_ID}::uuid,
+          ${DEFAULT_ROLE_SCOPE_TYPE},
+          'ACTIVE',
+          ${`Provisioned super admin on approval of workspace request ${params.requestCode}`}
+        )
+      `
 
-      await tx.tenants.update({
-        where: { id: params.tenantId },
-        data: { owner_auth_user_id: createdAuthUserId },
-      })
+      await tx`
+        UPDATE bluewave_core.tenants
+        SET owner_auth_user_id = ${createdAuthUserId}::uuid
+        WHERE id = ${params.tenantId}::uuid
+      `
+
+      await tx`
+        UPDATE bluewave_core.tenant_deployments
+        SET external_company_id = ${company!.id}
+        WHERE tenant_id = ${params.tenantId}::uuid
+      `
 
       return {
         alreadyProvisioned: false,
+        tenantSchemaName,
         authUserId: createdAuthUserId,
-        companyId: String(company.id),
-        branchId: String(branch.id),
-        employeeId: String(employee.id),
-        employeeNumber: employee.employee_number,
-        roleAssignmentId: roleAssignment.id,
-        email: employee.email,
+        companyId: String(company!.id),
+        branchId: String(branch!.id),
+        employeeId: String(employee!.id),
+        employeeNumber: employee!.employee_number,
+        roleAssignmentId,
+        email: employee!.email,
         temporaryPassword,
       }
     })
@@ -427,8 +653,9 @@ async function runProvisionOperationalWorkspaceAdmin(
 }
 
 /**
- * Provisions a Supabase Auth account, public.companies, public.branches (HEAD_OFFICE),
- * public.employees, and super_admin public.employee_role_assignments for an approved tenant.
+ * Provisions a Supabase Auth account and creates the initial operational company,
+ * HQ branch (`HEAD_OFFICE`), employee, and `super_admin` role assignment inside
+ * the tenant's dedicated schema (`tenantSchemaName`).
  * Idempotent across concurrent and repeated calls for the same tenantId.
  */
 export async function provisionOperationalWorkspaceAdmin(

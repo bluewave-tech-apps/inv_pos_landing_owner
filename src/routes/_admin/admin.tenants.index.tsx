@@ -235,6 +235,7 @@ function TenantsDirectoryPage() {
                 value={deploymentMode}
                 onChange={(e) => setDeploymentMode(e.target.value as DeploymentMode)}
               >
+                <option value="dedicated_schema">dedicated_schema</option>
                 <option value="manual_pending">manual_pending</option>
                 <option value="shared_schema">shared_schema</option>
                 <option value="dedicated_db">dedicated_db</option>

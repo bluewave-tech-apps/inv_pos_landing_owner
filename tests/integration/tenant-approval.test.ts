@@ -27,6 +27,7 @@ const createdAuthUserIds: string[] = []
 const createdPlatformUserIds: string[] = []
 const createdRequestIds: string[] = []
 const createdTenantIds: string[] = []
+const createdTenantSchemas: string[] = []
 const createdProvisionedEmails: string[] = []
 
 let sysAdminContext: Awaited<ReturnType<typeof resolveAuthenticatedPlatformContext>>
@@ -133,6 +134,32 @@ async function createPendingRequest(
 }
 
 async function cleanup() {
+  // Drop each cloned tenant schema in its own transaction to stay well within max_locks_per_transaction
+  const schemasToDrop = new Set<string>(createdTenantSchemas)
+  if (createdTenantIds.length > 0) {
+    const tenantRows = await sql<
+      { owner_auth_user_id: string | null; tenant_schema_name: string | null }[]
+    >`
+      SELECT owner_auth_user_id, tenant_schema_name
+      FROM bluewave_core.tenants
+      WHERE id IN ${sql(createdTenantIds)}
+    `
+    for (const row of tenantRows) {
+      if (row.owner_auth_user_id) {
+        createdAuthUserIds.push(row.owner_auth_user_id)
+      }
+      if (row.tenant_schema_name) {
+        schemasToDrop.add(row.tenant_schema_name)
+      }
+    }
+  }
+
+  for (const schemaName of schemasToDrop) {
+    if (/^tenant_[a-z0-9][a-z0-9_]*$/.test(schemaName)) {
+      await sql.unsafe(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`)
+    }
+  }
+
   await sql.begin(async (tx) => {
     await tx`SET LOCAL session_replication_role = 'replica'`
 
@@ -204,37 +231,6 @@ async function cleanup() {
       await tx`DELETE FROM bluewave_core.tenant_registration_requests WHERE id IN ${tx(createdRequestIds)}`
     }
 
-    if (createdProvisionedEmails.length > 0) {
-      const empRows = await tx<
-        { id: string; auth_user_id: string | null; primary_branch_id: string }[]
-      >`
-        SELECT id, auth_user_id, primary_branch_id
-        FROM public.employees
-        WHERE email IN ${tx(createdProvisionedEmails)}
-      `
-      for (const emp of empRows) {
-        if (emp.auth_user_id) {
-          createdAuthUserIds.push(emp.auth_user_id)
-        }
-      }
-      const empIds = empRows.map((e) => e.id)
-      const branchIds = empRows.map((e) => e.primary_branch_id)
-      if (empIds.length > 0) {
-        await tx`DELETE FROM public.employee_role_assignments WHERE employee_id IN ${tx(empIds)}`
-        await tx`DELETE FROM public.employees WHERE id IN ${tx(empIds)}`
-      }
-      if (branchIds.length > 0) {
-        const branches = await tx<{ company_id: string }[]>`
-          SELECT DISTINCT company_id FROM public.branches WHERE id IN ${tx(branchIds)}
-        `
-        await tx`DELETE FROM public.branches WHERE id IN ${tx(branchIds)}`
-        const companyIds = branches.map((b) => b.company_id)
-        if (companyIds.length > 0) {
-          await tx`DELETE FROM public.companies WHERE id IN ${tx(companyIds)}`
-        }
-      }
-    }
-
     if (createdTenantIds.length > 0) {
       await tx`DELETE FROM bluewave_core.tenants WHERE id IN ${tx(createdTenantIds)}`
     }
@@ -246,7 +242,7 @@ async function cleanup() {
     }
   })
 
-  for (const authId of createdAuthUserIds) {
+  for (const authId of new Set(createdAuthUserIds)) {
     await admin.auth.admin.deleteUser(authId).catch(() => {})
   }
 }
@@ -276,26 +272,31 @@ afterAll(async () => {
   } finally {
     await sql.end({ timeout: 5 })
   }
-})
+}, 60_000)
 
 describe('US4 registration approval idempotency & tenant lifecycle (T052)', () => {
-  it('approves a pending registration idempotently (concurrent + sequential) as sys_admin creating exactly 1 tenant, auth user, company, branch, employee, and super_admin assignment', async () => {
+  it('approves a pending registration idempotently (concurrent + sequential) as sys_admin creating exactly 1 tenant, dedicated tenant schema, auth user, company, branch, employee, and super_admin assignment', async () => {
     const reqId = await createPendingRequest('idemp', 'Sarah', 'Connor')
 
     const [first, second] = await Promise.all([
       approveRegistrationRequestHandler(sysAdminContext, {
         requestId: reqId,
-        deploymentMode: 'manual_pending',
+        deploymentMode: 'dedicated_schema',
       }),
       approveRegistrationRequestHandler(sysAdminContext, {
         requestId: reqId,
-        deploymentMode: 'manual_pending',
+        deploymentMode: 'dedicated_schema',
       }),
     ])
 
     createdTenantIds.push(first.tenantId)
+    createdTenantSchemas.push(first.tenantSchemaName)
     expect(first.tenantId).toBe(second.tenantId)
     expect(first.tenantCode).toBe(second.tenantCode)
+    expect(first.tenantSchemaName).toMatch(/^tenant_[a-z0-9][a-z0-9_]*$/)
+    expect(first.tenantSchemaName.length).toBeLessThanOrEqual(63)
+    expect(first.tenantSchemaName).toBe(second.tenantSchemaName)
+    expect(first.provisioning.tenantSchemaName).toBe(first.tenantSchemaName)
     expect([first.wasAlreadyApproved, second.wasAlreadyApproved].sort()).toEqual([false, true])
 
     const passwords = [
@@ -307,19 +308,32 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
 
     const third = await approveRegistrationRequestHandler(sysAdminContext, {
       requestId: reqId,
-      deploymentMode: 'manual_pending',
+      deploymentMode: 'dedicated_schema',
     })
     expect(third.tenantId).toBe(first.tenantId)
+    expect(third.tenantSchemaName).toBe(first.tenantSchemaName)
     expect(third.wasAlreadyApproved).toBe(true)
     expect(third.provisioning.alreadyProvisioned).toBe(true)
     expect(third.provisioning.temporaryPassword).toBeNull()
     expect(third.provisioning.authUserId).toBe(first.provisioning.authUserId)
     expect(third.provisioning.employeeId).toBe(first.provisioning.employeeId)
 
-    const [tenantRow] = await sql<{ owner_auth_user_id: string | null }[]>`
-      SELECT owner_auth_user_id FROM bluewave_core.tenants WHERE id = ${first.tenantId}
-    `
+    const [tenantRow] = await sql<
+      { owner_auth_user_id: string | null; tenant_schema_name: string | null }[]
+    >`
+        SELECT owner_auth_user_id, tenant_schema_name
+        FROM bluewave_core.tenants
+        WHERE id = ${first.tenantId}
+      `
     expect(tenantRow?.owner_auth_user_id).toBe(first.provisioning.authUserId)
+    expect(tenantRow?.tenant_schema_name).toBe(first.tenantSchemaName)
+
+    const [reqSchemaRow] = await sql<{ tenant_schema_name: string | null }[]>`
+        SELECT tenant_schema_name
+        FROM bluewave_core.tenant_registration_requests
+        WHERE id = ${reqId}
+      `
+    expect(reqSchemaRow?.tenant_schema_name).toBe(first.tenantSchemaName)
 
     const [empRow] = await sql<
       {
@@ -334,10 +348,10 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
         is_password_changed: boolean
       }[]
     >`
-      SELECT id, auth_user_id, first_name, last_name, email, phone, primary_branch_id, status, is_password_changed
-      FROM public.employees
-      WHERE id = ${first.provisioning.employeeId}
-    `
+        SELECT id::text AS id, auth_user_id, first_name, last_name, email, phone, primary_branch_id::text AS primary_branch_id, status, is_password_changed
+        FROM ${sql(first.tenantSchemaName)}.employees
+        WHERE id = ${first.provisioning.employeeId}::bigint
+      `
     expect(empRow).toBeDefined()
     expect(empRow?.auth_user_id).toBe(first.provisioning.authUserId)
     expect(empRow?.first_name).toBe('Sarah')
@@ -346,11 +360,19 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     expect(empRow?.status).toBe('ACTIVE')
     expect(empRow?.is_password_changed).toBe(false)
 
+    // Confirm public.employees template remained untouched
+    const [publicEmpCount] = await sql<{ count: string }[]>`
+        SELECT count(*)::text AS count
+        FROM public.employees
+        WHERE lower(email) = ${first.provisioning.email.toLowerCase()}
+      `
+    expect(Number(publicEmpCount?.count)).toBe(0)
+
     const [roleAssignRow] = await sql<{ role_id: string; scope_type: string; status: string }[]>`
-      SELECT role_id, scope_type, status
-      FROM public.employee_role_assignments
-      WHERE employee_id = ${first.provisioning.employeeId}
-    `
+        SELECT role_id, scope_type, status
+        FROM ${sql(first.tenantSchemaName)}.employee_role_assignments
+        WHERE employee_id = ${first.provisioning.employeeId}::bigint
+      `
     expect(roleAssignRow).toEqual({
       role_id: '8a57074d-59cd-4eb5-a358-fa386088f4e5',
       scope_type: 'COMPANY',
@@ -374,36 +396,48 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     expect(signInRes.data.user?.id).toBe(first.provisioning.authUserId)
 
     const [tenantCount] = await sql<{ count: string }[]>`
-      SELECT count(*)::text AS count FROM bluewave_core.tenants WHERE id = ${first.tenantId}
-    `
+        SELECT count(*)::text AS count FROM bluewave_core.tenants WHERE id = ${first.tenantId}
+      `
     const [contactCount] = await sql<{ count: string }[]>`
-      SELECT count(*)::text AS count FROM bluewave_core.tenant_contacts WHERE tenant_id = ${first.tenantId} AND is_primary_owner = true
-    `
+        SELECT count(*)::text AS count FROM bluewave_core.tenant_contacts WHERE tenant_id = ${first.tenantId} AND is_primary_owner = true
+      `
     const [stepCount] = await sql<{ count: string }[]>`
-      SELECT count(*)::text AS count FROM bluewave_core.tenant_onboarding_steps WHERE tenant_id = ${first.tenantId}
-    `
-    const [depRow] = await sql<{ deployment_mode: string; provision_status: string }[]>`
-      SELECT deployment_mode, provision_status FROM bluewave_core.tenant_deployments WHERE tenant_id = ${first.tenantId}
-    `
+        SELECT count(*)::text AS count FROM bluewave_core.tenant_onboarding_steps WHERE tenant_id = ${first.tenantId}
+      `
+    const [depRow] = await sql<
+      { deployment_mode: string; provision_status: string; database_ref: string | null }[]
+    >`
+        SELECT deployment_mode, provision_status, database_ref
+        FROM bluewave_core.tenant_deployments
+        WHERE tenant_id = ${first.tenantId}
+      `
     expect(Number(tenantCount?.count)).toBe(1)
     expect(Number(contactCount?.count)).toBe(1)
     expect(Number(stepCount?.count)).toBe(4)
-    expect(depRow).toEqual({ deployment_mode: 'manual_pending', provision_status: 'pending' })
-  })
+    expect(depRow).toEqual({
+      deployment_mode: 'dedicated_schema',
+      provision_status: 'active',
+      database_ref: first.tenantSchemaName,
+    })
+  }, 60_000)
 
-  it('allows app_owner to approve and provision operational employee, while denying sales_manager at both server and RPC layers', async () => {
+  it('allows app_owner to approve and provision operational employee in dedicated schema, while denying sales_manager at both server and RPC layers', async () => {
     const appOwnerReqId = await createPendingRequest('appowner_allow', 'Nadia', 'Hassan')
     const approved = await approveRegistrationRequestHandler(appOwnerContext, {
       requestId: appOwnerReqId,
-      deploymentMode: 'manual_pending',
+      deploymentMode: 'dedicated_schema',
     })
     createdTenantIds.push(approved.tenantId)
+    createdTenantSchemas.push(approved.tenantSchemaName)
     expect(approved.requestStatus).toBe('approved')
+    expect(approved.tenantSchemaName).toMatch(/^tenant_[a-z0-9][a-z0-9_]*$/)
     expect(approved.provisioning.temporaryPassword).toBeTruthy()
 
     const [roleAssign] = await sql<{ role_id: string }[]>`
-      SELECT role_id FROM public.employee_role_assignments WHERE id = ${approved.provisioning.roleAssignmentId}
-    `
+        SELECT role_id
+        FROM ${sql(approved.tenantSchemaName)}.employee_role_assignments
+        WHERE id = ${approved.provisioning.roleAssignmentId}
+      `
     expect(roleAssign?.role_id).toBe('8a57074d-59cd-4eb5-a358-fa386088f4e5')
 
     const deniedReqId = await createPendingRequest('sales_deny')
@@ -411,7 +445,7 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     await expect(
       approveRegistrationRequestHandler(salesManagerContext, {
         requestId: deniedReqId,
-        deploymentMode: 'manual_pending',
+        deploymentMode: 'dedicated_schema',
       }),
     ).rejects.toBeInstanceOf(AuthorizationError)
 
@@ -424,14 +458,14 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
 
     await expect(
       sql`
-        SELECT * FROM bluewave_core.approve_tenant_registration(
-          ${deniedReqId}::uuid,
-          ${salesManagerContext.platformUser.id}::uuid,
-          'manual_pending'
-        )
-      `,
+          SELECT * FROM bluewave_core.approve_tenant_registration(
+            ${deniedReqId}::uuid,
+            ${salesManagerContext.platformUser.id}::uuid,
+            'dedicated_schema'
+          )
+        `,
     ).rejects.toMatchObject({ code: '42501' })
-  })
+  }, 60_000)
 
   it('requires non-empty rejection reason and records rejection history', async () => {
     const reqId = await createPendingRequest('reject')
@@ -465,6 +499,7 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
       deploymentMode: 'shared_schema',
     })
     createdTenantIds.push(approved.tenantId)
+    createdTenantSchemas.push(approved.tenantSchemaName)
 
     await changeTenantStatusHandler(sysAdminContext, {
       tenantId: approved.tenantId,
@@ -503,5 +538,5 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
       SELECT id FROM bluewave_core.v_public_customers WHERE id = ${approved.tenantId}
     `
     expect(visibleAfter).toHaveLength(0)
-  })
+  }, 60_000)
 })

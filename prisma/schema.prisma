@@ -1970,7 +1970,7 @@ model tenant_deletion_requests {
 model tenant_deployments {
   id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenant_id           String    @unique @db.Uuid
-  deployment_mode     String    @default("manual_pending")
+  deployment_mode     String    @default("dedicated_schema")
   external_company_id BigInt?
   database_ref        String?
   provision_status    String    @default("pending")
@@ -2233,6 +2233,7 @@ model tenant_registration_requests {
   desired_plan_id                        String?                                  @db.Uuid
   first_name                             String?
   last_name                              String?
+  tenant_schema_name                     String?                                  @unique(map: "uq_reg_req_tenant_schema_name")
   tenant_registration_attachments        tenant_registration_attachments[]
   tenant_registration_request_activities tenant_registration_request_activities[]
   tenant_registration_request_history    tenant_registration_request_history[]
@@ -2378,6 +2379,7 @@ model tenants {
   deleted_at                   DateTime?                      @db.Timestamptz(6)
   created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
   updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  tenant_schema_name           String?                        @unique(map: "uq_tenants_tenant_schema_name")
   billing_customers            billing_customers?
   billing_documents            billing_documents[]
   coupon_redemptions           coupon_redemptions[]
@@ -3028,6 +3030,7 @@ model companies {
   product_categories                                                public_product_categories[]
   product_images                                                    product_images[]
   product_sku_history                                               product_sku_history[]
+  product_taxes                                                     product_taxes[]
   product_unit_conversions                                          product_unit_conversions[]
   product_variants                                                  product_variants[]
   products                                                          public_products[]
@@ -3086,7 +3089,17 @@ model companies {
   stock_reservations                                                stock_reservations[]
   supplier_categories                                               supplier_categories[]
   suppliers                                                         suppliers[]
+  tax_audit_logs                                                    tax_audit_logs[]
+  tax_exemptions                                                    tax_exemptions[]
+  tax_group_items                                                   tax_group_items[]
+  tax_groups                                                        tax_groups[]
+  tax_rates                                                         public_tax_rates[]
+  tax_rules                                                         tax_rules[]
+  tax_settings                                                      tax_settings?
+  taxes                                                             taxes[]
+  transaction_line_taxes                                            transaction_line_taxes[]
   transaction_types                                                 transaction_types[]
+  variant_taxes                                                     variant_taxes[]
 
   @@index([country_id])
   @@index([default_currency_id])
@@ -3299,6 +3312,7 @@ model public_currencies {
   supplier_product_prices                                    supplier_product_prices[]
   supplier_product_pricing                                   supplier_product_pricing[]
   suppliers                                                  suppliers[]
+  tax_rates                                                  public_tax_rates[]
 
   @@map("currencies")
   @@schema("public")
@@ -3630,6 +3644,7 @@ model customer_groups {
   customer_settings                                                                customer_settings[]
   customers                                                                        customers[]
   promotion_scopes                                                                 promotion_scopes[]
+  tax_exemptions                                                                   tax_exemptions[]
 
   @@unique([company_id, code], map: "uq_customer_groups_company_code")
   @@index([company_id, is_active], map: "idx_customer_groups_company_active")
@@ -3915,6 +3930,7 @@ model customers {
   sales_invoices                                                              sales_invoices[]
   sales_orders                                                                sales_orders[]
   sales_returns                                                               sales_returns[]
+  tax_exemptions                                                              tax_exemptions[]
 
   @@unique([company_id, customer_code], map: "uq_customers_company_code")
   @@unique([id, customer_type], map: "uq_customers_id_type")
@@ -4275,6 +4291,7 @@ model employees {
   product_approval_history                                                                                 product_approval_history[]
   product_images                                                                                           product_images[]
   product_sku_history                                                                                      product_sku_history[]
+  product_taxes                                                                                            product_taxes[]
   products_products_created_by_employee_idToemployees                                                      public_products[]                     @relation("products_created_by_employee_idToemployees")
   products_products_updated_by_employee_idToemployees                                                      public_products[]                     @relation("products_updated_by_employee_idToemployees")
   promotion_applications_promotion_applications_approved_by_employee_idToemployees                         promotion_applications[]              @relation("promotion_applications_approved_by_employee_idToemployees")
@@ -4363,9 +4380,22 @@ model employees {
   supplier_evaluations_supplier_evaluations_evaluator_employee_idToemployees                               supplier_evaluations[]                @relation("supplier_evaluations_evaluator_employee_idToemployees")
   supplier_product_prices                                                                                  supplier_product_prices[]
   supplier_status_history                                                                                  supplier_status_history[]
+  tax_audit_logs                                                                                           tax_audit_logs[]
+  tax_exemptions_tax_exemptions_approved_by_employee_idToemployees                                         tax_exemptions[]                      @relation("tax_exemptions_approved_by_employee_idToemployees")
+  tax_exemptions_tax_exemptions_requested_by_employee_idToemployees                                        tax_exemptions[]                      @relation("tax_exemptions_requested_by_employee_idToemployees")
+  tax_exemptions_tax_exemptions_revoked_by_employee_idToemployees                                          tax_exemptions[]                      @relation("tax_exemptions_revoked_by_employee_idToemployees")
+  tax_groups_tax_groups_created_by_employee_idToemployees                                                  tax_groups[]                          @relation("tax_groups_created_by_employee_idToemployees")
+  tax_groups_tax_groups_updated_by_employee_idToemployees                                                  tax_groups[]                          @relation("tax_groups_updated_by_employee_idToemployees")
+  tax_rates                                                                                                public_tax_rates[]
+  tax_rules_tax_rules_approved_by_employee_idToemployees                                                   tax_rules[]                           @relation("tax_rules_approved_by_employee_idToemployees")
+  tax_rules_tax_rules_created_by_employee_idToemployees                                                    tax_rules[]                           @relation("tax_rules_created_by_employee_idToemployees")
+  tax_settings                                                                                             tax_settings[]
+  taxes_taxes_created_by_employee_idToemployees                                                            taxes[]                               @relation("taxes_created_by_employee_idToemployees")
+  taxes_taxes_updated_by_employee_idToemployees                                                            taxes[]                               @relation("taxes_updated_by_employee_idToemployees")
   user_permission_overrides_user_permission_overrides_created_by_idToemployees                             user_permission_overrides[]           @relation("user_permission_overrides_created_by_idToemployees")
   user_permission_overrides_user_permission_overrides_employee_idToemployees                               user_permission_overrides[]           @relation("user_permission_overrides_employee_idToemployees")
   user_permission_overrides_user_permission_overrides_revoked_by_idToemployees                             user_permission_overrides[]           @relation("user_permission_overrides_revoked_by_idToemployees")
+  variant_taxes                                                                                            variant_taxes[]
   warehouse_service_branches_warehouse_service_branches_approved_by_idToemployees                          warehouse_service_branches[]          @relation("warehouse_service_branches_approved_by_idToemployees")
   warehouse_service_branches_warehouse_service_branches_created_by_idToemployees                           warehouse_service_branches[]          @relation("warehouse_service_branches_created_by_idToemployees")
   warehouse_service_branches_warehouse_service_branches_updated_by_idToemployees                           warehouse_service_branches[]          @relation("warehouse_service_branches_updated_by_idToemployees")
@@ -7220,6 +7250,7 @@ model product_variants {
   created_at                                                              DateTime                              @default(now()) @db.Timestamptz(6)
   updated_at                                                              DateTime                              @default(now()) @db.Timestamptz(6)
   deleted_at                                                              DateTime?                             @db.Timestamptz(6)
+  tax_assignment_mode                                                     TaxAssignmentMode                     @default(INHERIT)
   customer_pricing_rules                                                  customer_pricing_rules[]
   inventory_count_plan_scopes                                             inventory_count_plan_scopes[]
   inventory_count_session_scopes                                          inventory_count_session_scopes[]
@@ -7249,6 +7280,7 @@ model product_variants {
   sales_channel_listings                                                  sales_channel_listings[]
   supplier_product_pricing                                                supplier_product_pricing[]
   supplier_products                                                       supplier_products[]
+  variant_taxes                                                           variant_taxes[]
 
   @@unique([company_id, variant_code], map: "uq_product_variants_company_code")
   @@unique([company_id, sku], map: "uq_product_variants_company_sku")
@@ -7301,6 +7333,7 @@ model public_products {
   product_configured_attributes                                   product_configured_attributes[]
   product_images                                                  product_images[]
   product_sku_history                                             product_sku_history[]
+  product_taxes                                                   product_taxes[]
   product_unit_conversions                                        product_unit_conversions[]
   product_variants                                                product_variants[]
   units_of_measure                                                units_of_measure                  @relation(fields: [base_uom_id], references: [id], onUpdate: NoAction)
@@ -8427,6 +8460,7 @@ model refund_items {
   serial_numbers            Json?
   notes                     String?
   created_at                DateTime                   @default(now()) @db.Timestamptz(6)
+  tax_snapshot              Json?
   refund_attachments        refund_attachments[]
   refund_inspections        refund_inspections[]
   refund_item_dispositions  refund_item_dispositions[]
@@ -8439,6 +8473,7 @@ model refund_items {
   sales_order_lines         sales_order_lines?         @relation(fields: [sales_order_line_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   units_of_measure          units_of_measure           @relation(fields: [unit_id], references: [id], onUpdate: NoAction)
   product_variants          product_variants?          @relation(fields: [variant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  transaction_line_taxes    transaction_line_taxes[]
 
   @@index([product_id, variant_id], map: "idx_refund_items_product")
   @@index([refund_id], map: "idx_refund_items_refund")
@@ -9455,6 +9490,11 @@ model sales_invoice_lines {
   price_override_status          String                        @default("NONE") @db.VarChar(30)
   price_override_reason          String?
   pricing_calculation_version    String                        @default("2.0") @db.VarChar(20)
+  taxable_amount                 Decimal                       @default(0.0000) @db.Decimal(18, 4)
+  tax_inclusive                  Boolean                       @default(false)
+  tax_rate_effective             Decimal                       @default(0.000000) @db.Decimal(9, 6)
+  tax_calculation_version        String                        @default("1.0") @db.VarChar(20)
+  tax_snapshot                   Json?
   promotion_application_lines    promotion_application_lines[]
   refund_items                   refund_items[]
   sales_invoice_allocations      sales_invoice_allocations[]
@@ -9472,6 +9512,7 @@ model sales_invoice_lines {
   units_of_measure               units_of_measure              @relation(fields: [unit_of_measure_id], references: [id], onUpdate: NoAction)
   warehouses                     warehouses                    @relation(fields: [warehouse_id], references: [id], onUpdate: NoAction)
   sales_return_lines             sales_return_lines[]
+  transaction_line_taxes         transaction_line_taxes[]
 
   @@index([sales_invoice_id], map: "idx_sales_invoice_lines_invoice")
   @@index([inventory_item_id, warehouse_id], map: "idx_sales_invoice_lines_item_wh")
@@ -9625,6 +9666,11 @@ model sales_order_lines {
   price_override_status          String                        @default("NONE") @db.VarChar(30)
   price_override_reason          String?
   pricing_calculation_version    String                        @default("2.0") @db.VarChar(20)
+  taxable_amount                 Decimal                       @default(0.0000) @db.Decimal(18, 4)
+  tax_amount                     Decimal                       @default(0.0000) @db.Decimal(18, 4)
+  tax_inclusive                  Boolean                       @default(false)
+  tax_calculation_version        String                        @default("1.0") @db.VarChar(20)
+  tax_snapshot                   Json?
   fulfillment_line_items         fulfillment_line_items[]
   price_change_audit_logs        price_change_audit_logs[]
   promotion_application_lines    promotion_application_lines[]
@@ -9643,6 +9689,7 @@ model sales_order_lines {
   promotion_versions             promotion_versions?           @relation(fields: [source_promotion_version_id], references: [id], onUpdate: NoAction)
   units_of_measure               units_of_measure?             @relation(fields: [unit_of_measure_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   warehouses                     warehouses                    @relation(fields: [warehouse_id], references: [id], onUpdate: NoAction)
+  transaction_line_taxes         transaction_line_taxes[]
 
   @@index([inventory_item_id, warehouse_id], map: "idx_sales_order_lines_item_wh")
   @@index([sales_order_id], map: "idx_sales_order_lines_order")
@@ -9786,12 +9833,14 @@ model sales_return_lines {
   original_promotion_discount Decimal                    @default(0.0000) @db.Decimal(18, 4)
   promotion_clawback_amount   Decimal                    @default(0.0000) @db.Decimal(18, 4)
   gift_deduction_amount       Decimal                    @default(0.0000) @db.Decimal(18, 4)
+  tax_snapshot                Json?
   sales_return_inspections    sales_return_inspections[]
   warehouse_locations         warehouse_locations?       @relation(fields: [destination_location_id], references: [id], onUpdate: NoAction)
   warehouses                  warehouses                 @relation(fields: [destination_warehouse_id], references: [id], onUpdate: NoAction)
   inventory_items             inventory_items            @relation(fields: [inventory_item_id], references: [id], onUpdate: NoAction)
   sales_invoice_lines         sales_invoice_lines        @relation(fields: [sales_invoice_line_id], references: [id], onUpdate: NoAction)
   sales_returns               sales_returns              @relation(fields: [sales_return_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  transaction_line_taxes      transaction_line_taxes[]
 
   @@index([sales_invoice_line_id], map: "idx_sales_return_lines_invoice_line")
   @@index([sales_return_id], map: "idx_sales_return_lines_return")
@@ -10647,12 +10696,13 @@ model suppliers {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model tax_categories {
-  id          Int     @id @default(autoincrement()) @db.SmallInt
-  code        String  @unique @db.VarChar(30)
-  name        String  @db.VarChar(80)
-  description String?
-  is_active   Boolean @default(true)
-  taxes       taxes[]
+  id             Int              @id @default(autoincrement()) @db.SmallInt
+  code           String           @unique @db.VarChar(30)
+  name           String           @db.VarChar(80)
+  description    String?
+  is_active      Boolean          @default(true)
+  tax_exemptions tax_exemptions[]
+  taxes          taxes[]
 
   @@schema("public")
 }
@@ -10677,15 +10727,28 @@ model public_tax_jurisdictions {
 /// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model public_tax_rates {
-  id             BigInt    @id @default(autoincrement())
-  tax_id         BigInt
-  rate           Decimal   @db.Decimal(9, 6)
-  effective_from DateTime  @db.Date
-  effective_to   DateTime? @db.Date
-  created_at     DateTime  @default(now()) @db.Timestamptz(6)
-  taxes          taxes     @relation(fields: [tax_id], references: [id])
+  id                     BigInt                   @id @default(autoincrement())
+  tax_id                 BigInt
+  rate                   Decimal                  @db.Decimal(9, 6)
+  effective_from         DateTime                 @db.Date
+  effective_to           DateTime?                @db.Date
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  public_id              String                   @unique(map: "uq_tax_rates_public_id") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id             BigInt
+  fixed_amount           Decimal?                 @db.Decimal(18, 4)
+  currency_id            Int?                     @db.SmallInt
+  is_active              Boolean                  @default(true)
+  notes                  String?
+  created_by_employee_id BigInt?
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  companies              companies                @relation(fields: [company_id], references: [id], onUpdate: NoAction, map: "fk_tax_rates_company")
+  employees              employees?               @relation(fields: [created_by_employee_id], references: [id], onUpdate: NoAction)
+  currencies             public_currencies?       @relation(fields: [currency_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  taxes                  taxes                    @relation(fields: [tax_id], references: [id])
+  transaction_line_taxes transaction_line_taxes[]
 
   @@index([tax_id, effective_from(sort: Desc)])
+  @@index([company_id, tax_id, effective_from(sort: Desc)], map: "idx_tax_rates_company_tax_from")
   @@map("tax_rates")
   @@schema("public")
 }
@@ -10704,26 +10767,45 @@ model tax_types {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model taxes {
-  id                BigInt                   @id @default(autoincrement())
-  jurisdiction_id   BigInt
-  tax_type_id       Int                      @db.SmallInt
-  tax_category_id   Int                      @db.SmallInt
-  code              String                   @db.VarChar(40)
-  name              String                   @db.VarChar(150)
-  is_compound       Boolean                  @default(false)
-  is_active         Boolean                  @default(true)
-  created_at        DateTime                 @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime                 @default(now()) @db.Timestamptz(6)
-  product_variants  product_variants[]
-  products          public_products[]
-  tax_rates         public_tax_rates[]
-  tax_jurisdictions public_tax_jurisdictions @relation(fields: [jurisdiction_id], references: [id])
-  tax_categories    tax_categories           @relation(fields: [tax_category_id], references: [id])
-  tax_types         tax_types                @relation(fields: [tax_type_id], references: [id])
+  id                                                BigInt                    @id @default(autoincrement())
+  jurisdiction_id                                   BigInt?
+  tax_type_id                                       Int                       @db.SmallInt
+  tax_category_id                                   Int                       @db.SmallInt
+  code                                              String                    @db.VarChar(40)
+  name                                              String                    @db.VarChar(150)
+  is_compound                                       Boolean                   @default(false)
+  is_active                                         Boolean                   @default(true)
+  created_at                                        DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at                                        DateTime                  @default(now()) @db.Timestamptz(6)
+  public_id                                         String                    @unique(map: "uq_taxes_public_id") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id                                        BigInt
+  description                                       String?
+  calculation_method                                TaxCalculationMethod      @default(PERCENTAGE)
+  calculation_sequence                              Int                       @default(100)
+  created_by_employee_id                            BigInt?
+  updated_by_employee_id                            BigInt?
+  deleted_at                                        DateTime?                 @db.Timestamptz(6)
+  product_taxes                                     product_taxes[]
+  product_variants                                  product_variants[]
+  products                                          public_products[]
+  tax_exemptions                                    tax_exemptions[]
+  tax_group_items                                   tax_group_items[]
+  tax_rates                                         public_tax_rates[]
+  tax_rules                                         tax_rules[]
+  companies                                         companies                 @relation(fields: [company_id], references: [id], onUpdate: NoAction, map: "fk_taxes_company")
+  employees_taxes_created_by_employee_idToemployees employees?                @relation("taxes_created_by_employee_idToemployees", fields: [created_by_employee_id], references: [id], onUpdate: NoAction)
+  tax_jurisdictions                                 public_tax_jurisdictions? @relation(fields: [jurisdiction_id], references: [id], onDelete: Restrict)
+  tax_categories                                    tax_categories            @relation(fields: [tax_category_id], references: [id])
+  tax_types                                         tax_types                 @relation(fields: [tax_type_id], references: [id])
+  employees_taxes_updated_by_employee_idToemployees employees?                @relation("taxes_updated_by_employee_idToemployees", fields: [updated_by_employee_id], references: [id], onUpdate: NoAction)
+  transaction_line_taxes                            transaction_line_taxes[]
+  variant_taxes                                     variant_taxes[]
 
   @@unique([jurisdiction_id, code])
+  @@unique([company_id, code], map: "uq_taxes_company_code_active", where: raw("(deleted_at IS NULL)"))
   @@index([tax_category_id])
   @@index([tax_type_id])
+  @@index([company_id, is_active, calculation_sequence], map: "idx_taxes_company_active_seq")
   @@schema("public")
 }
 
@@ -11134,6 +11216,285 @@ model plan_version_products {
   @@unique([plan_version_id, product_id])
   @@index([plan_version_id, product_id], map: "idx_plan_version_products_version")
   @@schema("bluewave_core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model product_taxes {
+  id                     String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id             BigInt
+  product_id             BigInt
+  tax_id                 BigInt?
+  tax_group_id           String?         @db.Uuid
+  priority               Int             @default(100)
+  is_active              Boolean         @default(true)
+  created_by_employee_id BigInt?
+  created_at             DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime        @default(now()) @db.Timestamptz(6)
+  companies              companies       @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  employees              employees?      @relation(fields: [created_by_employee_id], references: [id], onUpdate: NoAction)
+  products               public_products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tax_groups             tax_groups?     @relation(fields: [tax_group_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  taxes                  taxes?          @relation(fields: [tax_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([product_id, tax_group_id], map: "uq_product_taxes_product_group", where: raw("(tax_group_id IS NOT NULL)"))
+  @@unique([product_id, tax_id], map: "uq_product_taxes_product_tax", where: raw("(tax_id IS NOT NULL)"))
+  @@index([company_id, product_id, is_active, priority], map: "idx_product_taxes_lookup")
+  @@schema("public")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_audit_logs {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id        BigInt
+  actor_employee_id BigInt?
+  action            TaxAuditAction
+  entity_type       String         @db.VarChar(60)
+  entity_id         String         @db.VarChar(100)
+  before_state      Json?
+  after_state       Json?
+  reason            String?
+  correlation_id    String?        @db.VarChar(100)
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  employees         employees?     @relation(fields: [actor_employee_id], references: [id], onUpdate: NoAction)
+  companies         companies      @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+
+  @@index([company_id, action, created_at(sort: Desc)], map: "idx_tax_audit_action")
+  @@index([actor_employee_id, created_at(sort: Desc)], map: "idx_tax_audit_actor")
+  @@index([company_id, entity_type, entity_id, created_at(sort: Desc)], map: "idx_tax_audit_entity")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_exemptions {
+  id                                                           String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id                                                   BigInt
+  customer_id                                                  BigInt?
+  customer_group_id                                            BigInt?
+  certificate_number                                           String                   @db.VarChar(100)
+  exemption_scope                                              TaxExemptionScope        @default(ALL_TAXES)
+  tax_id                                                       BigInt?
+  tax_category_id                                              Int?                     @db.SmallInt
+  valid_from                                                   DateTime                 @db.Date
+  valid_to                                                     DateTime?                @db.Date
+  approval_status                                              TaxApprovalStatus        @default(PENDING_APPROVAL)
+  reason                                                       String
+  requested_by_employee_id                                     BigInt
+  approved_by_employee_id                                      BigInt?
+  approved_at                                                  DateTime?                @db.Timestamptz(6)
+  revoked_by_employee_id                                       BigInt?
+  revoked_at                                                   DateTime?                @db.Timestamptz(6)
+  revocation_reason                                            String?
+  is_active                                                    Boolean                  @default(true)
+  created_at                                                   DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at                                                   DateTime                 @default(now()) @db.Timestamptz(6)
+  employees_tax_exemptions_approved_by_employee_idToemployees  employees?               @relation("tax_exemptions_approved_by_employee_idToemployees", fields: [approved_by_employee_id], references: [id], onUpdate: NoAction)
+  companies                                                    companies                @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  customer_groups                                              customer_groups?         @relation(fields: [customer_group_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  customers                                                    customers?               @relation(fields: [customer_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employees_tax_exemptions_requested_by_employee_idToemployees employees                @relation("tax_exemptions_requested_by_employee_idToemployees", fields: [requested_by_employee_id], references: [id], onUpdate: NoAction)
+  employees_tax_exemptions_revoked_by_employee_idToemployees   employees?               @relation("tax_exemptions_revoked_by_employee_idToemployees", fields: [revoked_by_employee_id], references: [id], onUpdate: NoAction)
+  tax_categories                                               tax_categories?          @relation(fields: [tax_category_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  taxes                                                        taxes?                   @relation(fields: [tax_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  transaction_line_taxes                                       transaction_line_taxes[]
+
+  @@unique([company_id, certificate_number], map: "uq_tax_exemptions_company_cert")
+  @@index([company_id, customer_id, approval_status, is_active], map: "idx_tax_exemptions_customer")
+  @@index([company_id, customer_group_id, approval_status, is_active], map: "idx_tax_exemptions_group")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_group_items {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id   BigInt
+  tax_group_id String     @db.Uuid
+  tax_id       BigInt
+  sequence     Int        @default(100)
+  is_active    Boolean    @default(true)
+  created_at   DateTime   @default(now()) @db.Timestamptz(6)
+  companies    companies  @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  tax_groups   tax_groups @relation(fields: [tax_group_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  taxes        taxes      @relation(fields: [tax_id], references: [id], onUpdate: NoAction)
+
+  @@unique([tax_group_id, tax_id], map: "uq_tax_group_items_group_tax")
+  @@index([company_id, tax_group_id, sequence], map: "idx_tax_group_items_lookup")
+  @@schema("public")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_groups {
+  id                                                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id                                             BigInt
+  code                                                   String                   @db.VarChar(40)
+  name                                                   String                   @db.VarChar(150)
+  description                                            String?
+  is_active                                              Boolean                  @default(true)
+  created_by_employee_id                                 BigInt?
+  updated_by_employee_id                                 BigInt?
+  created_at                                             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at                                             DateTime                 @default(now()) @db.Timestamptz(6)
+  product_taxes                                          product_taxes[]
+  tax_group_items                                        tax_group_items[]
+  companies                                              companies                @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  employees_tax_groups_created_by_employee_idToemployees employees?               @relation("tax_groups_created_by_employee_idToemployees", fields: [created_by_employee_id], references: [id], onUpdate: NoAction)
+  employees_tax_groups_updated_by_employee_idToemployees employees?               @relation("tax_groups_updated_by_employee_idToemployees", fields: [updated_by_employee_id], references: [id], onUpdate: NoAction)
+  tax_rules                                              tax_rules[]
+  tax_settings                                           tax_settings[]
+  transaction_line_taxes                                 transaction_line_taxes[]
+  variant_taxes                                          variant_taxes[]
+
+  @@unique([company_id, code], map: "uq_tax_groups_company_code")
+  @@index([company_id, is_active], map: "idx_tax_groups_company_active")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_rules {
+  id                                                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id                                             BigInt
+  code                                                   String                   @db.VarChar(50)
+  name                                                   String                   @db.VarChar(150)
+  description                                            String?
+  priority                                               Int                      @default(100)
+  action_type                                            TaxRuleActionType
+  target_tax_id                                          BigInt?
+  target_tax_group_id                                    String?                  @db.Uuid
+  override_rate                                          Decimal?                 @db.Decimal(9, 6)
+  override_fixed_amount                                  Decimal?                 @db.Decimal(18, 4)
+  conditions                                             Json
+  effective_from                                         DateTime                 @db.Date
+  effective_to                                           DateTime?                @db.Date
+  approval_status                                        TaxApprovalStatus        @default(APPROVED)
+  is_active                                              Boolean                  @default(true)
+  created_by_employee_id                                 BigInt?
+  approved_by_employee_id                                BigInt?
+  approved_at                                            DateTime?                @db.Timestamptz(6)
+  created_at                                             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at                                             DateTime                 @default(now()) @db.Timestamptz(6)
+  employees_tax_rules_approved_by_employee_idToemployees employees?               @relation("tax_rules_approved_by_employee_idToemployees", fields: [approved_by_employee_id], references: [id], onUpdate: NoAction)
+  companies                                              companies                @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  employees_tax_rules_created_by_employee_idToemployees  employees?               @relation("tax_rules_created_by_employee_idToemployees", fields: [created_by_employee_id], references: [id], onUpdate: NoAction)
+  tax_groups                                             tax_groups?              @relation(fields: [target_tax_group_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  taxes                                                  taxes?                   @relation(fields: [target_tax_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  transaction_line_taxes                                 transaction_line_taxes[]
+
+  @@unique([company_id, code], map: "uq_tax_rules_company_code")
+  @@index([conditions], map: "idx_tax_rules_conditions_gin", type: Gin)
+  @@index([company_id, is_active, approval_status, priority(sort: Desc)], map: "idx_tax_rules_eval")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tax_settings {
+  id                            String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id                    BigInt                  @unique
+  default_pricing_mode          TaxPricingMode          @default(EXCLUSIVE)
+  rounding_method               TaxRoundingMethod       @default(HALF_UP)
+  rounding_precision            Int                     @default(2) @db.SmallInt
+  rounding_level                TaxRoundingLevel        @default(LINE)
+  zero_value_fixed_tax_policy   TaxZeroValueFixedPolicy @default(WAIVE)
+  rule_conflict_policy          TaxRuleConflictPolicy   @default(USE_HIGHEST_PRIORITY)
+  allow_manual_tax_override     Boolean                 @default(false)
+  require_override_approval     Boolean                 @default(true)
+  require_exemption_approval    Boolean                 @default(true)
+  allow_self_approval_exemption Boolean                 @default(false)
+  allow_self_approval_override  Boolean                 @default(false)
+  default_tax_group_id          String?                 @db.Uuid
+  updated_by_employee_id        BigInt?
+  created_at                    DateTime                @default(now()) @db.Timestamptz(6)
+  updated_at                    DateTime                @default(now()) @db.Timestamptz(6)
+  companies                     companies               @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  tax_groups                    tax_groups?             @relation(fields: [default_tax_group_id], references: [id], onUpdate: NoAction)
+  employees                     employees?              @relation(fields: [updated_by_employee_id], references: [id], onUpdate: NoAction)
+
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model transaction_line_taxes {
+  id                             String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id                     BigInt
+  document_type                  String                   @db.VarChar(30)
+  sales_order_line_id            BigInt?
+  sales_invoice_line_id          BigInt?
+  sales_return_line_id           BigInt?
+  refund_item_id                 BigInt?
+  source_transaction_line_tax_id String?                  @db.Uuid
+  tax_id                         BigInt?
+  tax_rate_id                    BigInt?
+  tax_group_id                   String?                  @db.Uuid
+  tax_rule_id                    String?                  @db.Uuid
+  tax_exemption_id               String?                  @db.Uuid
+  tax_code                       String                   @db.VarChar(40)
+  tax_name                       String                   @db.VarChar(150)
+  tax_type_code                  String                   @db.VarChar(30)
+  applied_rate                   Decimal                  @default(0.000000) @db.Decimal(9, 6)
+  fixed_amount                   Decimal?                 @db.Decimal(18, 4)
+  calculation_method             TaxCalculationMethod
+  is_compound                    Boolean                  @default(false)
+  calculation_sequence           Int                      @default(100)
+  pricing_mode                   TaxPricingMode
+  currency_code                  String                   @db.VarChar(10)
+  taxable_amount                 Decimal                  @db.Decimal(18, 4)
+  tax_amount                     Decimal                  @db.Decimal(18, 4)
+  exempted_amount                Decimal                  @default(0.0000) @db.Decimal(18, 4)
+  is_exempt                      Boolean                  @default(false)
+  is_reversal                    Boolean                  @default(false)
+  calculation_version            String                   @default("1.0") @db.VarChar(20)
+  is_locked                      Boolean                  @default(false)
+  created_at                     DateTime                 @default(now()) @db.Timestamptz(6)
+  companies                      companies                @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  refund_items                   refund_items?            @relation(fields: [refund_item_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sales_invoice_lines            sales_invoice_lines?     @relation(fields: [sales_invoice_line_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sales_order_lines              sales_order_lines?       @relation(fields: [sales_order_line_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sales_return_lines             sales_return_lines?      @relation(fields: [sales_return_line_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  transaction_line_taxes         transaction_line_taxes?  @relation("transaction_line_taxesTotransaction_line_taxes", fields: [source_transaction_line_tax_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  other_transaction_line_taxes   transaction_line_taxes[] @relation("transaction_line_taxesTotransaction_line_taxes")
+  tax_exemptions                 tax_exemptions?          @relation(fields: [tax_exemption_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  tax_groups                     tax_groups?              @relation(fields: [tax_group_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  taxes                          taxes?                   @relation(fields: [tax_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  tax_rates                      public_tax_rates?        @relation(fields: [tax_rate_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  tax_rules                      tax_rules?               @relation(fields: [tax_rule_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([company_id, document_type, created_at], map: "idx_tlt_company_doc_created")
+  @@index([refund_item_id], map: "idx_tlt_refund_item")
+  @@index([sales_invoice_line_id], map: "idx_tlt_sales_invoice_line")
+  @@index([sales_order_line_id], map: "idx_tlt_sales_order_line")
+  @@index([sales_return_line_id], map: "idx_tlt_sales_return_line")
+  @@index([source_transaction_line_tax_id], map: "idx_tlt_source_snapshot")
+  @@index([tax_id], map: "idx_tlt_tax")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model variant_taxes {
+  id                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id             BigInt
+  product_variant_id     BigInt
+  tax_id                 BigInt?
+  tax_group_id           String?          @db.Uuid
+  priority               Int              @default(100)
+  is_active              Boolean          @default(true)
+  created_by_employee_id BigInt?
+  created_at             DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime         @default(now()) @db.Timestamptz(6)
+  companies              companies        @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  employees              employees?       @relation(fields: [created_by_employee_id], references: [id], onUpdate: NoAction)
+  product_variants       product_variants @relation(fields: [product_variant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tax_groups             tax_groups?      @relation(fields: [tax_group_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  taxes                  taxes?           @relation(fields: [tax_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([product_variant_id, tax_group_id], map: "uq_variant_taxes_variant_group", where: raw("(tax_group_id IS NOT NULL)"))
+  @@unique([product_variant_id, tax_id], map: "uq_variant_taxes_variant_tax", where: raw("(tax_id IS NOT NULL)"))
+  @@index([company_id, product_variant_id, is_active, priority], map: "idx_variant_taxes_lookup")
+  @@schema("public")
 }
 
 /// This view or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -11695,6 +12056,7 @@ enum PosApprovalOperationType {
   FORCE_CLOSE_REGISTER
   OFFLINE_CONFLICT
   MINIMUM_PRICE_EXCEPTION
+  TAX_OVERRIDE
 
   @@schema("public")
 }
@@ -12578,6 +12940,111 @@ enum VarianceInvestigationStatus {
   RESOLVED_NORMAL
   RESOLVED_SHRINKAGE
   RESOLVED_DATA_ERROR
+
+  @@schema("public")
+}
+
+enum TaxApprovalStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  REVOKED
+
+  @@schema("public")
+}
+
+enum TaxAssignmentMode {
+  INHERIT
+  OVERRIDE
+
+  @@schema("public")
+}
+
+enum TaxAuditAction {
+  CREATE
+  UPDATE
+  DEACTIVATE
+  RATE_ADD
+  RATE_UPDATE
+  GROUP_UPDATE
+  ASSIGNMENT_UPDATE
+  RULE_CREATE
+  RULE_UPDATE
+  RULE_APPROVE
+  RULE_REJECT
+  EXEMPTION_CREATE
+  EXEMPTION_APPROVE
+  EXEMPTION_REJECT
+  EXEMPTION_REVOKE
+  SETTINGS_UPDATE
+  OVERRIDE_REQUEST
+  OVERRIDE_APPROVE
+  OVERRIDE_REJECT
+
+  @@schema("public")
+}
+
+enum TaxCalculationMethod {
+  PERCENTAGE
+  FIXED
+
+  @@schema("public")
+}
+
+enum TaxExemptionScope {
+  ALL_TAXES
+  SPECIFIC_TAX
+  TAX_CATEGORY
+
+  @@schema("public")
+}
+
+enum TaxPricingMode {
+  EXCLUSIVE
+  INCLUSIVE
+
+  @@schema("public")
+}
+
+enum TaxRoundingLevel {
+  LINE
+  DOCUMENT_TAX_SUMMARY
+
+  @@schema("public")
+}
+
+enum TaxRoundingMethod {
+  HALF_UP
+  HALF_EVEN
+  UP
+  DOWN
+
+  @@schema("public")
+}
+
+enum TaxRuleActionType {
+  ADD_TAX
+  REPLACE_TAXES
+  EXEMPT_TAX
+  EXEMPT_ALL
+  OVERRIDE_RATE
+
+  @@schema("public")
+}
+
+enum TaxRuleConflictPolicy {
+  USE_HIGHEST_PRIORITY
+  COMBINE
+  STOP_ON_FIRST_MATCH
+  FAIL_ON_CONFLICT
+
+  @@schema("public")
+}
+
+enum TaxZeroValueFixedPolicy {
+  WAIVE
+  APPLY
 
   @@schema("public")
 }

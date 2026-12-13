@@ -34,6 +34,7 @@ export interface RegistrationRequestListItem {
   employeeCountRange: string | null
   status: RegistrationStatus
   approvedTenantId: string | null
+  tenantSchemaName: string | null
   reviewedAt: string | null
   createdAt: string
 }
@@ -56,6 +57,7 @@ export interface RegistrationRequestDetail {
   reviewedBy: { id: string; fullName: string; email: string } | null
   reviewedAt: string | null
   approvedTenantId: string | null
+  tenantSchemaName: string | null
   sourceIp: string | null
   createdAt: string
   updatedAt: string
@@ -90,8 +92,8 @@ export const markUnderReviewSchema = z.object({
 export const approveRegistrationSchema = z.object({
   requestId: z.string().uuid(),
   deploymentMode: z
-    .enum(['manual_pending', 'shared_schema', 'dedicated_db'])
-    .default('manual_pending'),
+    .enum(['manual_pending', 'shared_schema', 'dedicated_schema', 'dedicated_db'])
+    .default('dedicated_schema'),
 })
 
 export const rejectRegistrationSchema = z.object({
@@ -144,7 +146,7 @@ export async function listRegistrationRequestsHandler(
   let dbQuery = admin
     .from('tenant_registration_requests')
     .select(
-      'id, request_code, company_name, contact_name, email, phone, employee_count_range, status, approved_tenant_id, reviewed_at, created_at, countries(name)',
+      'id, request_code, company_name, contact_name, email, phone, employee_count_range, status, approved_tenant_id, tenant_schema_name, reviewed_at, created_at, countries(name)',
       { count: 'exact' },
     )
 
@@ -186,6 +188,7 @@ export async function listRegistrationRequestsHandler(
         employeeCountRange: row.employee_count_range,
         status: row.status as RegistrationStatus,
         approvedTenantId: row.approved_tenant_id,
+        tenantSchemaName: row.tenant_schema_name,
         reviewedAt: row.reviewed_at,
         createdAt: row.created_at,
       }
@@ -287,6 +290,7 @@ export async function getRegistrationDetailHandler(
       : null,
     reviewedAt: reqRow.reviewed_at,
     approvedTenantId: reqRow.approved_tenant_id,
+    tenantSchemaName: reqRow.tenant_schema_name,
     sourceIp: reqRow.source_ip ? String(reqRow.source_ip) : null,
     createdAt: reqRow.created_at,
     updatedAt: reqRow.updated_at,
@@ -392,6 +396,7 @@ export async function approveRegistrationRequestHandler(
 ): Promise<{
   tenantId: string
   tenantCode: string
+  tenantSchemaName: string
   requestStatus: 'approved'
   wasAlreadyApproved: boolean
   deploymentMode: DeploymentMode
@@ -451,8 +456,8 @@ export async function approveRegistrationRequestHandler(
   }
 
   const row = Array.isArray(data) ? data[0] : data
-  if (!row) {
-    throw new AppError('Approval RPC returned empty result.', {
+  if (!row || !row.tenant_schema_name) {
+    throw new AppError('Approval RPC returned empty result or missing tenant_schema_name.', {
       statusCode: 500,
       code: 'REGISTRATION_APPROVE_EMPTY',
     })
@@ -467,6 +472,7 @@ export async function approveRegistrationRequestHandler(
   const provisioning = await provisionOperationalWorkspaceAdmin({
     tenantId: row.tenant_id,
     tenantCode: row.tenant_code,
+    tenantSchemaName: row.tenant_schema_name,
     companyName: reqRow.company_name,
     firstName,
     lastName,
@@ -490,6 +496,7 @@ export async function approveRegistrationRequestHandler(
       afterData: {
         tenantId: row.tenant_id,
         tenantCode: row.tenant_code,
+        tenantSchemaName: row.tenant_schema_name,
         deploymentMode,
         authUserId: provisioning.authUserId,
         companyId: provisioning.companyId,
@@ -511,6 +518,7 @@ export async function approveRegistrationRequestHandler(
         companyName: reqRow.company_name,
         tenantId: row.tenant_id,
         tenantCode: row.tenant_code,
+        tenantSchemaName: row.tenant_schema_name,
         deploymentMode,
         employeeNumber: provisioning.employeeNumber,
       },
@@ -520,6 +528,7 @@ export async function approveRegistrationRequestHandler(
   return {
     tenantId: row.tenant_id,
     tenantCode: row.tenant_code,
+    tenantSchemaName: row.tenant_schema_name,
     requestStatus: 'approved',
     wasAlreadyApproved: Boolean(row.was_already_approved),
     deploymentMode,

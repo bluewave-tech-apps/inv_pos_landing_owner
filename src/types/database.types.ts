@@ -2873,14 +2873,14 @@ isOneToOne: false
                   ]
                 },"tenant_registration_requests": {
                   Row: {
-                    "additional_notes": string | null,"approved_tenant_id": string | null,"company_name": string,"contact_name": string,"country_id": string | null,"created_at": string,"desired_plan_id": string | null,"email": string,"employee_count_range": string | null,"first_name": string | null,"id": string,"last_name": string | null,"phone": string,"rejection_reason": string | null,"request_code": string,"reviewed_at": string | null,"reviewed_by": string | null,"source_ip": unknown,"status": string,"updated_at": string
+                    "additional_notes": string | null,"approved_tenant_id": string | null,"company_name": string,"contact_name": string,"country_id": string | null,"created_at": string,"desired_plan_id": string | null,"email": string,"employee_count_range": string | null,"first_name": string | null,"id": string,"last_name": string | null,"phone": string,"rejection_reason": string | null,"request_code": string,"reviewed_at": string | null,"reviewed_by": string | null,"source_ip": unknown,"status": string,"tenant_schema_name": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name": string,"contact_name": string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email": string,"employee_count_range"?: string | null,"first_name"?: string | null,"id"?: string,"last_name"?: string | null,"phone": string,"rejection_reason"?: string | null,"request_code": string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"updated_at"?: string
+                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name": string,"contact_name": string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email": string,"employee_count_range"?: string | null,"first_name"?: string | null,"id"?: string,"last_name"?: string | null,"phone": string,"rejection_reason"?: string | null,"request_code": string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"tenant_schema_name"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name"?: string,"contact_name"?: string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email"?: string,"employee_count_range"?: string | null,"first_name"?: string | null,"id"?: string,"last_name"?: string | null,"phone"?: string,"rejection_reason"?: string | null,"request_code"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"updated_at"?: string
+                    "additional_notes"?: string | null,"approved_tenant_id"?: string | null,"company_name"?: string,"contact_name"?: string,"country_id"?: string | null,"created_at"?: string,"desired_plan_id"?: string | null,"email"?: string,"employee_count_range"?: string | null,"first_name"?: string | null,"id"?: string,"last_name"?: string | null,"phone"?: string,"rejection_reason"?: string | null,"request_code"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"source_ip"?: unknown,"status"?: string,"tenant_schema_name"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -3083,14 +3083,14 @@ isOneToOne: false
                   ]
                 },"tenants": {
                   Row: {
-                    "address_line1": string | null,"address_line2": string | null,"city": string | null,"company_name": string,"country_id": string | null,"created_at": string,"default_currency_code": string,"deleted_at": string | null,"email": string,"id": string,"is_public_reference": boolean,"legal_name": string,"logo_url": string | null,"owner_auth_user_id": string | null,"owner_email": string | null,"owner_name": string | null,"phone": string | null,"postal_code": string | null,"public_reference_approved_at": string | null,"public_reference_approved_by": string | null,"public_reference_opted_out": boolean,"public_website_url": string | null,"registered_at": string,"slug": string,"status": string,"tax_registration_number": string | null,"tenant_code": string,"timezone": string,"updated_at": string
+                    "address_line1": string | null,"address_line2": string | null,"city": string | null,"company_name": string,"country_id": string | null,"created_at": string,"default_currency_code": string,"deleted_at": string | null,"email": string,"id": string,"is_public_reference": boolean,"legal_name": string,"logo_url": string | null,"owner_auth_user_id": string | null,"owner_email": string | null,"owner_name": string | null,"phone": string | null,"postal_code": string | null,"public_reference_approved_at": string | null,"public_reference_approved_by": string | null,"public_reference_opted_out": boolean,"public_website_url": string | null,"registered_at": string,"slug": string,"status": string,"tax_registration_number": string | null,"tenant_code": string,"tenant_schema_name": string | null,"timezone": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_line1"?: string | null,"address_line2"?: string | null,"city"?: string | null,"company_name": string,"country_id"?: string | null,"created_at"?: string,"default_currency_code"?: string,"deleted_at"?: string | null,"email": string,"id"?: string,"is_public_reference"?: boolean,"legal_name": string,"logo_url"?: string | null,"owner_auth_user_id"?: string | null,"owner_email"?: string | null,"owner_name"?: string | null,"phone"?: string | null,"postal_code"?: string | null,"public_reference_approved_at"?: string | null,"public_reference_approved_by"?: string | null,"public_reference_opted_out"?: boolean,"public_website_url"?: string | null,"registered_at"?: string,"slug": string,"status"?: string,"tax_registration_number"?: string | null,"tenant_code": string,"timezone"?: string,"updated_at"?: string
+                    "address_line1"?: string | null,"address_line2"?: string | null,"city"?: string | null,"company_name": string,"country_id"?: string | null,"created_at"?: string,"default_currency_code"?: string,"deleted_at"?: string | null,"email": string,"id"?: string,"is_public_reference"?: boolean,"legal_name": string,"logo_url"?: string | null,"owner_auth_user_id"?: string | null,"owner_email"?: string | null,"owner_name"?: string | null,"phone"?: string | null,"postal_code"?: string | null,"public_reference_approved_at"?: string | null,"public_reference_approved_by"?: string | null,"public_reference_opted_out"?: boolean,"public_website_url"?: string | null,"registered_at"?: string,"slug": string,"status"?: string,"tax_registration_number"?: string | null,"tenant_code": string,"tenant_schema_name"?: string | null,"timezone"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "address_line1"?: string | null,"address_line2"?: string | null,"city"?: string | null,"company_name"?: string,"country_id"?: string | null,"created_at"?: string,"default_currency_code"?: string,"deleted_at"?: string | null,"email"?: string,"id"?: string,"is_public_reference"?: boolean,"legal_name"?: string,"logo_url"?: string | null,"owner_auth_user_id"?: string | null,"owner_email"?: string | null,"owner_name"?: string | null,"phone"?: string | null,"postal_code"?: string | null,"public_reference_approved_at"?: string | null,"public_reference_approved_by"?: string | null,"public_reference_opted_out"?: boolean,"public_website_url"?: string | null,"registered_at"?: string,"slug"?: string,"status"?: string,"tax_registration_number"?: string | null,"tenant_code"?: string,"timezone"?: string,"updated_at"?: string
+                    "address_line1"?: string | null,"address_line2"?: string | null,"city"?: string | null,"company_name"?: string,"country_id"?: string | null,"created_at"?: string,"default_currency_code"?: string,"deleted_at"?: string | null,"email"?: string,"id"?: string,"is_public_reference"?: boolean,"legal_name"?: string,"logo_url"?: string | null,"owner_auth_user_id"?: string | null,"owner_email"?: string | null,"owner_name"?: string | null,"phone"?: string | null,"postal_code"?: string | null,"public_reference_approved_at"?: string | null,"public_reference_approved_by"?: string | null,"public_reference_opted_out"?: boolean,"public_website_url"?: string | null,"registered_at"?: string,"slug"?: string,"status"?: string,"tax_registration_number"?: string | null,"tenant_code"?: string,"tenant_schema_name"?: string | null,"timezone"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -3458,11 +3458,14 @@ isOneToOne: true
                            },
 "approve_tenant_registration":
 { Args: { "p_actor_platform_user_id": string,"p_deployment_mode"?: string,"p_request_id": string }; Returns: {
-              "request_status": string,"tenant_code": string,"tenant_id": string,"was_already_approved": boolean
+              "request_status": string,"tenant_code": string,"tenant_id": string,"tenant_schema_name": string,"was_already_approved": boolean
             }[]
                            },
 "current_platform_user_id":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"deprovision_tenant_schema":
+{ Args: { "p_actor_platform_user_id"?: string,"p_confirm_schema_name": string,"p_tenant_id": string }; Returns: Json
                            },
 "enqueue_due_background_jobs":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -3472,11 +3475,17 @@ isOneToOne: true
               "invoice_id": string,"invoice_number": string,"status": string,"total_amount": number,"was_already_finalized": boolean
             }[]
                            },
+"generate_tenant_schema_name":
+{ Args: { "p_slug": string,"p_tenant_id": string }; Returns: string
+                           },
 "has_platform_permission":
 { Args: { "p_permission_code": string }; Returns: boolean
                            },
 "is_active_platform_user":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"provision_tenant_schema":
+{ Args: { "p_tenant_request_id": string }; Returns: Json
                            },
 "record_usage_event":
 { Args: { "p_idempotency_key": string,"p_metadata"?: Json,"p_metric_code": string,"p_occurred_at"?: string,"p_product_id"?: string,"p_quantity": number,"p_source_system"?: string,"p_tenant_id": string }; Returns: {
