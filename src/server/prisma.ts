@@ -1,6 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg'
+import type { PoolConfig } from 'pg'
 import { PrismaClient } from '@/generated/prisma/client'
-import { getServerEnv } from './env'
+import { getServerEnv, resolvePgSslConfig } from './env'
 
 const globalForPrisma = globalThis as unknown as {
   __bluewavePrisma?: PrismaClient
@@ -19,12 +20,21 @@ export function getPrismaClient(): PrismaClient {
   }
 
   const env = getServerEnv()
-  const adapter = new PrismaPg({ connectionString: env.DATABASE_URL }, { schema: 'bluewave_core' })
+  const ssl = resolvePgSslConfig(env)
+  const poolConfig: PoolConfig = {
+    connectionString: env.DATABASE_URL,
+    ...(ssl !== undefined ? { ssl } : {}),
+    ...(env.PG_POOL_MAX !== undefined ? { max: env.PG_POOL_MAX } : {}),
+    ...(env.PG_IDLE_TIMEOUT_MS !== undefined ? { idleTimeoutMillis: env.PG_IDLE_TIMEOUT_MS } : {}),
+    ...(env.PG_CONNECTION_TIMEOUT_MS !== undefined
+      ? { connectionTimeoutMillis: env.PG_CONNECTION_TIMEOUT_MS }
+      : {}),
+  }
+
+  const adapter = new PrismaPg(poolConfig, { schema: 'bluewave_core' })
   const client = new PrismaClient({ adapter })
 
-  if (env.NODE_ENV !== 'production') {
-    globalForPrisma.__bluewavePrisma = client
-  }
+  globalForPrisma.__bluewavePrisma = client
 
   return client
 }

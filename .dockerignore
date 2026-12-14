@@ -1,0 +1,38 @@
+# Git & IDE
+.git
+.gitignore
+.vscode
+.playwright-mcp
+
+# Dependencies & build caches (rebuilt cleanly inside container)
+node_modules
+.pnpm-store
+dist
+.output
+.vinxi
+.nitro
+.tanstack
+.vite
+src/routeTree.gen.ts
+src/generated/prisma
+coverage
+*.tsbuildinfo
+
+# Environment files & secrets (NEVER bake into image layers)
+.env
+.env.*
+!.env.example
+tests/.env*
+
+# Non-runtime directories & logs
+tests
+specs
+docs
+design-md
+.agent
+.specify
+TEST_INFRA.md
+TEST_READY.md
+*.log
+.DS_Store
+Thumbs.db

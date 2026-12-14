@@ -2,40 +2,68 @@
 
 ## 1. Prerequisites & Architecture Isolation
 
-- **Application**: TanStack Start SSR/SSG (`Node 22 + Nitro`) listening on `PORT=3055`.
+- **Application**: TanStack Start SSR/SSG (`Node 24 + Nitro`) binding `HOST=0.0.0.0` and listening on `PORT=4000` (exposed on port `4000` to match the Coolify Traefik reverse proxy).
 - **Database Isolation**: All platform control-plane tables, views, functions, RLS policies, and triggers live strictly inside `bluewave_core` on PostgreSQL (`Supabase`). Existing operational `public` tables and `public._prisma_migrations` are never altered.
 - **Background Jobs**: Scheduled via `pg_cron` / `pgmq` in PostgreSQL or external Coolify Cron triggering `POST /api/jobs/run` with `Authorization: Bearer <JOB_RUNNER_SECRET>`.
 
-## 2. Environment Variables (Coolify Secrets)
+## 2. Coolify Environment Variables (Build + Runtime vs Runtime Only)
 
-Required server-only environment variables (`src/server/env.ts` rejects startup if missing or if any `VITE_*SECRET*` / `VITE_*SERVICE_ROLE*` key is leaked):
+`src/server/env.ts` validates required server configuration at runtime and rejects startup if required keys are missing or if any `VITE_*SECRET*` / `VITE_*SERVICE_ROLE*` variable is exposed to the client.
+
+### Build + Runtime (Passed as Docker Build `ARG`s and Runtime Env)
+
+Vite statically inlines `VITE_*` variables into the client bundle during `pnpm build`. Mark these as **Build + Runtime** in Coolify:
+
+```bash
+VITE_SUPABASE_URL=http://supabasekong-rulbwcoscncgpuq6ghnsoriu.79.72.6.5.sslip.io
+VITE_SUPABASE_KEY=<anon-jwt>
+```
+
+> **Note on HTTPS Mixed Content**: When `APP_URL` is `https://` while `VITE_SUPABASE_URL` is `http://`, browsers will block client-side Supabase Realtime WebSocket (`ws://`) connections on HTTPS pages until Supabase Kong is switched to `https://` in Coolify (at which point update `VITE_SUPABASE_URL` and redeploy). Server-side SSR and API routes are unaffected.
+
+### Runtime Only (Server Secrets & Pool Tuning)
+
+Mark all server secrets and database settings as **Runtime Only** in Coolify:
 
 ```bash
 NODE_ENV=production
-PORT=3055
-APP_URL=https://control.bluewave.tech
-VITE_SUPABASE_URL=https://api.supabase.yourdomain.com
-VITE_SUPABASE_ANON_KEY=<anon-jwt>
+HOST=0.0.0.0
+PORT=4000
+SHUTDOWN_TIMEOUT_MS=15000
+APP_URL=https://f2tuz14xnam9c27bi04tixvj.79.72.6.5.sslip.io
+
 SUPABASE_SERVICE_ROLE_KEY=<server-only-service-role-jwt>
-DATABASE_URL=postgresql://postgres:<pw>@db:5432/postgres?schema=bluewave_core
-DIRECT_URL=postgresql://postgres:<pw>@db:5432/postgres
-JOB_RUNNER_SECRET=<32+ char cryptographically random hex>
-USAGE_INGEST_SECRET=<32+ char cryptographically random hex>
+DATABASE_URL=postgresql://postgres:<pw>@<db-host>:6543/postgres?pgbouncer=true
+DIRECT_URL=postgresql://postgres:<pw>@<db-host>:15432/postgres
+
+PG_SSL=no-verify
+PG_SSL_REJECT_UNAUTHORIZED=false
+PG_POOL_MAX=10
+PG_IDLE_TIMEOUT_MS=30000
+PG_CONNECTION_TIMEOUT_MS=5000
+
+JOB_RUNNER_SECRET=<64-char hex secret>
+USAGE_INGEST_SECRET=<64-char hex secret>
 STRIPE_SECRET_KEY=<optional sk_live_...>
-STRIPE_WEBHOOK_SECRET=<whsec_...>
+STRIPE_WEBHOOK_SECRET=<optional whsec_...>
 RESEND_API_KEY=<optional re_...>
 ```
 
 ## 3. Coolify Deployment Steps
 
-1. Connect the repository branch to Coolify using the root `Dockerfile`.
-2. Configure **Healthcheck Path**: `/api/health` (`GET`, expects HTTP `200`).
-3. Apply database migrations **in order** before rolling traffic (`0001` through `0020`, followed by `supabase/seed.sql` for idempotent catalog/RBAC/metric defaults):
+1. Connect the repository branch (`prod`) to Coolify with **Build Pack** set to `Dockerfile` (root `Dockerfile`).
+2. Configure **Ports Exposes**: `4000`.
+3. Configure **Healthcheck**:
+   - **Path**: `/api/health`
+   - **Port**: `4000`
+   - **Method**: `GET` (expects HTTP `200` with `{"status":"ok","database":"connected","schema":"bluewave_core"}`).
+4. Ensure self-hosted Supabase PostgREST includes `bluewave_core` in `PGRST_DB_SCHEMAS`.
+5. When shipping new `bluewave_core` SQL migrations (`0001` through `0024`), apply them before rolling traffic using the repository push script:
    ```bash
-   for f in supabase/migrations/00*.sql; do psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f "$f"; done
-   psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f supabase/seed.sql
+   node scripts/push-bluewave-schema.mjs --env-file=.env.production --seed=foundation
    ```
-4. Configure Coolify Scheduled Task (every 5 minutes) calling `POST https://control.bluewave.tech/api/jobs/run` with header `Authorization: Bearer $JOB_RUNNER_SECRET` and JSON `{"jobCode":"all"}`.
+   (Use `--seed=none` if foundation seed data is already applied.)
+6. Configure a Coolify Scheduled Task (every 5 minutes) calling `POST https://<your-domain>/api/jobs/run` with header `Authorization: Bearer $JOB_RUNNER_SECRET` and JSON `{"jobCode":"all"}`.
 
 ## 4. Backup & Disaster Recovery
 
@@ -48,5 +76,5 @@ RESEND_API_KEY=<optional re_...>
 ## 5. Rollback Procedure
 
 1. In Coolify, click **Redeploy** on the previous verified image digest / commit tag.
-2. Confirm `/api/health` returns `{ "status": "ok" }` with zero failed startup env assertions.
+2. Confirm `/api/health` returns `{ "status": "ok" }` on port `4000` with zero failed startup env assertions.
 3. Because `bluewave_core` migrations use additive `IF NOT EXISTS` and versioned snapshots (`plan_versions`, `billing_snapshot`), rolling back the application container does not corrupt existing operational data or finalized invoice records.

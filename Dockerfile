@@ -1,8 +1,9 @@
 # Production multi-stage Dockerfile for BlueWave Tech Control Plane (TanStack Start + Nitro)
-FROM node:22-alpine AS base
+FROM node:24-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable && corepack prepare pnpm@10.26.1 --activate
 
 FROM base AS deps
 WORKDIR /app
@@ -13,21 +14,31 @@ FROM base AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+
+# Vite inlines VITE_* variables into the client bundle at build time.
+# Mark VITE_SUPABASE_URL & VITE_SUPABASE_KEY (or VITE_SUPABASE_ANON_KEY) as Build + Runtime in Coolify.
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_KEY
+ARG VITE_SUPABASE_ANON_KEY
+ARG VITE_FLEETBASE_CONSOLE_URL
+
 RUN pnpm build
 
-FROM node:22-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-ENV PORT=3066
+ENV HOST=0.0.0.0
+ENV PORT=4000
 
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 bluewave
-COPY --from=build /app/.output ./.output
-COPY --from=build /app/package.json ./package.json
+COPY --from=build --chown=bluewave:nodejs /app/.output ./.output
+COPY --from=build --chown=bluewave:nodejs /app/package.json ./package.json
+COPY --from=build --chown=bluewave:nodejs /app/src/server/billing/fonts ./src/server/billing/fonts
 
 USER bluewave
-EXPOSE 3066
+EXPOSE 4000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:3066/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT:-4000}/api/health" || exit 1
 
 CMD ["node", ".output/server/index.mjs"]

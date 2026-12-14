@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { format } from 'date-fns'
 import postgres, { type Sql } from 'postgres'
-import { getServerEnv } from '@/server/env'
+import { getServerEnv, resolvePgSslConfig } from '@/server/env'
 import { AppError, ConflictError, ValidationError } from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 
@@ -56,12 +56,23 @@ function getOperationalSql(): Sql {
 
   if (!globalForOperationalSql.__bluewaveOperationalSql) {
     const env = getServerEnv()
+    const ssl = resolvePgSslConfig(env)
+    const connectTimeout =
+      env.PG_CONNECTION_TIMEOUT_MS !== undefined
+        ? Math.max(1, Math.ceil(env.PG_CONNECTION_TIMEOUT_MS / 1000))
+        : 15
+    const idleTimeout =
+      env.PG_IDLE_TIMEOUT_MS !== undefined
+        ? Math.max(1, Math.ceil(env.PG_IDLE_TIMEOUT_MS / 1000))
+        : 20
+
     globalForOperationalSql.__bluewaveOperationalSql = postgres(
       env.DIRECT_URL ?? env.DATABASE_URL,
       {
         max: 5,
-        idle_timeout: 20,
-        connect_timeout: 15,
+        idle_timeout: idleTimeout,
+        connect_timeout: connectTimeout,
+        ...(ssl !== undefined ? { ssl } : {}),
       },
     )
   }

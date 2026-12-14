@@ -37,4 +37,11 @@ describe('getPrismaClient', () => {
     const second = getPrismaClient()
     expect(first).toBe(second)
   })
+
+  it('returns the same singleton instance across calls in production', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const first = getPrismaClient()
+    const second = getPrismaClient()
+    expect(first).toBe(second)
+  })
 })

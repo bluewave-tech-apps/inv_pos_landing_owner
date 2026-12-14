@@ -13,7 +13,7 @@ export function useRealtimeNotifications(platformUserId: string | undefined) {
 
   useEffect(() => {
     const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
-    const supabaseKey = (import.meta.env.VITE_SUPABASE_KEY ??
+    const supabaseKey = (import.meta.env.VITE_SUPABASE_KEY ||
       import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined
 
     if (!platformUserId || !supabaseUrl || !supabaseKey) return

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvValidationError, resetEnvCacheForTest, validateEnv } from '@/server/env'
+import {
+  EnvValidationError,
+  resetEnvCacheForTest,
+  resolvePgSslConfig,
+  validateEnv,
+} from '@/server/env'
 
 const BASE_VALID_ENV = {
   VITE_SUPABASE_URL: 'http://localhost:8001',
@@ -72,5 +77,73 @@ describe('validateEnv', () => {
         VITE_SUPABASE_URL: 'not-a-valid-url',
       }),
     ).toThrow(EnvValidationError)
+  })
+
+  it('normalizes empty-string optional variables to undefined', () => {
+    const env = validateEnv({
+      ...BASE_VALID_ENV,
+      JOB_RUNNER_SECRET: '',
+      USAGE_INGEST_SECRET: '   ',
+      STRIPE_SECRET_KEY: '',
+      STRIPE_WEBHOOK_SECRET: '',
+      RESEND_API_KEY: '',
+      PG_SSL: '',
+      PG_SSL_REJECT_UNAUTHORIZED: '',
+      PG_POOL_MAX: '',
+      PG_IDLE_TIMEOUT_MS: '',
+      PG_CONNECTION_TIMEOUT_MS: '',
+    })
+
+    expect(env.JOB_RUNNER_SECRET).toBeUndefined()
+    expect(env.USAGE_INGEST_SECRET).toBeUndefined()
+    expect(env.PG_SSL).toBeUndefined()
+    expect(env.PG_POOL_MAX).toBeUndefined()
+  })
+
+  it('parses PG pool options and USAGE_INGEST_SECRET', () => {
+    const env = validateEnv({
+      ...BASE_VALID_ENV,
+      USAGE_INGEST_SECRET: '0123456789abcdef',
+      PG_SSL: 'no-verify',
+      PG_SSL_REJECT_UNAUTHORIZED: 'false',
+      PG_POOL_MAX: '10',
+      PG_IDLE_TIMEOUT_MS: '30000',
+      PG_CONNECTION_TIMEOUT_MS: '5000',
+    })
+
+    expect(env.USAGE_INGEST_SECRET).toBe('0123456789abcdef')
+    expect(env.PG_SSL).toBe('no-verify')
+    expect(env.PG_SSL_REJECT_UNAUTHORIZED).toBe('false')
+    expect(env.PG_POOL_MAX).toBe(10)
+    expect(env.PG_IDLE_TIMEOUT_MS).toBe(30000)
+    expect(env.PG_CONNECTION_TIMEOUT_MS).toBe(5000)
+  })
+})
+
+describe('resolvePgSslConfig', () => {
+  it('returns undefined when PG_SSL is unset', () => {
+    expect(resolvePgSslConfig({ PG_SSL: undefined, PG_SSL_REJECT_UNAUTHORIZED: undefined })).toBeUndefined()
+  })
+
+  it.each(['disable', 'false'] as const)('returns false when PG_SSL is %s', (mode) => {
+    expect(resolvePgSslConfig({ PG_SSL: mode, PG_SSL_REJECT_UNAUTHORIZED: undefined })).toBe(false)
+  })
+
+  it('returns rejectUnauthorized: false for no-verify', () => {
+    expect(
+      resolvePgSslConfig({ PG_SSL: 'no-verify', PG_SSL_REJECT_UNAUTHORIZED: undefined }),
+    ).toEqual({ rejectUnauthorized: false })
+  })
+
+  it('returns rejectUnauthorized: true for require by default', () => {
+    expect(
+      resolvePgSslConfig({ PG_SSL: 'require', PG_SSL_REJECT_UNAUTHORIZED: undefined }),
+    ).toEqual({ rejectUnauthorized: true })
+  })
+
+  it('honors PG_SSL_REJECT_UNAUTHORIZED=false when PG_SSL is require', () => {
+    expect(
+      resolvePgSslConfig({ PG_SSL: 'require', PG_SSL_REJECT_UNAUTHORIZED: 'false' }),
+    ).toEqual({ rejectUnauthorized: false })
   })
 })
