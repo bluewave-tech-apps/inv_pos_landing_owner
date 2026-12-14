@@ -138,29 +138,18 @@ export function buildSecurityHeaders(
   return headers
 }
 
-export function validateCsrfOrigin(request: Request, options: { appUrl?: string } = {}): void {
-  const method = request.method.toUpperCase()
-  if (SAFE_METHODS.has(method)) {
-    return
-  }
-
-  let pathname = '/'
-  let requestOrigin = ''
-  try {
-    const parsedUrl = new URL(request.url)
-    pathname = parsedUrl.pathname
-    requestOrigin = parsedUrl.origin
-  } catch {
-    throw new AuthorizationError('Invalid request URL.', 'CSRF_ORIGIN_MISMATCH')
-  }
-
-  if (MACHINE_TOKEN_EXEMPT_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    return
-  }
-
+export function getAllowedCsrfOrigins(
+  request: Request,
+  options: { appUrl?: string } = {},
+): Set<string> {
   const allowedOrigins = new Set<string>()
-  if (requestOrigin) {
-    allowedOrigins.add(requestOrigin)
+  try {
+    const requestOrigin = new URL(request.url).origin
+    if (requestOrigin && requestOrigin !== 'null') {
+      allowedOrigins.add(requestOrigin)
+    }
+  } catch {
+    // invalid request URL yields no request origin
   }
 
   const resolvedAppUrl =
@@ -175,11 +164,53 @@ export function validateCsrfOrigin(request: Request, options: { appUrl?: string 
 
   if (resolvedAppUrl) {
     try {
-      allowedOrigins.add(new URL(resolvedAppUrl).origin)
+      const appOrigin = new URL(resolvedAppUrl).origin
+      if (appOrigin && appOrigin !== 'null') {
+        allowedOrigins.add(appOrigin)
+      }
     } catch {
       // ignore invalid fallback
     }
   }
+
+  return allowedOrigins
+}
+
+export function isAllowedCsrfOrigin(
+  candidateOrigin: string,
+  request: Request,
+  options: { appUrl?: string } = {},
+): boolean {
+  try {
+    const normalized = new URL(candidateOrigin).origin
+    if (!normalized || normalized === 'null') {
+      return false
+    }
+    return getAllowedCsrfOrigins(request, options).has(normalized)
+  } catch {
+    return false
+  }
+}
+
+export function validateCsrfOrigin(request: Request, options: { appUrl?: string } = {}): void {
+  const method = request.method.toUpperCase()
+  if (SAFE_METHODS.has(method)) {
+    return
+  }
+
+  let pathname = '/'
+  try {
+    const parsedUrl = new URL(request.url)
+    pathname = parsedUrl.pathname
+  } catch {
+    throw new AuthorizationError('Invalid request URL.', 'CSRF_ORIGIN_MISMATCH')
+  }
+
+  if (MACHINE_TOKEN_EXEMPT_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return
+  }
+
+  const allowedOrigins = getAllowedCsrfOrigins(request, options)
 
   const originHeader = request.headers.get('origin')
   if (originHeader) {

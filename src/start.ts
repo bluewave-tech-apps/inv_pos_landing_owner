@@ -1,9 +1,16 @@
 import { isNotFound, isRedirect } from '@tanstack/react-router'
-import { createMiddleware, createStart } from '@tanstack/react-start'
+import {
+  type CsrfMiddlewareOptions,
+  createCsrfMiddleware,
+  createMiddleware,
+  createServerOnlyFn,
+  createStart,
+} from '@tanstack/react-start'
 import { AppError, AuthorizationError, toErrorResponse } from '@/server/middleware/error'
 import {
   buildSecurityHeaders,
   generateCspNonce,
+  isAllowedCsrfOrigin,
   runWithRequestCspNonce,
   validateCsrfOrigin,
 } from '@/server/middleware/security-headers.server'
@@ -84,7 +91,25 @@ const serverFnErrorSanitizerMiddleware = createMiddleware({ type: 'function' }).
   },
 )
 
+const checkAllowedCsrfOrigin = createServerOnlyFn((origin: string, request: Request) =>
+  isAllowedCsrfOrigin(origin, request),
+)
+
+const buildCsrfFailureResponse = createServerOnlyFn(() =>
+  toErrorResponse(
+    new AuthorizationError('Cross-site server function request rejected.', 'CSRF_ORIGIN_MISMATCH'),
+  ),
+)
+
+export const serverFnCsrfOptions = {
+  filter: (ctx) => ctx.handlerType === 'serverFn',
+  origin: (origin, ctx) => checkAllowedCsrfOrigin(origin, ctx.request),
+  failureResponse: () => buildCsrfFailureResponse(),
+} satisfies CsrfMiddlewareOptions
+
+export const csrfMiddleware = createCsrfMiddleware(serverFnCsrfOptions)
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [securityHeadersMiddleware],
+  requestMiddleware: [securityHeadersMiddleware, csrfMiddleware],
   functionMiddleware: [serverFnErrorSanitizerMiddleware],
 }))

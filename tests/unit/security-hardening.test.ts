@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { isCsrfRequestAllowed } from '@tanstack/react-start'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   safeHttpUrlSchema,
@@ -15,10 +16,12 @@ import { extractClientIp } from '@/server/middleware/request-context.server'
 import {
   buildContentSecurityPolicy,
   buildSecurityHeaders,
+  isAllowedCsrfOrigin,
   shouldDisableHttpCache,
   validateCsrfOrigin,
 } from '@/server/middleware/security-headers.server'
 import { StripePaymentAdapter } from '@/server/payments/stripe'
+import { csrfMiddleware, serverFnCsrfOptions, startInstance } from '@/start'
 
 const serverMocks = vi.hoisted(() => ({
   headers: new Map<string, string | undefined>(),
@@ -121,6 +124,160 @@ describe('Security hardening unit regressions', () => {
       },
     )
     expect(() => validateCsrfOrigin(webhookPost)).not.toThrow()
+  })
+
+  it('validates allowed CSRF origins including reverse-proxy APP_URL and rejects opaque null origins', () => {
+    const proxiedReq = new Request('http://127.0.0.1:4000/_serverFn/test')
+
+    expect(
+      isAllowedCsrfOrigin('http://127.0.0.1:4000', proxiedReq, {
+        appUrl: 'https://app.bluewave.example.com',
+      }),
+    ).toBe(true)
+    expect(
+      isAllowedCsrfOrigin('https://app.bluewave.example.com', proxiedReq, {
+        appUrl: 'https://app.bluewave.example.com',
+      }),
+    ).toBe(true)
+    expect(
+      isAllowedCsrfOrigin('https://attacker.example', proxiedReq, {
+        appUrl: 'https://app.bluewave.example.com',
+      }),
+    ).toBe(false)
+    expect(
+      isAllowedCsrfOrigin('null', proxiedReq, {
+        appUrl: 'https://app.bluewave.example.com',
+      }),
+    ).toBe(false)
+    expect(
+      isAllowedCsrfOrigin('data:text/html,hi', proxiedReq, {
+        appUrl: 'https://app.bluewave.example.com',
+      }),
+    ).toBe(false)
+    expect(
+      isAllowedCsrfOrigin('not-a-url', proxiedReq, {
+        appUrl: 'https://app.bluewave.example.com',
+      }),
+    ).toBe(false)
+  })
+
+  it('registers TanStack Start CSRF middleware in startInstance and protects GET and POST server functions fail-closed', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', BASE_ENV.VITE_SUPABASE_URL)
+    vi.stubEnv('VITE_SUPABASE_KEY', BASE_ENV.VITE_SUPABASE_KEY)
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', BASE_ENV.SUPABASE_SERVICE_ROLE_KEY)
+    vi.stubEnv('DATABASE_URL', BASE_ENV.DATABASE_URL)
+    vi.stubEnv('APP_URL', BASE_ENV.APP_URL)
+    resetEnvCacheForTest()
+
+    const startOptions = await startInstance.getOptions()
+    const requestMiddlewares = startOptions.requestMiddleware ?? []
+    expect(requestMiddlewares).toHaveLength(2)
+    expect(requestMiddlewares[1]).toBe(csrfMiddleware)
+    expect(Symbol.for('tanstack-start:csrf-middleware') in csrfMiddleware).toBe(true)
+
+    expect(serverFnCsrfOptions.filter({ handlerType: 'serverFn' } as never)).toBe(true)
+    expect(serverFnCsrfOptions.filter({ handlerType: 'router' } as never)).toBe(false)
+    expect(serverFnCsrfOptions.filter({ handlerType: 'route' } as never)).toBe(false)
+
+    const makeCtx = (request: Request) => ({ request, handlerType: 'serverFn' }) as never
+
+    for (const method of ['GET', 'POST'] as const) {
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(
+            new Request('https://app.bluewave.example.com/_serverFn/test', {
+              method,
+              headers: { 'sec-fetch-site': 'same-origin' },
+            }),
+          ),
+        ),
+      ).toBe(true)
+
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(
+            new Request('http://127.0.0.1:4000/_serverFn/test', {
+              method,
+              headers: { origin: 'https://app.bluewave.example.com' },
+            }),
+          ),
+        ),
+      ).toBe(true)
+
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(
+            new Request('http://127.0.0.1:4000/_serverFn/test', {
+              method,
+              headers: { referer: 'https://app.bluewave.example.com/admin/tenants' },
+            }),
+          ),
+        ),
+      ).toBe(true)
+
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(
+            new Request('https://app.bluewave.example.com/_serverFn/test', {
+              method,
+              headers: { 'sec-fetch-site': 'cross-site' },
+            }),
+          ),
+        ),
+      ).toBe(false)
+
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(
+            new Request('https://app.bluewave.example.com/_serverFn/test', {
+              method,
+              headers: { 'sec-fetch-site': 'none' },
+            }),
+          ),
+        ),
+      ).toBe(false)
+
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(
+            new Request('https://app.bluewave.example.com/_serverFn/test', {
+              method,
+              headers: { origin: 'https://attacker.example' },
+            }),
+          ),
+        ),
+      ).toBe(false)
+
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(
+            new Request('https://app.bluewave.example.com/_serverFn/test', {
+              method,
+              headers: { referer: 'https://attacker.example/exploit' },
+            }),
+          ),
+        ),
+      ).toBe(false)
+
+      expect(
+        await isCsrfRequestAllowed(
+          serverFnCsrfOptions,
+          makeCtx(new Request('https://app.bluewave.example.com/_serverFn/test', { method })),
+        ),
+      ).toBe(false)
+    }
+
+    const failureRes = serverFnCsrfOptions.failureResponse()
+    expect(failureRes.status).toBe(403)
+    const failureBody = (await failureRes.json()) as { error: { code: string } }
+    expect(failureBody.error.code).toBe('CSRF_ORIGIN_MISMATCH')
   })
 
   it('ignores X-Forwarded-For unless TRUSTED_PROXY_HOPS > 0', () => {
