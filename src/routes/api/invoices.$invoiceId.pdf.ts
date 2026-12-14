@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { isSupportedLocale } from '@/i18n/config'
 import { resolveServerLocale } from '@/i18n/locale.server'
 import { PERMISSIONS } from '@/lib/permissions'
+import { sanitizeFilename } from '@/lib/url-safety'
 import {
   requireStaffPermission,
   resolveAuthenticatedPlatformContext,
@@ -30,11 +31,13 @@ export const Route = createFileRoute('/api/invoices/$invoiceId/pdf')({
             locale,
           )
 
+          const safeName = sanitizeFilename(filename, 'invoice.pdf')
           return new Response(new Uint8Array(bytes), {
             status: 200,
             headers: {
               'Content-Type': 'application/pdf',
-              'Content-Disposition': `inline; filename="${filename}"`,
+              'Content-Disposition': `inline; filename="${safeName}"`,
+              'X-Content-Type-Options': 'nosniff',
               'Cache-Control': 'private, no-store',
             },
           })

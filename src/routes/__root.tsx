@@ -21,8 +21,6 @@ import { type UiDirection, type UiLocale, useUiStore } from '@/stores/ui-store'
 import appCss from '@/styles/app.css?url'
 import type { PlatformSession } from '@/types/domain'
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('bw-ui-theme');var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',!!d);}catch(e){}})();`
-
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: async (): Promise<{
     locale: UiLocale
@@ -136,7 +134,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
     <html lang={locale} dir={dir} suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script>{THEME_INIT_SCRIPT}</script>
+        <script src="/theme-init.js" />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
         <ThemeSync />

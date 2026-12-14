@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { createSupabaseAdminClient } from '@/server/supabase'
 import { RateLimitError } from './error'
 
 export type RateLimitBucket = 'registration' | 'inquiry' | 'auth'
@@ -108,19 +109,87 @@ export function checkSlidingWindowRateLimit(
   }
 }
 
-export function enforceRateLimit(
+async function consumeDistributedRateLimit(
+  bucket: RateLimitBucket,
+  identifier: string,
+  config: BucketConfig,
+): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number }> {
+  // Always enforce the local sliding window first (also provides deterministic behavior in unit tests)
+  const localVerdict = checkSlidingWindowRateLimit(bucket, identifier, config)
+  if (!localVerdict.allowed) {
+    return localVerdict
+  }
+
+  if (process.env.NODE_ENV === 'test' && process.env.BLUEWAVE_USE_DB_RATE_LIMIT !== 'true') {
+    return localVerdict
+  }
+
+  try {
+    const admin = createSupabaseAdminClient()
+    const bucketKey = `${bucket}:${hashRateLimitKey(identifier)}`
+    const { data, error } = await admin.rpc('consume_rate_limit', {
+      p_bucket_key: bucketKey,
+      p_window_ms: config.windowMs,
+      p_limit: config.maxRequests,
+    })
+
+    if (!error && Array.isArray(data) && data[0]) {
+      const row = data[0] as {
+        allowed: boolean
+        remaining: number
+        retry_after_seconds: number
+      }
+      return {
+        allowed: Boolean(row.allowed),
+        remaining: Number(row.remaining ?? 0),
+        retryAfterSeconds: Number(row.retry_after_seconds ?? 1),
+      }
+    }
+  } catch {
+    // Fall back to in-memory verdict if DB is unreachable or mocked out in unit tests
+  }
+
+  return localVerdict
+}
+
+export async function enforceRateLimit(
   bucket: RateLimitBucket,
   ipAddress: string | null,
   overrideConfig?: Partial<BucketConfig>,
-): void {
+): Promise<void> {
   const config: BucketConfig = {
     ...DEFAULT_BUCKET_CONFIGS[bucket],
     ...overrideConfig,
   }
   const identifier = ipAddress ?? UNKNOWN_CLIENT_FALLBACK
-  const verdict = checkSlidingWindowRateLimit(bucket, identifier, config)
+  const verdict = await consumeDistributedRateLimit(bucket, identifier, config)
 
   if (!verdict.allowed) {
     throw new RateLimitError(verdict.retryAfterSeconds)
+  }
+}
+
+export async function enforceAccountRateLimit(
+  bucket: RateLimitBucket,
+  normalizedEmail: string,
+  ipAddress: string | null,
+  overrideConfig?: Partial<BucketConfig>,
+): Promise<void> {
+  const config: BucketConfig = {
+    windowMs: overrideConfig?.windowMs ?? DEFAULT_BUCKET_CONFIGS[bucket].windowMs,
+    maxRequests: overrideConfig?.maxRequests ?? 10,
+  }
+  const emailKey = `acct:${normalizedEmail.trim().toLowerCase()}`
+  const emailVerdict = await consumeDistributedRateLimit(bucket, emailKey, config)
+  if (!emailVerdict.allowed) {
+    throw new RateLimitError(emailVerdict.retryAfterSeconds)
+  }
+
+  if (ipAddress) {
+    const comboKey = `acct-ip:${normalizedEmail.trim().toLowerCase()}:${ipAddress}`
+    const comboVerdict = await consumeDistributedRateLimit(bucket, comboKey, config)
+    if (!comboVerdict.allowed) {
+      throw new RateLimitError(comboVerdict.retryAfterSeconds)
+    }
   }
 }

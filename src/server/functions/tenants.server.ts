@@ -2,7 +2,9 @@ import crypto from 'node:crypto'
 import { format } from 'date-fns'
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
-import { writeAuditLog } from '@/server/audit'
+import { safeHttpUrlSchema, sanitizePostgrestSearchTerm } from '@/lib/url-safety'
+import { safeWriteAuditLog, writeAuditLog } from '@/server/audit'
+import { resolveTenantEntitlements } from '@/server/entitlements'
 import { AppError, ConflictError, NotFoundError, ValidationError } from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { DeploymentMode, PaginatedResult, TenantStatus } from '@/types/domain'
@@ -169,6 +171,8 @@ export const createTenantSchema = z.object({
     .default('manual_pending'),
 })
 
+const TENANT_DOMAIN_REGEX = /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
+
 export const updateTenantProfileSchema = z.object({
   tenantId: z.string().uuid(),
   companyName: z.string().trim().min(2).max(160),
@@ -183,8 +187,8 @@ export const updateTenantProfileSchema = z.object({
   taxRegistrationNumber: z.string().trim().max(80).optional().nullable(),
   timezone: z.string().trim().min(2).max(80),
   defaultCurrencyCode: z.string().trim().length(3).toUpperCase(),
-  publicWebsiteUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
-  logoUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
+  publicWebsiteUrl: safeHttpUrlSchema.optional().nullable().or(z.literal('')),
+  logoUrl: safeHttpUrlSchema.optional().nullable().or(z.literal('')),
   invoiceEmail: z.string().trim().toLowerCase().email().optional().nullable().or(z.literal('')),
   autoRenewEnabled: z.boolean().optional(),
 })
@@ -203,7 +207,13 @@ export const manageBusinessActivitiesSchema = z.object({
 
 export const upsertTenantDomainSchema = z.object({
   tenantId: z.string().uuid(),
-  domain: z.string().trim().toLowerCase().min(3).max(255),
+  domain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3)
+    .max(253)
+    .regex(TENANT_DOMAIN_REGEX, 'Must be a valid domain hostname.'),
   isPrimary: z.boolean().default(false),
   verificationStatus: z.enum(['pending', 'verified', 'failed']).default('pending'),
 })
@@ -282,10 +292,12 @@ export async function listTenantsHandler(
     dbQuery = dbQuery.eq('status', query.status)
   }
   if (query.search && query.search.length > 0) {
-    const term = query.search.replaceAll(',', ' ')
-    dbQuery = dbQuery.or(
-      `company_name.ilike.%${term}%,tenant_code.ilike.%${term}%,email.ilike.%${term}%,slug.ilike.%${term}%`,
-    )
+    const term = sanitizePostgrestSearchTerm(query.search)
+    if (term.length > 0) {
+      dbQuery = dbQuery.or(
+        `company_name.ilike.%${term}%,tenant_code.ilike.%${term}%,email.ilike.%${term}%,slug.ilike.%${term}%`,
+      )
+    }
   }
 
   const from = (query.page - 1) * query.pageSize
@@ -782,6 +794,14 @@ export async function changeTenantStatusHandler(
     throw new NotFoundError('Tenant was not found.')
   }
 
+  // Reactivating or modifying a suspended/cancelled/archived tenant also requires TENANTS_SUSPEND
+  if (
+    ['suspended', 'cancelled', 'archived'].includes(existing.status) &&
+    existing.status !== toStatus
+  ) {
+    requireStaffPermission(ctx, PERMISSIONS.TENANTS_SUSPEND)
+  }
+
   if (existing.status !== toStatus) {
     const { error } = await admin.from('tenants').update({ status: toStatus }).eq('id', tenantId)
 
@@ -799,6 +819,8 @@ export async function changeTenantStatusHandler(
       reason,
       changed_by: ctx.platformUser.id,
     })
+
+    await resolveTenantEntitlements(tenantId)
 
     await writeAuditLog({
       actorPlatformUserId: ctx.platformUser.id,
@@ -879,24 +901,44 @@ export async function upsertTenantDomainHandler(
   const input = parsed.data
   const admin = createSupabaseAdminClient()
 
+  const { data: existingDomain, error: lookupError } = await admin
+    .from('tenant_domains')
+    .select('id, tenant_id')
+    .eq('domain', input.domain)
+    .maybeSingle()
+
+  if (lookupError) {
+    throw new AppError(`Failed to check existing domain: ${lookupError.message}`, {
+      statusCode: 500,
+      code: 'TENANT_DOMAIN_LOOKUP_FAILED',
+    })
+  }
+
+  if (existingDomain && existingDomain.tenant_id !== input.tenantId) {
+    throw new ConflictError('Domain is already registered to another tenant.')
+  }
+
   if (input.isPrimary) {
     await admin.from('tenant_domains').update({ is_primary: false }).eq('tenant_id', input.tenantId)
   }
 
-  const { data, error } = await admin
-    .from('tenant_domains')
-    .upsert(
-      {
-        tenant_id: input.tenantId,
-        domain: input.domain,
-        is_primary: input.isPrimary,
-        verification_status: input.verificationStatus,
-        verified_at: input.verificationStatus === 'verified' ? new Date().toISOString() : null,
-      },
-      { onConflict: 'domain' },
-    )
-    .select('id')
-    .single()
+  const domainPayload = {
+    tenant_id: input.tenantId,
+    domain: input.domain,
+    is_primary: input.isPrimary,
+    verification_status: input.verificationStatus,
+    verified_at: input.verificationStatus === 'verified' ? new Date().toISOString() : null,
+  }
+
+  const { data, error } = existingDomain
+    ? await admin
+        .from('tenant_domains')
+        .update(domainPayload)
+        .eq('id', existingDomain.id)
+        .eq('tenant_id', input.tenantId)
+        .select('id')
+        .single()
+    : await admin.from('tenant_domains').insert(domainPayload).select('id').single()
 
   if (error || !data) {
     if (error?.code === '23505') {
@@ -964,6 +1006,25 @@ export async function upsertTenantContactHandler(
       code: 'TENANT_CONTACT_FAILED',
     })
   }
+
+  await safeWriteAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: input.contactId ? 'tenant.contact_updated' : 'tenant.contact_created',
+    moduleCode: 'tenants',
+    entityType: 'tenant_contact',
+    entityId: result.data.id,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: {
+      tenantId: input.tenantId,
+      email: input.email,
+      isPrimaryOwner: input.isPrimaryOwner,
+      isBillingContact: input.isBillingContact,
+      isTechnicalContact: input.isTechnicalContact,
+    },
+  })
 
   return { contactId: result.data.id }
 }

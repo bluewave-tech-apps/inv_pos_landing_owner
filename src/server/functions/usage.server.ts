@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
-import { writeAuditLog } from '@/server/audit'
+import { safeWriteAuditLog, writeAuditLog } from '@/server/audit'
 import { AppError, NotFoundError, ValidationError } from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import { generateOverageInvoiceForTenant } from '@/server/usage/metering-engine'
@@ -160,7 +160,7 @@ export async function listUsageSummaryHandler(ctx: StaffActionContext): Promise<
       .select('*, tenants(tenant_code, company_name), usage_metrics(code, name)')
       .order('period_start', { ascending: false })
       .limit(100),
-    admin.from('tenant_usage_balances').select('*'),
+    admin.from('tenant_usage_balances').select('*').limit(500),
     admin
       .from('tenants')
       .select('id, tenant_code, company_name')
@@ -255,7 +255,11 @@ export async function listUsageTransactionsHandler(
     .limit(200)
 
   if (typeof rawTenantId === 'string' && rawTenantId.length > 0) {
-    query = query.eq('tenant_id', rawTenantId)
+    const idParsed = z.string().uuid().safeParse(rawTenantId)
+    if (!idParsed.success) {
+      throw new ValidationError('Invalid tenant ID filter.')
+    }
+    query = query.eq('tenant_id', idParsed.data)
   }
 
   const { data, error } = await query
@@ -383,22 +387,17 @@ export async function grantUsagePackageHandler(
   const input = parsed.data
   const admin = createSupabaseAdminClient()
 
-  const { data: pkg, error } = await admin
-    .from('tenant_usage_packages')
-    .insert({
-      tenant_id: input.tenantId,
-      metric_id: input.metricId,
-      package_name: input.packageName,
-      purchased_units: input.purchasedUnits,
-      remaining_units: input.purchasedUnits,
-      price_paid: input.pricePaid,
-      currency_code: input.currencyCode,
-      expires_at: input.expiresAt ?? null,
-      status: 'active',
-    })
-    .select('id, remaining_units')
-    .single()
+  const { data: rpcRows, error } = await admin.rpc('grant_usage_package_atomic', {
+    p_tenant_id: input.tenantId,
+    p_metric_id: input.metricId,
+    p_package_name: input.packageName,
+    p_purchased_units: input.purchasedUnits,
+    p_price_paid: input.pricePaid,
+    p_currency_code: input.currencyCode,
+    p_expires_at: input.expiresAt ?? undefined,
+  })
 
+  const pkg = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows
   if (error || !pkg) {
     throw new AppError(`Failed to grant usage package: ${error?.message ?? 'unknown'}`, {
       statusCode: 500,
@@ -406,47 +405,20 @@ export async function grantUsagePackageHandler(
     })
   }
 
-  await admin.from('tenant_usage_transactions').insert({
-    tenant_id: input.tenantId,
-    metric_id: input.metricId,
-    transaction_type: 'grant_package',
-    units_delta: input.purchasedUnits,
-    reference_id: pkg.id,
-  })
-
-  // Refresh any current period balance snapshot
-  const { data: latestBal } = await admin
-    .from('tenant_usage_balances')
-    .select('id, prepaid_remaining')
-    .eq('tenant_id', input.tenantId)
-    .eq('metric_id', input.metricId)
-    .order('period_start', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  if (latestBal) {
-    await admin
-      .from('tenant_usage_balances')
-      .update({
-        prepaid_remaining: Number(latestBal.prepaid_remaining) + input.purchasedUnits,
-      })
-      .eq('id', latestBal.id)
-  }
-
-  await writeAuditLog({
+  await safeWriteAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
     actorRoleCode: ctx.roles[0]?.code ?? null,
     action: 'usage.package_granted',
     moduleCode: 'usage',
     entityType: 'tenant_usage_package',
-    entityId: pkg.id,
+    entityId: pkg.package_id,
     ipAddress: ctx.ipAddress,
     userAgent: ctx.userAgent,
     correlationId: ctx.correlationId,
     afterData: input,
   })
 
-  return { packageId: pkg.id, remainingUnits: Number(pkg.remaining_units) }
+  return { packageId: pkg.package_id, remainingUnits: Number(pkg.remaining_units) }
 }
 
 export async function upsertTenantUsageLimitHandler(
@@ -623,5 +595,24 @@ export async function generateOverageInvoiceHandler(
   requireStaffPermission(ctx, PERMISSIONS.INVOICES_CREATE)
   const idParsed = z.string().uuid().safeParse(rawTenantId)
   if (!idParsed.success) throw new ValidationError('Invalid tenant ID.')
-  return generateOverageInvoiceForTenant(idParsed.data, ctx.platformUser.id)
+  const res = await generateOverageInvoiceForTenant(idParsed.data, ctx.platformUser.id)
+  if (res.invoiceId) {
+    await safeWriteAuditLog({
+      actorPlatformUserId: ctx.platformUser.id,
+      actorRoleCode: ctx.roles[0]?.code ?? null,
+      action: 'usage.overage_invoice_generated',
+      moduleCode: 'usage',
+      entityType: 'invoice',
+      entityId: res.invoiceId,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      correlationId: ctx.correlationId,
+      afterData: {
+        tenantId: idParsed.data,
+        overageCount: res.overageCount,
+        totalAmount: res.totalAmount,
+      },
+    })
+  }
+  return res
 }

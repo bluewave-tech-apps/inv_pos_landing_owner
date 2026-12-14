@@ -77,16 +77,36 @@ function extractSocketIp(): string | null {
   return null
 }
 
-export function extractClientIp(): string | null {
-  const realIp = normalizeIpAddress(startServer.getRequestHeader('x-real-ip'))
-  if (realIp) return realIp
+function getTrustedProxyConfig(): { hops: number; headerName?: string } {
+  const rawHops = Number(process.env.TRUSTED_PROXY_HOPS ?? '0')
+  const hops = Number.isInteger(rawHops) && rawHops > 0 ? Math.min(rawHops, 10) : 0
+  const headerName = process.env.TRUSTED_PROXY_HEADER?.trim().toLowerCase() || undefined
+  return { hops, headerName }
+}
 
-  const forwarded = startServer.getRequestHeader('x-forwarded-for')
-  if (forwarded) {
-    for (const part of forwarded.split(',')) {
-      const candidate = normalizeIpAddress(part)
-      if (candidate) return candidate
+export function extractClientIp(): string | null {
+  const { hops, headerName } = getTrustedProxyConfig()
+
+  if (hops > 0) {
+    if (headerName) {
+      const trustedHeaderIp = normalizeIpAddress(startServer.getRequestHeader(headerName))
+      if (trustedHeaderIp) return trustedHeaderIp
     }
+
+    const forwarded = startServer.getRequestHeader('x-forwarded-for')
+    if (forwarded) {
+      const validIps = forwarded
+        .split(',')
+        .map((part) => normalizeIpAddress(part))
+        .filter((ip): ip is string => ip !== null)
+      if (validIps.length > 0) {
+        const idx = Math.max(0, validIps.length - hops)
+        return validIps[idx] ?? null
+      }
+    }
+
+    const realIp = normalizeIpAddress(startServer.getRequestHeader('x-real-ip'))
+    if (realIp) return realIp
   }
 
   return extractSocketIp()

@@ -88,18 +88,24 @@ function formatSafeEndpoint(connectionString) {
   return `${url.hostname}:${url.port || '5432'}/${dbName}`
 }
 
-function buildSslConfig(connectionString) {
+function buildSslConfig(connectionString, env) {
   const { hostname } = new URL(connectionString)
   if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') {
     return false
   }
-  return { rejectUnauthorized: false }
+  const caPath = env.PGSSLROOTCERT ?? process.env.PGSSLROOTCERT
+  const ca = caPath && fs.existsSync(caPath) ? fs.readFileSync(caPath, 'utf8') : undefined
+  if (env.PGSSL_INSECURE_ALLOW_SELF_SIGNED === 'true') {
+    console.warn('WARNING: PGSSL_INSECURE_ALLOW_SELF_SIGNED=true disables TLS certificate verification.')
+    return { rejectUnauthorized: false, ...(ca ? { ca } : {}) }
+  }
+  return { rejectUnauthorized: true, ...(ca ? { ca } : {}) }
 }
 
-async function openClient(connectionString) {
+async function openClient(connectionString, env) {
   const client = new Client({
     connectionString,
-    ssl: buildSslConfig(connectionString),
+    ssl: buildSslConfig(connectionString, env),
     connectionTimeoutMillis: 10000,
   })
   client.on('notice', (notice) => {
@@ -119,7 +125,7 @@ async function connectSessionClient(env) {
 
   if (directUrl) {
     try {
-      const client = await openClient(directUrl)
+      const client = await openClient(directUrl, env)
       console.log(`Connected via DIRECT_URL (${formatSafeEndpoint(directUrl)})`)
       return client
     } catch (error) {
@@ -133,7 +139,7 @@ async function connectSessionClient(env) {
   }
 
   const sessionUrl = deriveSessionPoolerUrl(databaseUrl)
-  const client = await openClient(sessionUrl)
+  const client = await openClient(sessionUrl, env)
   console.log(`Connected via Session Pooler (${formatSafeEndpoint(sessionUrl)})`)
   return client
 }
@@ -141,14 +147,15 @@ async function connectSessionClient(env) {
 function buildSeedSql(seedPath, seedMode) {
   const rawSeed = fs.readFileSync(seedPath, 'utf8')
   if (seedMode === 'full') {
+    const devSeedPath = path.resolve(path.dirname(seedPath), 'seed.dev.sql')
+    if (fs.existsSync(devSeedPath)) {
+      return `${rawSeed}\n\n${fs.readFileSync(devSeedPath, 'utf8')}`
+    }
     return rawSeed
   }
 
   if (!SECTION_15_REGEX.test(rawSeed)) {
     throw new Error('Could not locate Section 15 marker in supabase/seed.sql for foundation strip')
-  }
-  if (!SECTION_19_REGEX.test(rawSeed)) {
-    throw new Error('Could not locate Section 19 marker in supabase/seed.sql for foundation strip')
   }
 
   return rawSeed

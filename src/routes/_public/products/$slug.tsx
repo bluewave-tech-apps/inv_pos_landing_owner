@@ -16,6 +16,7 @@ import { PublicIcon } from '@/features/public/public-icon'
 import { resolvePublicIcon } from '@/features/public/types'
 import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { formatDate } from '@/lib/format'
+import { toSafeHttpUrl } from '@/lib/url-safety'
 import { getPublicProductBySlug } from '@/server/functions/public'
 
 export const Route = createFileRoute('/_public/products/$slug')({
@@ -33,7 +34,8 @@ export const Route = createFileRoute('/_public/products/$slug')({
       : translate(locale, 'public.seo.productFallbackTitle')
     const description =
       product?.shortDescription ?? translate(locale, 'public.seo.productFallbackDescription')
-    const ogImage = product?.coverImageUrl ?? product?.logoUrl ?? undefined
+    const ogImage =
+      toSafeHttpUrl(product?.coverImageUrl) ?? toSafeHttpUrl(product?.logoUrl) ?? undefined
 
     const meta: Array<Record<string, string>> = [
       { title },
@@ -143,7 +145,7 @@ function ProductDetailPage() {
               >
                 <Link to="/pricing">{t('public.products.viewPricingAllowances')}</Link>
               </Button>
-              {product.docsUrl ? (
+              {toSafeHttpUrl(product.docsUrl) ? (
                 <Button
                   size="lg"
                   pill
@@ -151,7 +153,11 @@ function ProductDetailPage() {
                   className="text-editorial-muted hover:bg-editorial-surface hover:text-editorial-foreground"
                   asChild
                 >
-                  <a href={product.docsUrl} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={toSafeHttpUrl(product.docsUrl) ?? '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     {t('public.products.documentation')}
                     <ExternalLink className="ms-1.5 size-4 rtl:-scale-x-100" aria-hidden="true" />
                   </a>
@@ -231,22 +237,27 @@ function ProductDetailPage() {
               {t('public.products.galleryHeading')}
             </h2>
             <div className="mt-6 grid gap-6 md:grid-cols-2">
-              {product.screenshots.map((shot) => (
+              {product.screenshots.map((shot) => {
+                const safeShotUrl = toSafeHttpUrl(shot.imageUrl)
+                return (
                 <Card key={shot.id} className="surface-hairline overflow-hidden">
                   <div className="aspect-video w-full bg-muted">
-                    <img
-                      src={shot.imageUrl}
-                      alt={shot.title}
-                      className="size-full object-cover"
-                      loading="lazy"
-                    />
+                    {safeShotUrl ? (
+                      <img
+                        src={safeShotUrl}
+                        alt={shot.title}
+                        className="size-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : null}
                   </div>
                   <CardHeader>
                     <CardTitle className="text-base">{shot.title}</CardTitle>
                     {shot.caption ? <CardDescription>{shot.caption}</CardDescription> : null}
                   </CardHeader>
                 </Card>
-              ))}
+                )
+              })}
             </div>
           </section>
         ) : null}

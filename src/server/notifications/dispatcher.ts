@@ -210,8 +210,10 @@ export async function dispatchNotificationEvent(input: DispatchNotificationInput
         let msgId: string | null = null
         if (resendKey) {
           try {
+            const safeSubject = title.replace(/[\r\n]+/g, ' ').trim()
             const resp = await fetch('https://api.resend.com/emails', {
               method: 'POST',
+              signal: AbortSignal.timeout(10_000),
               headers: {
                 Authorization: `Bearer ${resendKey}`,
                 'Content-Type': 'application/json',
@@ -219,7 +221,7 @@ export async function dispatchNotificationEvent(input: DispatchNotificationInput
               body: JSON.stringify({
                 from: 'BlueWave Control Plane <noreply@bluewave.local>',
                 to: [user.email],
-                subject: title,
+                subject: safeSubject,
                 text: body,
               }),
             })

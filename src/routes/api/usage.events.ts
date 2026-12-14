@@ -10,7 +10,7 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB)
 }
 
-function isAuthorizedUsageIngestRequest(request: Request): boolean {
+export function isAuthorizedUsageIngestRequest(request: Request): boolean {
   const authHeader =
     request.headers.get('authorization') ?? request.headers.get('x-usage-token') ?? ''
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim()
@@ -19,14 +19,16 @@ function isAuthorizedUsageIngestRequest(request: Request): boolean {
   let envSecret: string | undefined
   try {
     const env = getServerEnv()
-    envSecret = process.env.USAGE_INGEST_SECRET ?? env.JOB_RUNNER_SECRET
+    envSecret = env.USAGE_INGEST_SECRET
   } catch {
-    envSecret = process.env.USAGE_INGEST_SECRET ?? process.env.JOB_RUNNER_SECRET
+    envSecret = process.env.USAGE_INGEST_SECRET
   }
 
   if (!envSecret) return false
   return timingSafeEqualString(token, envSecret)
 }
+
+const MAX_USAGE_EVENT_BODY_BYTES = 256 * 1024
 
 export const Route = createFileRoute('/api/usage/events')({
   server: {
@@ -40,9 +42,18 @@ export const Route = createFileRoute('/api/usage/events')({
             )
           }
 
+          const contentLength = Number(request.headers.get('content-length') ?? '0')
+          if (Number.isFinite(contentLength) && contentLength > MAX_USAGE_EVENT_BODY_BYTES) {
+            return Response.json({ error: 'Usage payload exceeds size limit.' }, { status: 413 })
+          }
+
           let body: unknown
           try {
-            body = await request.json()
+            const text = await request.text()
+            if (Buffer.byteLength(text, 'utf8') > MAX_USAGE_EVENT_BODY_BYTES) {
+              return Response.json({ error: 'Usage payload exceeds size limit.' }, { status: 413 })
+            }
+            body = JSON.parse(text)
           } catch {
             return Response.json({ error: 'Invalid JSON request body.' }, { status: 400 })
           }

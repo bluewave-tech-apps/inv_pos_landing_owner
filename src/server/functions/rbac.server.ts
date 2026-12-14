@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
-import { writeAuditLog } from '@/server/audit'
+import { escapeSqlLikePattern } from '@/lib/url-safety'
+import { safeWriteAuditLog, writeAuditLog } from '@/server/audit'
 import { getServerEnv } from '@/server/env'
 import type { AuthenticatedPlatformContext } from '@/server/middleware/auth'
 import {
@@ -61,7 +62,13 @@ export const updatePlatformSettingsSchema = z.object({
   paymentRetryIntervalHours: z.number().int().min(1).max(720),
   cancellationPolicy: z.enum(['end_of_period', 'immediate', 'configurable']),
   defaultInvoiceDueDays: z.number().int().min(0).max(180),
-  invoiceNumberPrefix: z.string().trim().min(2).max(24),
+  invoiceNumberPrefix: z
+    .string()
+    .trim()
+    .regex(
+      /^[A-Z0-9_-]{2,24}$/,
+      'Invoice prefix must be 2-24 uppercase alphanumeric, _ or - characters.',
+    ),
   supportEmail: z.string().trim().email(),
   supportPhone: z.string().trim().max(40).nullable().optional(),
   emailFromName: z.string().trim().min(2).max(120),
@@ -71,11 +78,11 @@ export const updatePlatformSettingsSchema = z.object({
 
 export const listAuditLogsQuerySchema = z
   .object({
-    moduleCode: z.string().trim().optional(),
-    action: z.string().trim().optional(),
-    entityType: z.string().trim().optional(),
+    moduleCode: z.string().trim().max(64).optional(),
+    action: z.string().trim().max(100).optional(),
+    entityType: z.string().trim().max(64).optional(),
     actorPlatformUserId: z.string().uuid().optional(),
-    search: z.string().trim().optional(),
+    search: z.string().trim().max(100).optional(),
     page: z.number().int().min(1).default(1),
     pageSize: z.number().int().min(1).max(100).default(25),
   })
@@ -195,6 +202,34 @@ export async function listPlatformUsersHandler(ctx: StaffActionContext): Promise
   }
 }
 
+const CRITICAL_SYS_ADMIN_PERMISSIONS = [
+  'roles.manage',
+  'platform_users.manage',
+  'permissions.override',
+  'audit.view',
+  'settings.update',
+  'registrations.approve',
+] as const
+
+function isCallerSysAdmin(ctx: StaffActionContext): boolean {
+  return ctx.roles.some((r) => r.code === 'sys_admin')
+}
+
+async function getUserRoleCodes(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  platformUserId: string,
+): Promise<string[]> {
+  const { data } = await admin
+    .from('platform_user_roles')
+    .select('platform_roles!inner(code)')
+    .eq('platform_user_id', platformUserId)
+
+  return (data ?? []).map((row) => {
+    const role = Array.isArray(row.platform_roles) ? row.platform_roles[0] : row.platform_roles
+    return role?.code ?? ''
+  })
+}
+
 export async function inviteOrUpdatePlatformUserHandler(
   ctx: StaffActionContext,
   rawInput: unknown,
@@ -207,18 +242,52 @@ export async function inviteOrUpdatePlatformUserHandler(
 
   const input = parsed.data
   const admin = createSupabaseAdminClient()
+  const callerIsSysAdmin = isCallerSysAdmin(ctx)
 
+  if (input.platformUserId && input.platformUserId === ctx.platformUser.id) {
+    throw new AuthorizationError(
+      'You cannot modify your own roles or account status.',
+      'SELF_PRIVILEGE_MODIFICATION_FORBIDDEN',
+    )
+  }
+
+  const uniqueRoleIds = [...new Set(input.roleIds)]
   const { data: targetRoles, error: rolesErr } = await admin
     .from('platform_roles')
     .select('id, code, name')
-    .in('id', input.roleIds)
+    .in('id', uniqueRoleIds)
     .eq('is_active', true)
 
-  if (rolesErr || !targetRoles || targetRoles.length !== input.roleIds.length) {
+  if (rolesErr || !targetRoles || targetRoles.length !== uniqueRoleIds.length) {
     throw new ValidationError('One or more selected roles are invalid or inactive.')
   }
 
   const sysAdminRole = targetRoles.find((r) => r.code === 'sys_admin')
+  if (sysAdminRole && !callerIsSysAdmin) {
+    throw new AuthorizationError(
+      'Only an active sys_admin may assign the sys_admin role.',
+      'PRIVILEGE_ESCALATION_FORBIDDEN',
+    )
+  }
+
+  if (!callerIsSysAdmin) {
+    const { data: rolePerms } = await admin
+      .from('platform_role_permissions')
+      .select('role_id, platform_permissions!inner(code)')
+      .in('role_id', uniqueRoleIds)
+
+    for (const rp of rolePerms ?? []) {
+      const perm = Array.isArray(rp.platform_permissions)
+        ? rp.platform_permissions[0]
+        : rp.platform_permissions
+      if (perm?.code && !ctx.permissions.has(perm.code)) {
+        throw new AuthorizationError(
+          `Cannot assign role containing permission '${perm.code}' that you do not hold.`,
+          'PRIVILEGE_ESCALATION_FORBIDDEN',
+        )
+      }
+    }
+  }
 
   if (input.platformUserId) {
     const { data: existingUser, error: existingErr } = await admin
@@ -229,6 +298,14 @@ export async function inviteOrUpdatePlatformUserHandler(
 
     if (existingErr || !existingUser) {
       throw new NotFoundError('Platform staff account not found.')
+    }
+
+    const existingRoleCodes = await getUserRoleCodes(admin, existingUser.id)
+    if (existingRoleCodes.includes('sys_admin') && !callerIsSysAdmin) {
+      throw new AuthorizationError(
+        'Only an active sys_admin may modify a sys_admin account.',
+        'PRIVILEGE_ESCALATION_FORBIDDEN',
+      )
     }
 
     // Prevent removing sys_admin or deactivating the last active sys_admin
@@ -275,7 +352,14 @@ export async function inviteOrUpdatePlatformUserHandler(
       throw new AppError('Failed to update platform user.', { statusCode: 500 })
     }
 
-    await admin.from('platform_user_roles').delete().eq('platform_user_id', existingUser.id)
+    const { error: roleDeleteErr } = await admin
+      .from('platform_user_roles')
+      .delete()
+      .eq('platform_user_id', existingUser.id)
+    if (roleDeleteErr) {
+      throw new AppError('Failed to update platform user role assignments.', { statusCode: 500 })
+    }
+
     const { error: roleAssignErr } = await admin.from('platform_user_roles').insert(
       targetRoles.map((r) => ({
         platform_user_id: existingUser.id,
@@ -287,7 +371,22 @@ export async function inviteOrUpdatePlatformUserHandler(
       throw new AppError('Failed to update platform user role assignments.', { statusCode: 500 })
     }
 
-    await writeAuditLog({
+    // Revoke / restore Supabase Auth session validity when staff status changes
+    const shouldBan =
+      !input.isActive || input.status === 'suspended' || input.status === 'deactivated'
+    const wasBanned =
+      !existingUser.is_active ||
+      existingUser.status === 'suspended' ||
+      existingUser.status === 'deactivated'
+    if (shouldBan !== wasBanned) {
+      await admin.auth.admin
+        .updateUserById(existingUser.auth_user_id, {
+          ban_duration: shouldBan ? '876000h' : 'none',
+        })
+        .catch(() => {})
+    }
+
+    await safeWriteAuditLog({
       actorPlatformUserId: ctx.platformUser.id,
       actorRoleCode: ctx.roles[0]?.code ?? null,
       action: 'platform_user.updated',
@@ -349,7 +448,7 @@ export async function inviteOrUpdatePlatformUserHandler(
     authUserId = createdAuth.user.id
   } else {
     const env = getServerEnv()
-    const redirectTo = `${env.APP_URL.replace(/\/+$/, '')}/auth/callback?next=/auth/reset-password`
+    const redirectTo = `${env.APP_URL.replace(/\/+$/, '')}/auth/callback?type=invite&next=/auth/reset-password`
     const { data: invitedAuth, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(
       input.email,
       {
@@ -377,6 +476,7 @@ export async function inviteOrUpdatePlatformUserHandler(
     .single()
 
   if (insertErr || !newStaff) {
+    await admin.auth.admin.deleteUser(authUserId).catch(() => {})
     throw new AppError('Failed to create platform staff profile.', { statusCode: 500 })
   }
 
@@ -389,10 +489,12 @@ export async function inviteOrUpdatePlatformUserHandler(
   )
 
   if (assignErr) {
+    await admin.from('platform_users').delete().eq('id', newStaff.id)
+    await admin.auth.admin.deleteUser(authUserId).catch(() => {})
     throw new AppError('Failed to assign roles to new platform staff.', { statusCode: 500 })
   }
 
-  await writeAuditLog({
+  await safeWriteAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
     actorRoleCode: ctx.roles[0]?.code ?? null,
     action: 'platform_user.created',
@@ -437,6 +539,7 @@ export async function listRolesAndPermissionsHandler(
   }
 
   const admin = createSupabaseAdminClient()
+  const canViewOverrides = ctx.permissions.has(PERMISSIONS.PERMISSIONS_OVERRIDE)
 
   const [rolesRes, permsRes, rolePermsRes, overridesRes] = await Promise.all([
     admin
@@ -448,12 +551,14 @@ export async function listRolesAndPermissionsHandler(
       .select('id, code, action, description, platform_modules(code, name)')
       .order('code', { ascending: true }),
     admin.from('platform_role_permissions').select('role_id, permission_id'),
-    admin
-      .from('platform_user_permission_overrides')
-      .select(
-        'id, platform_user_id, permission_id, effect, reason, expires_at, created_at, platform_users!platform_user_permission_overrides_platform_user_id_fkey(email, full_name), platform_permissions(code)',
-      )
-      .order('created_at', { ascending: false }),
+    canViewOverrides
+      ? admin
+          .from('platform_user_permission_overrides')
+          .select(
+            'id, platform_user_id, permission_id, effect, reason, expires_at, created_at, platform_users!platform_user_permission_overrides_platform_user_id_fkey(email, full_name), platform_permissions(code)',
+          )
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
   ])
 
   if (rolesRes.error || permsRes.error || rolePermsRes.error || overridesRes.error) {
@@ -521,6 +626,7 @@ export async function updateRolePermissionsHandler(
 
   const input = parsed.data
   const admin = createSupabaseAdminClient()
+  const callerIsSysAdmin = isCallerSysAdmin(ctx)
 
   const { data: roleRow, error: roleErr } = await admin
     .from('platform_roles')
@@ -532,13 +638,48 @@ export async function updateRolePermissionsHandler(
     throw new NotFoundError('Role not found.')
   }
 
+  if (roleRow.code === 'sys_admin' && !callerIsSysAdmin) {
+    throw new AuthorizationError(
+      'Only an active sys_admin may modify sys_admin role permissions.',
+      'PRIVILEGE_ESCALATION_FORBIDDEN',
+    )
+  }
+
+  if (!callerIsSysAdmin && ctx.roles.some((r) => r.id === roleRow.id)) {
+    throw new AuthorizationError(
+      'You cannot modify permissions of a role assigned to yourself.',
+      'SELF_PRIVILEGE_MODIFICATION_FORBIDDEN',
+    )
+  }
+
   const uniquePermIds = [...new Set(input.permissionIds)]
+
+  if (uniquePermIds.length > 0) {
+    const { data: targetPerms, error: targetPermsErr } = await admin
+      .from('platform_permissions')
+      .select('id, code')
+      .in('id', uniquePermIds)
+
+    if (targetPermsErr || !targetPerms || targetPerms.length !== uniquePermIds.length) {
+      throw new ValidationError('One or more permissionIds do not exist.')
+    }
+
+    if (!callerIsSysAdmin) {
+      const missingFromCaller = targetPerms.filter((p) => !ctx.permissions.has(p.code))
+      if (missingFromCaller.length > 0) {
+        throw new AuthorizationError(
+          `Cannot grant permissions you do not hold: ${missingFromCaller.map((m) => m.code).join(', ')}.`,
+          'PRIVILEGE_ESCALATION_FORBIDDEN',
+        )
+      }
+    }
+  }
 
   if (roleRow.code === 'sys_admin') {
     const { data: requiredSysAdminPerms } = await admin
       .from('platform_permissions')
       .select('id, code')
-      .in('code', ['roles.manage', 'platform_users.manage', 'registrations.approve'])
+      .in('code', [...CRITICAL_SYS_ADMIN_PERMISSIONS])
 
     const missingCritical = (requiredSysAdminPerms ?? []).filter(
       (p) => !uniquePermIds.includes(p.id),
@@ -556,21 +697,22 @@ export async function updateRolePermissionsHandler(
     .select('permission_id')
     .eq('role_id', roleRow.id)
 
-  await admin.from('platform_role_permissions').delete().eq('role_id', roleRow.id)
+  const { error: rpcErr } = await admin.rpc('replace_role_permissions_atomic', {
+    p_role_id: roleRow.id,
+    p_permission_ids: uniquePermIds,
+  })
 
-  if (uniquePermIds.length > 0) {
-    const { error: insertErr } = await admin.from('platform_role_permissions').insert(
-      uniquePermIds.map((permissionId) => ({
-        role_id: roleRow.id,
-        permission_id: permissionId,
-      })),
-    )
-    if (insertErr) {
-      throw new AppError('Failed to save role permissions.', { statusCode: 500 })
+  if (rpcErr) {
+    if (rpcErr.code === '42501') {
+      throw new ConflictError(rpcErr.message, 'SYS_ADMIN_LOCKOUT_PREVENTED')
     }
+    if (rpcErr.code === '22023') {
+      throw new ValidationError(rpcErr.message)
+    }
+    throw new AppError('Failed to save role permissions.', { statusCode: 500 })
   }
 
-  await writeAuditLog({
+  await safeWriteAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
     actorRoleCode: ctx.roles[0]?.code ?? null,
     action: 'role_permissions.updated',
@@ -599,6 +741,70 @@ export async function setUserPermissionOverrideHandler(
 
   const input = parsed.data
   const admin = createSupabaseAdminClient()
+  const callerIsSysAdmin = isCallerSysAdmin(ctx)
+
+  if (input.platformUserId === ctx.platformUser.id) {
+    throw new AuthorizationError(
+      'You cannot modify your own permission overrides.',
+      'SELF_PRIVILEGE_MODIFICATION_FORBIDDEN',
+    )
+  }
+
+  const [{ data: targetPerm }, targetRoleCodes] = await Promise.all([
+    admin
+      .from('platform_permissions')
+      .select('id, code')
+      .eq('id', input.permissionId)
+      .maybeSingle(),
+    getUserRoleCodes(admin, input.platformUserId),
+  ])
+
+  if (!targetPerm) {
+    throw new NotFoundError('Permission not found.')
+  }
+
+  if (targetRoleCodes.includes('sys_admin') && !callerIsSysAdmin) {
+    throw new AuthorizationError(
+      'Only an active sys_admin may modify overrides on a sys_admin account.',
+      'PRIVILEGE_ESCALATION_FORBIDDEN',
+    )
+  }
+
+  if (!callerIsSysAdmin && input.effect === 'allow' && !ctx.permissions.has(targetPerm.code)) {
+    throw new AuthorizationError(
+      `Cannot grant override for permission '${targetPerm.code}' that you do not hold.`,
+      'PRIVILEGE_ESCALATION_FORBIDDEN',
+    )
+  }
+
+  if (
+    input.effect === 'deny' &&
+    targetRoleCodes.includes('sys_admin') &&
+    (CRITICAL_SYS_ADMIN_PERMISSIONS as readonly string[]).includes(targetPerm.code)
+  ) {
+    const { data: sysAdminRoleRow } = await admin
+      .from('platform_roles')
+      .select('id')
+      .eq('code', 'sys_admin')
+      .maybeSingle()
+
+    if (sysAdminRoleRow) {
+      const { data: activeSysAdmins } = await admin
+        .from('platform_user_roles')
+        .select('platform_user_id, platform_users!inner(is_active, status)')
+        .eq('role_id', sysAdminRoleRow.id)
+        .eq('platform_users.is_active', true)
+        .eq('platform_users.status', 'active')
+
+      const activeIds = (activeSysAdmins ?? []).map((r) => r.platform_user_id)
+      if (activeIds.includes(input.platformUserId) && activeIds.length <= 1) {
+        throw new ConflictError(
+          `Cannot deny critical permission '${targetPerm.code}' on the last active sys_admin.`,
+          'LAST_SYS_ADMIN_PROTECTED',
+        )
+      }
+    }
+  }
 
   if (input.effect === 'remove') {
     await admin
@@ -619,13 +825,13 @@ export async function setUserPermissionOverrideHandler(
       { onConflict: 'platform_user_id,permission_id' },
     )
     if (error) {
-      throw new AppError(`Failed to save permission override: ${error.message}`, {
+      throw new AppError('Failed to save permission override.', {
         statusCode: 500,
       })
     }
   }
 
-  await writeAuditLog({
+  await safeWriteAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
     actorRoleCode: ctx.roles[0]?.code ?? null,
     action: input.effect === 'remove' ? 'permission_override.removed' : 'permission_override.set',
@@ -637,6 +843,7 @@ export async function setUserPermissionOverrideHandler(
     correlationId: ctx.correlationId,
     afterData: {
       permissionId: input.permissionId,
+      permissionCode: targetPerm.code,
       effect: input.effect,
       reason: input.reason,
       expiresAt: input.expiresAt ?? null,
@@ -771,13 +978,19 @@ export async function listAuditLogsHandler(
     builder = builder.eq('module_code', query.moduleCode)
   }
   if (query.action) {
-    builder = builder.ilike('action', `%${query.action}%`)
+    builder = builder.ilike('action', `%${escapeSqlLikePattern(query.action)}%`)
   }
   if (query.entityType) {
     builder = builder.eq('entity_type', query.entityType)
   }
   if (query.actorPlatformUserId) {
     builder = builder.eq('actor_platform_user_id', query.actorPlatformUserId)
+  }
+  if (query.search) {
+    const safeSearch = escapeSqlLikePattern(query.search.replace(/[(),."\\]/g, ' '))
+    if (safeSearch) {
+      builder = builder.or(`action.ilike.%${safeSearch}%,entity_type.ilike.%${safeSearch}%`)
+    }
   }
 
   const { data, error, count } = await builder

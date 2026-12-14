@@ -40,6 +40,9 @@ describe('getPrismaClient', () => {
 
   it('returns the same singleton instance across calls in production', () => {
     vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('APP_URL', 'https://app.bluewave.example.com')
+    vi.stubEnv('JOB_RUNNER_SECRET', 'prod-job-runner-secret-at-least-32-chars')
+    vi.stubEnv('USAGE_INGEST_SECRET', 'prod-usage-ingest-secret-at-least-32-chars')
     const first = getPrismaClient()
     const second = getPrismaClient()
     expect(first).toBe(second)

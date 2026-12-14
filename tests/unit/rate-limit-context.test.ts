@@ -95,6 +95,8 @@ describe('requestContextMiddleware & rateLimitMiddleware', () => {
     serverMocks.requestIp = undefined
     serverMocks.requestObj = undefined
     serverMocks.throwOnSocketInspect = false
+    delete process.env.TRUSTED_PROXY_HOPS
+    delete process.env.TRUSTED_PROXY_HEADER
   })
 
   it('enforces rate limit when proxy IP headers are absent and x-correlation-id rotates', async () => {
@@ -134,24 +136,31 @@ describe('requestContextMiddleware & rateLimitMiddleware', () => {
     await expect(runMiddlewareChain(limited)).rejects.toBeInstanceOf(RateLimitError)
   })
 
-  it('isolates rate-limit buckets per client IP and prefers x-real-ip over spoofed x-forwarded-for', async () => {
+  it('ignores spoofed proxy headers when TRUSTED_PROXY_HOPS is 0 and honors trusted proxy hops when configured', async () => {
     const limited = rateLimitMiddleware('registration', { maxRequests: 2, windowMs: 60_000 })
 
-    // Rotating x-forwarded-for cannot bypass when x-real-ip is set by reverse proxy
-    serverMocks.headers.set('x-real-ip', '203.0.113.50')
-    serverMocks.headers.set('x-forwarded-for', '198.51.100.1')
-    await expect(runMiddlewareChain(limited)).resolves.toBeDefined()
-
+    // Default TRUSTED_PROXY_HOPS=0: forged x-real-ip and x-forwarded-for are ignored; uses socket IP
+    serverMocks.requestIp = '203.0.113.50'
+    serverMocks.headers.set('x-real-ip', '198.51.100.1')
     serverMocks.headers.set('x-forwarded-for', '198.51.100.2')
+    const ctx1 = await runMiddlewareChain(limited)
+    expect(ctx1.ipAddress).toBe('203.0.113.50')
+
+    serverMocks.headers.set('x-real-ip', '198.51.100.99')
+    serverMocks.headers.set('x-forwarded-for', '198.51.100.88')
     await expect(runMiddlewareChain(limited)).resolves.toBeDefined()
 
-    serverMocks.headers.set('x-forwarded-for', '198.51.100.3')
+    // 3rd request from same socket IP is rate-limited despite rotating spoofed headers
+    serverMocks.headers.set('x-real-ip', '198.51.100.101')
     await expect(runMiddlewareChain(limited)).rejects.toBeInstanceOf(RateLimitError)
 
-    // A different real client IP still has its own budget
+    // With TRUSTED_PROXY_HOPS=1 and TRUSTED_PROXY_HEADER=x-real-ip, trusted proxy IP isolates budgets
+    process.env.TRUSTED_PROXY_HOPS = '1'
+    process.env.TRUSTED_PROXY_HEADER = 'x-real-ip'
     serverMocks.headers.set('x-real-ip', '203.0.113.51')
     serverMocks.headers.delete('x-forwarded-for')
-    await expect(runMiddlewareChain(limited)).resolves.toBeDefined()
+    const trustedCtx = await runMiddlewareChain(limited)
+    expect(trustedCtx.ipAddress).toBe('203.0.113.51')
   })
 
   it('extracts socket remoteAddress when proxy headers are absent and tolerates missing StartEvent', async () => {
@@ -269,11 +278,16 @@ describe('requestContextMiddleware & rateLimitMiddleware', () => {
       expect(normalizeIpAddress(bad)).toBeNull()
     }
 
+    process.env.TRUSTED_PROXY_HOPS = '1'
     const limited = rateLimitMiddleware('inquiry', { maxRequests: 5, windowMs: 60_000 })
 
     serverMocks.headers.set('x-forwarded-for', '203.0.113.5:41234, 10.0.0.1')
     const ipv4Ctx = await runMiddlewareChain(limited)
-    expect(ipv4Ctx.ipAddress).toBe('203.0.113.5')
+    expect(ipv4Ctx.ipAddress).toBe('10.0.0.1')
+
+    process.env.TRUSTED_PROXY_HOPS = '2'
+    const ipv4Hop2Ctx = await runMiddlewareChain(limited)
+    expect(ipv4Hop2Ctx.ipAddress).toBe('203.0.113.5')
 
     serverMocks.headers.set('x-forwarded-for', '[2001:db8::42]:8443')
     const ipv6Ctx = await runMiddlewareChain(limited)

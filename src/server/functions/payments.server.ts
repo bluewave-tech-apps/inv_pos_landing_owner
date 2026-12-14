@@ -1,9 +1,14 @@
 import crypto from 'node:crypto'
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
-import { writeAuditLog } from '@/server/audit'
+import { safeWriteAuditLog, sanitizeAuditValue, writeAuditLog } from '@/server/audit'
 import { round4 } from '@/server/billing/invoice-calculator'
-import { AppError, NotFoundError, ValidationError } from '@/server/middleware/error'
+import {
+  AppError,
+  AuthorizationError,
+  NotFoundError,
+  ValidationError,
+} from '@/server/middleware/error'
 import { getPaymentProviderAdapter } from '@/server/payments/adapter'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { Json, PaymentStatus } from '@/types/domain'
@@ -120,7 +125,8 @@ export async function listPaymentsHandler(ctx: StaffActionContext): Promise<{
       .select(
         '*, tenants(tenant_code, company_name), payment_providers(code), payment_methods(code)',
       )
-      .order('created_at', { ascending: false }),
+      .order('created_at', { ascending: false })
+      .limit(200),
     admin
       .from('tenants')
       .select('id, tenant_code, company_name')
@@ -276,70 +282,30 @@ async function applyAllocationInternal(
   invoiceId: string,
   amount: number,
   actorPlatformUserId: string | null,
-) {
+): Promise<void> {
   const admin = createSupabaseAdminClient()
-
-  const [{ data: pay }, { data: inv }] = await Promise.all([
-    admin
-      .from('payments')
-      .select('id, amount, allocated_amount, currency_code')
-      .eq('id', paymentId)
-      .single(),
-    admin
-      .from('invoices')
-      .select('id, total_amount, amount_paid, amount_due, currency_code, status, finalized_at')
-      .eq('id', invoiceId)
-      .single(),
-  ])
-
-  if (!pay || !inv) throw new NotFoundError('Payment or invoice not found for allocation.')
-  if (!inv.finalized_at) {
-    throw new ValidationError('Payments can only be allocated to finalized invoices.')
-  }
-  if (pay.currency_code !== inv.currency_code) {
-    throw new ValidationError('Payment currency does not match invoice currency.')
-  }
-
-  const remainingPayment = round4(Number(pay.amount) - Number(pay.allocated_amount))
-  const remainingInvoiceDue = Number(inv.amount_due)
-  if (amount > remainingPayment + 0.0001) {
-    throw new ValidationError('Allocation exceeds unallocated payment balance.')
-  }
-  if (amount > remainingInvoiceDue + 0.0001) {
-    throw new ValidationError('Allocation exceeds invoice amount due.')
-  }
-
-  await admin.from('payment_allocations').insert({
-    payment_id: paymentId,
-    invoice_id: invoiceId,
-    amount,
-    allocated_by: actorPlatformUserId,
+  const { error } = await admin.rpc('allocate_payment_to_invoice_atomic', {
+    p_payment_id: paymentId,
+    p_invoice_id: invoiceId,
+    p_amount: amount,
+    p_actor_platform_user_id: actorPlatformUserId ?? undefined,
   })
 
-  const newAllocated = round4(Number(pay.allocated_amount) + amount)
-  await admin.from('payments').update({ allocated_amount: newAllocated }).eq('id', paymentId)
-
-  const newPaid = round4(Number(inv.amount_paid) + amount)
-  const newDue = round4(Math.max(0, remainingInvoiceDue - amount))
-  const nextInvStatus = newDue <= 0.0001 ? 'paid' : 'partially_paid'
-  const nowIso = new Date().toISOString()
-
-  await admin
-    .from('invoices')
-    .update({
-      amount_paid: newPaid,
-      amount_due: newDue,
-      status: nextInvStatus,
-      paid_at: nextInvStatus === 'paid' ? nowIso : null,
+  if (error) {
+    if (error.code === 'P0002') {
+      throw new NotFoundError(error.message)
+    }
+    if (error.code === '42501') {
+      throw new AuthorizationError(error.message, 'CROSS_TENANT_ALLOCATION_FORBIDDEN')
+    }
+    if (error.code === '22023') {
+      throw new ValidationError(error.message)
+    }
+    throw new AppError('Failed to allocate payment to invoice.', {
+      statusCode: 500,
+      code: 'PAYMENT_ALLOCATION_FAILED',
     })
-    .eq('id', invoiceId)
-
-  await admin.from('invoice_events').insert({
-    invoice_id: invoiceId,
-    event_type: nextInvStatus === 'paid' ? 'invoice.paid' : 'invoice.partially_paid',
-    actor_platform_user_id: actorPlatformUserId,
-    payload: { paymentId, amount, newDue },
-  })
+  }
 }
 
 export async function recordManualPaymentHandler(
@@ -353,6 +319,11 @@ export async function recordManualPaymentHandler(
     throw new ValidationError('Invalid payment payload.', parsed.error.flatten())
   }
   const input = parsed.data
+
+  if (input.invoiceId) {
+    requireStaffPermission(ctx, PERMISSIONS.PAYMENTS_RECONCILE)
+  }
+
   const admin = createSupabaseAdminClient()
 
   const customer = await ensureBillingCustomer(input.tenantId, input.currencyCode)
@@ -475,99 +446,117 @@ export async function refundPaymentHandler(
   const input = parsed.data
   const admin = createSupabaseAdminClient()
 
-  const { data: pay } = await admin
-    .from('payments')
-    .select('*, payment_providers(code)')
-    .eq('id', input.paymentId)
-    .maybeSingle()
-
-  if (!pay) throw new NotFoundError('Payment was not found.')
-
-  const refundable = round4(Number(pay.amount) - Number(pay.refunded_amount))
-  if (input.amount > refundable + 0.0001) {
-    throw new ValidationError(`Refund amount exceeds remaining refundable balance (${refundable}).`)
-  }
-
-  const prov = Array.isArray(pay.payment_providers)
-    ? pay.payment_providers[0]
-    : pay.payment_providers
-  const providerCode = prov?.code ?? 'manual_bank_transfer'
-  const adapter = getPaymentProviderAdapter(providerCode)
   const refundNumber = `BW-REF-${new Date().getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
+  const { data: reserveRows, error: reserveErr } = await admin.rpc(
+    'reserve_payment_refund_atomic',
+    {
+      p_payment_id: input.paymentId,
+      p_amount: input.amount,
+      p_reason: input.reason,
+      p_refund_number: refundNumber,
+      p_invoice_id: input.invoiceId ?? undefined,
+      p_actor_platform_user_id: ctx.platformUser.id,
+    },
+  )
 
-  const adapterRes = adapter
-    ? await adapter.refundPayment({
-        paymentId: pay.id,
-        externalReference: pay.external_reference ?? '',
-        amount: input.amount.toFixed(4),
-        currencyCode: pay.currency_code,
-        reason: input.reason,
-        idempotencyKey: refundNumber,
-      })
-    : { externalRefundId: refundNumber, status: 'succeeded' as const }
-
-  const nowIso = new Date().toISOString()
-  const { data: refund, error } = await admin
-    .from('refunds')
-    .insert({
-      refund_number: refundNumber,
-      payment_id: pay.id,
-      invoice_id: input.invoiceId ?? null,
-      amount: input.amount,
-      currency_code: pay.currency_code,
-      status: adapterRes.status,
-      reason: input.reason,
-      external_refund_id: adapterRes.externalRefundId || null,
-      processed_by: ctx.platformUser.id,
-      processed_at: adapterRes.status === 'succeeded' ? nowIso : null,
-    })
-    .select('id, refund_number, status')
-    .single()
-
-  if (error || !refund) {
-    throw new AppError(`Failed to create refund: ${error?.message ?? 'unknown'}`, {
+  if (reserveErr) {
+    if (reserveErr.code === 'P0002') throw new NotFoundError(reserveErr.message)
+    if (reserveErr.code === '42501') throw new AuthorizationError(reserveErr.message)
+    if (reserveErr.code === '22023') throw new ValidationError(reserveErr.message)
+    throw new AppError('Failed to reserve payment refund.', {
       statusCode: 500,
-      code: 'REFUND_FAILED',
+      code: 'REFUND_RESERVE_FAILED',
     })
   }
 
-  if (adapterRes.status === 'succeeded') {
-    const newRefunded = round4(Number(pay.refunded_amount) + input.amount)
-    const nextPayStatus: PaymentStatus =
-      newRefunded >= Number(pay.amount) - 0.0001 ? 'refunded' : 'partially_refunded'
-
-    await admin
-      .from('payments')
-      .update({
-        refunded_amount: newRefunded,
-        status: nextPayStatus,
-      })
-      .eq('id', pay.id)
+  const reservation = Array.isArray(reserveRows) ? reserveRows[0] : reserveRows
+  if (!reservation) {
+    throw new AppError('Failed to reserve payment refund.', {
+      statusCode: 500,
+      code: 'REFUND_RESERVE_FAILED',
+    })
   }
 
-  await writeAuditLog({
+  const adapter = getPaymentProviderAdapter(reservation.provider_code || 'manual_bank_transfer')
+  if (!adapter) {
+    await admin.rpc('finalize_payment_refund_atomic', {
+      p_refund_id: reservation.refund_id,
+      p_status: 'failed',
+      p_external_refund_id: undefined,
+    })
+    throw new ValidationError(
+      `Unsupported payment provider '${reservation.provider_code}' for automated refund.`,
+    )
+  }
+
+  let adapterRes: { externalRefundId: string; status: 'pending' | 'succeeded' | 'failed' }
+  try {
+    adapterRes = await adapter.refundPayment({
+      paymentId: input.paymentId,
+      externalReference: reservation.external_reference ?? '',
+      amount: input.amount.toFixed(4),
+      currencyCode: reservation.currency_code,
+      reason: input.reason,
+      idempotencyKey: `refund-${reservation.refund_id}`,
+    })
+  } catch (err) {
+    await admin.rpc('finalize_payment_refund_atomic', {
+      p_refund_id: reservation.refund_id,
+      p_status: 'failed',
+      p_external_refund_id: undefined,
+    })
+    throw err
+  }
+
+  const { data: finalRows, error: finalErr } = await admin.rpc('finalize_payment_refund_atomic', {
+    p_refund_id: reservation.refund_id,
+    p_status: adapterRes.status,
+    p_external_refund_id: adapterRes.externalRefundId || undefined,
+  })
+
+  if (finalErr) {
+    throw new AppError('Failed to finalize payment refund.', {
+      statusCode: 500,
+      code: 'REFUND_FINALIZE_FAILED',
+    })
+  }
+
+  const finalized = Array.isArray(finalRows) ? finalRows[0] : finalRows
+  const finalStatus = finalized?.refund_status ?? adapterRes.status
+
+  await safeWriteAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
     actorRoleCode: ctx.roles[0]?.code ?? null,
     action: 'payment.refunded',
     moduleCode: 'payments',
     entityType: 'refund',
-    entityId: refund.id,
+    entityId: reservation.refund_id,
     ipAddress: ctx.ipAddress,
     userAgent: ctx.userAgent,
     correlationId: ctx.correlationId,
     afterData: {
-      paymentId: pay.id,
-      refundNumber: refund.refund_number,
+      paymentId: input.paymentId,
+      refundNumber: reservation.refund_number,
       amount: input.amount,
-      status: refund.status,
+      status: finalStatus,
     },
   })
 
   return {
-    refundId: refund.id,
-    refundNumber: refund.refund_number,
-    status: refund.status,
+    refundId: reservation.refund_id,
+    refundNumber: reservation.refund_number,
+    status: finalStatus,
   }
+}
+
+const ALLOWED_WEBHOOK_STATUS_TRANSITIONS: Record<string, ReadonlySet<string>> = {
+  pending: new Set(['processing', 'succeeded', 'failed', 'cancelled']),
+  processing: new Set(['succeeded', 'failed', 'cancelled']),
+  succeeded: new Set(['partially_refunded', 'refunded']),
+  partially_refunded: new Set(['partially_refunded', 'refunded']),
+  failed: new Set([]),
+  refunded: new Set([]),
+  cancelled: new Set([]),
 }
 
 export async function processPaymentWebhookRequest(
@@ -597,6 +586,8 @@ export async function processPaymentWebhookRequest(
   }
 
   const evt = await adapter.parseWebhookEvent(rawBody)
+  const sanitizedEvtPayload = (sanitizeAuditValue(evt.sanitizedPayload ?? {}) ??
+    {}) as NonNullable<Json>
 
   const { data: insertedEvt, error: insertErr } = await admin
     .from('payment_webhook_events')
@@ -606,7 +597,7 @@ export async function processPaymentWebhookRequest(
       event_type: evt.eventType,
       signature_verified: true,
       processing_status: 'received',
-      sanitized_payload: (evt.sanitizedPayload ?? {}) as NonNullable<Json>,
+      sanitized_payload: sanitizedEvtPayload,
     })
     .select('id')
     .single()
@@ -625,27 +616,57 @@ export async function processPaymentWebhookRequest(
     if (evt.externalPaymentReference && evt.status) {
       const { data: payRow } = await admin
         .from('payments')
-        .select('id, status, amount')
+        .select('id, status, amount, refunded_amount, currency_code, received_at')
+        .eq('provider_id', provRow.id)
         .eq('external_reference', evt.externalPaymentReference)
         .maybeSingle()
 
       if (payRow) {
-        await admin
-          .from('payments')
-          .update({
-            status: evt.status,
-            received_at: evt.status === 'succeeded' ? new Date().toISOString() : null,
-          })
-          .eq('id', payRow.id)
+        if (evt.currencyCode && evt.currencyCode !== payRow.currency_code) {
+          throw new Error(
+            `Webhook currency mismatch (${evt.currencyCode} vs ${payRow.currency_code}).`,
+          )
+        }
+        if (
+          evt.status === 'succeeded' &&
+          evt.amount !== null &&
+          Math.abs(Number(evt.amount) - Number(payRow.amount)) > 0.01
+        ) {
+          throw new Error(`Webhook amount mismatch (${evt.amount} vs ${payRow.amount}).`)
+        }
 
-        await admin.from('payment_transactions').insert({
-          payment_id: payRow.id,
-          transaction_type: evt.status === 'failed' ? 'failure' : 'settlement',
-          provider_transaction_id: evt.externalEventId,
-          amount: evt.amount ? Number(evt.amount) : Number(payRow.amount),
-          status: evt.status,
-          raw_metadata: (evt.sanitizedPayload ?? {}) as NonNullable<Json>,
-        })
+        const allowedNext = ALLOWED_WEBHOOK_STATUS_TRANSITIONS[payRow.status]
+        const canTransition = Boolean(allowedNext?.has(evt.status))
+        if (canTransition) {
+          const isRefundEvt = evt.status === 'refunded' || evt.status === 'partially_refunded'
+          const nextRefundedAmount = isRefundEvt
+            ? Math.min(
+                Number(payRow.amount),
+                evt.amount !== null ? Number(evt.amount) : Number(payRow.amount),
+              )
+            : Number(payRow.refunded_amount)
+
+          await admin
+            .from('payments')
+            .update({
+              status: evt.status,
+              received_at:
+                payRow.received_at ??
+                (evt.status === 'succeeded' ? new Date().toISOString() : null),
+              ...(isRefundEvt ? { refunded_amount: nextRefundedAmount } : {}),
+            })
+            .eq('id', payRow.id)
+
+          await admin.from('payment_transactions').insert({
+            payment_id: payRow.id,
+            transaction_type:
+              evt.status === 'failed' ? 'failure' : isRefundEvt ? 'refund' : 'settlement',
+            provider_transaction_id: evt.externalEventId,
+            amount: evt.amount ? Number(evt.amount) : Number(payRow.amount),
+            status: evt.status,
+            raw_metadata: sanitizedEvtPayload,
+          })
+        }
       }
     }
 

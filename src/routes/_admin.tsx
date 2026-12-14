@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import { AdminShell } from '@/components/blocks/admin-shell'
+import { getRequiredPermissionsForAdminPath, hasAnyPermission } from '@/lib/permissions'
 
 export const Route = createFileRoute('/_admin')({
   beforeLoad: async ({ context, location }) => {
@@ -15,6 +16,12 @@ export const Route = createFileRoute('/_admin')({
         },
       })
     }
+
+    const requiredPerms = getRequiredPermissionsForAdminPath(location.pathname)
+    if (requiredPerms && !hasAnyPermission(context.authSession.permissions, requiredPerms)) {
+      throw redirect({ to: '/unauthorized' })
+    }
+
     return { session: context.authSession }
   },
   component: AdminLayoutComponent,

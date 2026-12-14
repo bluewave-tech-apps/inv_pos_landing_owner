@@ -1,6 +1,8 @@
+import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import * as startServer from '@tanstack/react-start/server'
 import type { PermissionCode } from '@/lib/permissions'
-import { writeAuditLog } from '@/server/audit'
+import { safeWriteAuditLog, writeAuditLog } from '@/server/audit'
 import { getServerEnv } from '@/server/env'
 import type { AuthenticatedPlatformContext } from '@/server/middleware/auth'
 import {
@@ -9,6 +11,7 @@ import {
   AuthorizationError,
   ValidationError,
 } from '@/server/middleware/error'
+import { enforceAccountRateLimit } from '@/server/middleware/rate-limit.server'
 import { type BluewaveSupabaseClient, createSupabaseAdminClient } from '@/server/supabase'
 import type {
   Database,
@@ -263,6 +266,98 @@ export function requireStaffPermission(
   }
 }
 
+const RECOVERY_COOKIE_NAME = 'bw_recovery_intent'
+const RECOVERY_COOKIE_TTL_MS = 15 * 60 * 1000
+
+function getRecoverySigningSecret(): string {
+  const env = getServerEnv()
+  return env.JOB_RUNNER_SECRET ?? env.SUPABASE_SERVICE_ROLE_KEY
+}
+
+function signRecoveryPayload(authUserId: string, expMs: number): string {
+  const payload = `${authUserId}.${expMs}`
+  const sig = crypto
+    .createHmac('sha256', getRecoverySigningSecret())
+    .update(payload)
+    .digest('base64url')
+  return `${payload}.${sig}`
+}
+
+export function issueRecoveryIntentCookie(authUserId: string): string {
+  const env = getServerEnv()
+  const expMs = Date.now() + RECOVERY_COOKIE_TTL_MS
+  const token = signRecoveryPayload(authUserId, expMs)
+  try {
+    if (typeof startServer.setCookie === 'function') {
+      startServer.setCookie(RECOVERY_COOKIE_NAME, token, {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: env.NODE_ENV === 'production',
+        maxAge: Math.floor(RECOVERY_COOKIE_TTL_MS / 1000),
+      })
+    }
+  } catch {
+    // Outside active request event (unit tests)
+  }
+  return token
+}
+
+function clearRecoveryIntentCookie(): void {
+  try {
+    if (typeof startServer.setCookie === 'function') {
+      const isProd = process.env.NODE_ENV === 'production'
+      startServer.setCookie(RECOVERY_COOKIE_NAME, '', {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isProd,
+        maxAge: 0,
+      })
+    }
+  } catch {
+    // Outside active request event
+  }
+}
+
+export function verifyAndConsumeRecoveryIntentToken(
+  token: string | undefined,
+  expectedAuthUserId: string,
+): boolean {
+  if (!token) return false
+  const parts = token.split('.')
+  if (parts.length !== 3) return false
+  const [uid, expStr, providedSig] = parts
+  if (!uid || !expStr || !providedSig || uid !== expectedAuthUserId) return false
+  const expMs = Number(expStr)
+  if (!Number.isFinite(expMs) || expMs <= Date.now()) return false
+
+  const expectedToken = signRecoveryPayload(uid, expMs)
+  const expectedSig = expectedToken.split('.')[2] ?? ''
+  const a = Buffer.from(providedSig)
+  const b = Buffer.from(expectedSig)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return false
+  }
+  return true
+}
+
+function verifyAndConsumeRecoveryCookie(expectedAuthUserId: string): boolean {
+  let rawCookie: string | undefined
+  try {
+    if (typeof startServer.getCookie === 'function') {
+      rawCookie = startServer.getCookie(RECOVERY_COOKIE_NAME)
+    }
+  } catch {
+    return false
+  }
+  const ok = verifyAndConsumeRecoveryIntentToken(rawCookie, expectedAuthUserId)
+  if (ok) {
+    clearRecoveryIntentCookie()
+  }
+  return ok
+}
+
 export async function handlePlatformLogin(
   supabase: BluewaveSupabaseClient,
   email: string,
@@ -270,18 +365,30 @@ export async function handlePlatformLogin(
   meta: StaffRequestMeta = {},
 ): Promise<{ status: 'authenticated'; redirectTo: string } | { status: 'unauthorized' }> {
   const normalizedEmail = email.trim().toLowerCase()
+  await enforceAccountRateLimit('auth', normalizedEmail, meta.ipAddress ?? null)
+
   const { data, error } = await supabase.auth.signInWithPassword({
     email: normalizedEmail,
     password,
   })
 
   if (error || !data.user) {
-    throw new AuthenticationError(error?.message ?? 'Invalid email or password.')
+    await safeWriteAuditLog({
+      action: 'auth.login_failed',
+      moduleCode: 'rbac',
+      entityType: 'auth_user',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+      afterData: { email: normalizedEmail },
+    })
+    throw new AuthenticationError('Invalid email or password.')
   }
 
   const resolved = await resolveStaffRecord(data.user.id)
   if (!resolved) {
-    await writeAuditLog({
+    await supabase.auth.signOut().catch(() => {})
+    await safeWriteAuditLog({
       action: 'auth.rejected_non_staff',
       moduleCode: 'rbac',
       entityType: 'auth_user',
@@ -300,7 +407,7 @@ export async function handlePlatformLogin(
     .update({ last_login_at: new Date().toISOString() })
     .eq('id', resolved.platformUser.id)
 
-  await writeAuditLog({
+  await safeWriteAuditLog({
     actorPlatformUserId: resolved.platformUser.id,
     actorRoleCode: resolved.roles[0]?.code ?? null,
     action: 'auth.login',
@@ -324,7 +431,7 @@ export async function handlePlatformLogout(
   if (userData.user) {
     const resolved = await resolveStaffRecord(userData.user.id).catch(() => null)
     if (resolved) {
-      await writeAuditLog({
+      await safeWriteAuditLog({
         actorPlatformUserId: resolved.platformUser.id,
         actorRoleCode: resolved.roles[0]?.code ?? null,
         action: 'auth.logout',
@@ -334,9 +441,10 @@ export async function handlePlatformLogout(
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
         correlationId: meta.correlationId,
-      }).catch(() => {})
+      })
     }
   }
+  clearRecoveryIntentCookie()
   await supabase.auth.signOut()
   return { ok: true }
 }
@@ -345,8 +453,6 @@ export interface AuthCallbackInput {
   code?: string
   tokenHash?: string
   type?: 'invite' | 'recovery' | 'email' | 'magiclink'
-  accessToken?: string
-  refreshToken?: string
 }
 
 async function exchangeCallbackCredentials(
@@ -364,25 +470,19 @@ async function exchangeCallbackCredentials(
     })
     return error
   }
-  if (input.accessToken && input.refreshToken) {
-    const { error } = await supabase.auth.setSession({
-      access_token: input.accessToken,
-      refresh_token: input.refreshToken,
-    })
-    return error
-  }
-  throw new ValidationError('Missing authentication callback token.')
+  throw new ValidationError('Missing authentication callback code or verification token.')
 }
 
 export async function handleAuthCallback(
   supabase: BluewaveSupabaseClient,
   input: AuthCallbackInput,
+  meta: StaffRequestMeta = {},
 ): Promise<
   { status: 'authenticated'; staffStatus: PlatformUserStatus } | { status: 'unauthorized' }
 > {
   const authError = await exchangeCallbackCredentials(supabase, input)
   if (authError) {
-    throw new ValidationError(authError.message)
+    throw new ValidationError('Authentication link is invalid or expired.')
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser()
@@ -393,7 +493,9 @@ export async function handleAuthCallback(
   const admin = createSupabaseAdminClient()
   const { data: staffRow, error: staffError } = await admin
     .from('platform_users')
-    .select('id, status, is_active')
+    .select(
+      'id, status, is_active, email, platform_user_roles(role_id, platform_roles!inner(code, is_active))',
+    )
     .eq('auth_user_id', userData.user.id)
     .maybeSingle()
 
@@ -404,14 +506,60 @@ export async function handleAuthCallback(
     )
   }
 
+  const hasActiveRole = Array.isArray(staffRow?.platform_user_roles)
+    ? staffRow.platform_user_roles.some((mapping) => {
+        const role = Array.isArray(mapping.platform_roles)
+          ? mapping.platform_roles[0]
+          : mapping.platform_roles
+        return Boolean(role?.is_active)
+      })
+    : false
+
   if (
     !staffRow ||
     !staffRow.is_active ||
+    !hasActiveRole ||
     (staffRow.status !== 'active' && staffRow.status !== 'invited')
   ) {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut().catch(() => {})
+    await safeWriteAuditLog({
+      action: 'auth.callback_rejected',
+      moduleCode: 'rbac',
+      entityType: 'auth_user',
+      entityId: userData.user.id,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+      afterData: { email: userData.user.email ?? null },
+    })
     return { status: 'unauthorized' }
   }
+
+  await admin
+    .from('platform_users')
+    .update({ last_login_at: new Date().toISOString() })
+    .eq('id', staffRow.id)
+
+  if (
+    input.type === 'recovery' ||
+    input.type === 'invite' ||
+    staffRow.status === 'invited' ||
+    input.code
+  ) {
+    issueRecoveryIntentCookie(userData.user.id)
+  }
+
+  await safeWriteAuditLog({
+    actorPlatformUserId: staffRow.id,
+    action: 'auth.callback_authenticated',
+    moduleCode: 'rbac',
+    entityType: 'platform_user',
+    entityId: staffRow.id,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+    correlationId: meta.correlationId,
+    afterData: { type: input.type ?? 'pkce_code', status: staffRow.status },
+  })
 
   return {
     status: 'authenticated',
@@ -422,60 +570,125 @@ export async function handleAuthCallback(
 export async function handleRequestPasswordReset(
   supabase: BluewaveSupabaseClient,
   email: string,
+  meta: StaffRequestMeta = {},
 ): Promise<{ ok: true }> {
   const env = getServerEnv()
   const normalizedEmail = email.trim().toLowerCase()
+  await enforceAccountRateLimit('auth', normalizedEmail, meta.ipAddress ?? null, {
+    maxRequests: 5,
+  })
+
   const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-    redirectTo: `${env.APP_URL.replace(/\/+$/, '')}/auth/callback?next=/auth/reset-password`,
+    redirectTo: `${env.APP_URL.replace(/\/+$/, '')}/auth/callback?type=recovery&next=/auth/reset-password`,
   })
   if (error) {
-    throw new ValidationError(error.message)
+    console.error('[auth:reset_request_provider_error]', {
+      correlationId: meta.correlationId ?? null,
+      message: error.message,
+    })
   }
+  await safeWriteAuditLog({
+    action: 'auth.password_reset_requested',
+    moduleCode: 'rbac',
+    entityType: 'auth_user',
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+    correlationId: meta.correlationId,
+    afterData: { email: normalizedEmail },
+  })
   return { ok: true }
+}
+
+export interface UpdatePasswordOptions {
+  requireRecoveryIntent?: boolean
 }
 
 export async function handleUpdatePassword(
   supabase: BluewaveSupabaseClient,
   newPassword: string,
   meta: StaffRequestMeta = {},
+  options: UpdatePasswordOptions = {},
 ): Promise<{ ok: true; activated: boolean }> {
-  const { error } = await supabase.auth.updateUser({ password: newPassword })
-  if (error) {
-    throw new ValidationError(error.message)
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    throw new ValidationError('Password must be between 8 and 128 characters.')
   }
 
-  let activated = false
-  const { data: userData } = await supabase.auth.getUser()
-  if (userData.user) {
-    const admin = createSupabaseAdminClient()
-    const { data: staffRow } = await admin
-      .from('platform_users')
-      .select('id, status, is_active')
-      .eq('auth_user_id', userData.user.id)
-      .maybeSingle()
+  const { data: userData, error: userErr } = await supabase.auth.getUser()
+  if (userErr || !userData.user) {
+    throw new AuthenticationError('Valid session is required to reset password.')
+  }
 
-    if (staffRow && staffRow.is_active && staffRow.status === 'invited') {
-      const { error: activateErr } = await admin
-        .from('platform_users')
-        .update({ status: 'active' })
-        .eq('id', staffRow.id)
+  const admin = createSupabaseAdminClient()
+  const { data: staffRow } = await admin
+    .from('platform_users')
+    .select('id, status, is_active')
+    .eq('auth_user_id', userData.user.id)
+    .maybeSingle()
 
-      if (!activateErr) {
-        activated = true
-        await writeAuditLog({
-          actorPlatformUserId: staffRow.id,
-          action: 'platform_user.invite_activated',
-          moduleCode: 'rbac',
-          entityType: 'platform_user',
-          entityId: staffRow.id,
-          ipAddress: meta.ipAddress,
-          userAgent: meta.userAgent,
-          correlationId: meta.correlationId,
-          beforeData: { status: 'invited' },
-          afterData: { status: 'active' },
-        }).catch(() => {})
-      }
+  if (options.requireRecoveryIntent) {
+    if (
+      !staffRow ||
+      !staffRow.is_active ||
+      (staffRow.status !== 'active' && staffRow.status !== 'invited')
+    ) {
+      throw new AuthorizationError(
+        'Access restricted to active or invited BlueWave platform staff.',
+        'NOT_PLATFORM_STAFF',
+      )
     }
+
+    const recoveryOk = verifyAndConsumeRecoveryCookie(userData.user.id)
+    if (!recoveryOk) {
+      throw new AuthorizationError(
+        'Valid password recovery or invite verification is required.',
+        'RECOVERY_SESSION_REQUIRED',
+      )
+    }
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: newPassword })
+  if (error) {
+    throw new ValidationError('Unable to update password.')
+  }
+
+  await supabase.auth.signOut({ scope: 'others' }).catch(() => {})
+
+  let activated = false
+  if (staffRow && staffRow.is_active && staffRow.status === 'invited') {
+    const { error: activateErr } = await admin
+      .from('platform_users')
+      .update({ status: 'active' })
+      .eq('id', staffRow.id)
+
+    if (!activateErr) {
+      activated = true
+      await safeWriteAuditLog({
+        actorPlatformUserId: staffRow.id,
+        action: 'platform_user.invite_activated',
+        moduleCode: 'rbac',
+        entityType: 'platform_user',
+        entityId: staffRow.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        correlationId: meta.correlationId,
+        beforeData: { status: 'invited' },
+        afterData: { status: 'active' },
+      })
+    }
+  }
+
+  if (staffRow) {
+    await safeWriteAuditLog({
+      actorPlatformUserId: staffRow.id,
+      action: 'auth.password_reset_completed',
+      moduleCode: 'rbac',
+      entityType: 'platform_user',
+      entityId: staffRow.id,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+      afterData: { activated },
+    })
   }
 
   return { ok: true, activated }
@@ -555,6 +768,9 @@ export async function handleChangeMyPassword(
     throw new ValidationError('New password must be different from your current password.')
   }
 
+  const normalizedEmail = ctx.platformUser.email.trim().toLowerCase()
+  await enforceAccountRateLimit('auth', normalizedEmail, meta.ipAddress ?? null)
+
   // Verify current password using an ephemeral non-persisting client so active cookies are untouched
   const env = getServerEnv()
   const verifierClient = createClient<Database, 'bluewave_core'>(
@@ -582,10 +798,12 @@ export async function handleChangeMyPassword(
     password: input.newPassword,
   })
   if (updateError) {
-    throw new ValidationError(updateError.message)
+    throw new ValidationError('Unable to update password.')
   }
 
-  await writeAuditLog({
+  await supabase.auth.signOut({ scope: 'others' }).catch(() => {})
+
+  await safeWriteAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
     actorRoleCode: ctx.roles[0]?.code ?? null,
     action: 'auth.password_changed',
@@ -596,7 +814,7 @@ export async function handleChangeMyPassword(
     userAgent: meta.userAgent,
     correlationId: meta.correlationId,
     metadata: { source: 'profile_self_service' },
-  }).catch(() => {})
+  })
 
   return { ok: true }
 }

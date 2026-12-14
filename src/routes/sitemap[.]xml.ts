@@ -21,23 +21,21 @@ function escapeXml(value: string): string {
     .replaceAll("'", '&apos;')
 }
 
-function resolveBaseUrl(request: Request): string {
-  try {
-    const env = getServerEnv()
-    if (env.APP_URL) {
-      return env.APP_URL.replace(/\/+$/, '')
-    }
-  } catch {
-    // Fallback to request origin
-  }
-  return new URL(request.url).origin.replace(/\/+$/, '')
+function resolveBaseUrl(): string {
+  const env = getServerEnv()
+  return env.APP_URL.replace(/\/+$/, '')
 }
 
 export const Route = createFileRoute('/sitemap.xml')({
   server: {
     handlers: {
-      GET: async ({ request }) => {
-        const baseUrl = resolveBaseUrl(request)
+      GET: async () => {
+        let baseUrl: string
+        try {
+          baseUrl = resolveBaseUrl()
+        } catch {
+          return new Response('Configuration unavailable.', { status: 500 })
+        }
         const supabase = createSupabaseServerClient()
         const { data: products } = await supabase
           .from('v_public_products')

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
+import { sanitizePostgrestSearchTerm } from '@/lib/url-safety'
 import { writeAuditLog } from '@/server/audit'
 import {
   AppError,
@@ -154,10 +155,12 @@ export async function listRegistrationRequestsHandler(
     dbQuery = dbQuery.eq('status', query.status)
   }
   if (query.search && query.search.length > 0) {
-    const term = query.search.replaceAll(',', ' ')
-    dbQuery = dbQuery.or(
-      `company_name.ilike.%${term}%,request_code.ilike.%${term}%,email.ilike.%${term}%,contact_name.ilike.%${term}%`,
-    )
+    const term = sanitizePostgrestSearchTerm(query.search)
+    if (term.length > 0) {
+      dbQuery = dbQuery.or(
+        `company_name.ilike.%${term}%,request_code.ilike.%${term}%,email.ilike.%${term}%,contact_name.ilike.%${term}%`,
+      )
+    }
   }
 
   const from = (query.page - 1) * query.pageSize

@@ -27,6 +27,7 @@ export async function resolveServerLocale(): Promise<UiLocale> {
           path: '/',
           sameSite: 'lax',
           httpOnly: false,
+          secure: process.env.NODE_ENV === 'production',
           maxAge: LOCALE_COOKIE_MAX_AGE,
         })
       }
@@ -51,6 +52,7 @@ export function setServerLocaleCookie(locale: UiLocale): void {
     path: '/',
     sameSite: 'lax',
     httpOnly: false,
+    secure: process.env.NODE_ENV === 'production',
     maxAge: LOCALE_COOKIE_MAX_AGE,
   })
 }

@@ -97,3 +97,58 @@ export function hasAnyPermission(
 ): boolean {
   return required.some((code) => hasPermission(granted, code))
 }
+
+const ADMIN_ROUTE_PERMISSION_RULES: ReadonlyArray<{
+  match: (pathname: string) => boolean
+  anyOf: readonly PermissionCode[]
+}> = [
+  { match: (p) => p === '/admin/dashboard', anyOf: [PERMISSIONS.DASHBOARD_VIEW] },
+  { match: (p) => p === '/admin/reports', anyOf: [PERMISSIONS.REPORTS_VIEW] },
+  {
+    match: (p) => /^\/admin\/tenants\/[^/]+\/billing(?:\/|$)/.test(p),
+    anyOf: [PERMISSIONS.INVOICES_VIEW, PERMISSIONS.TENANTS_VIEW],
+  },
+  {
+    match: (p) => /^\/admin\/tenants\/[^/]+\/subscription(?:\/|$)/.test(p),
+    anyOf: [PERMISSIONS.SUBSCRIPTIONS_VIEW, PERMISSIONS.TENANTS_VIEW],
+  },
+  {
+    match: (p) => /^\/admin\/tenants\/[^/]+\/usage(?:\/|$)/.test(p),
+    anyOf: [PERMISSIONS.USAGE_VIEW, PERMISSIONS.TENANTS_VIEW],
+  },
+  { match: (p) => p === '/admin/tenants' || p.startsWith('/admin/tenants/'), anyOf: [PERMISSIONS.TENANTS_VIEW] },
+  {
+    match: (p) => p === '/admin/registrations' || p.startsWith('/admin/registrations/'),
+    anyOf: [PERMISSIONS.REGISTRATIONS_VIEW],
+  },
+  { match: (p) => p === '/admin/inquiries', anyOf: [PERMISSIONS.INQUIRIES_VIEW] },
+  { match: (p) => p === '/admin/products' || p.startsWith('/admin/products/'), anyOf: [PERMISSIONS.PRODUCTS_VIEW] },
+  { match: (p) => p === '/admin/plans' || p.startsWith('/admin/plans/') || p === '/admin/addons', anyOf: [PERMISSIONS.PLANS_VIEW] },
+  { match: (p) => p === '/admin/features', anyOf: [PERMISSIONS.FEATURES_VIEW] },
+  {
+    match: (p) => p === '/admin/subscriptions' || p.startsWith('/admin/subscriptions/'),
+    anyOf: [PERMISSIONS.SUBSCRIPTIONS_VIEW],
+  },
+  { match: (p) => p === '/admin/invoices' || p.startsWith('/admin/invoices/'), anyOf: [PERMISSIONS.INVOICES_VIEW] },
+  { match: (p) => p === '/admin/payments' || p.startsWith('/admin/payments/'), anyOf: [PERMISSIONS.PAYMENTS_VIEW] },
+  { match: (p) => p === '/admin/usage' || p.startsWith('/admin/usage/'), anyOf: [PERMISSIONS.USAGE_VIEW] },
+  { match: (p) => p === '/admin/support' || p.startsWith('/admin/support/'), anyOf: [PERMISSIONS.SUPPORT_VIEW] },
+  { match: (p) => p === '/admin/notifications', anyOf: [PERMISSIONS.NOTIFICATIONS_VIEW] },
+  { match: (p) => p === '/admin/platform-users', anyOf: [PERMISSIONS.PLATFORM_USERS_VIEW] },
+  { match: (p) => p === '/admin/roles', anyOf: [PERMISSIONS.ROLES_VIEW, PERMISSIONS.PERMISSIONS_VIEW] },
+  { match: (p) => p === '/admin/permissions', anyOf: [PERMISSIONS.PERMISSIONS_VIEW, PERMISSIONS.ROLES_VIEW] },
+  { match: (p) => p === '/admin/audit-logs', anyOf: [PERMISSIONS.AUDIT_VIEW] },
+  { match: (p) => p === '/admin/settings', anyOf: [PERMISSIONS.SETTINGS_VIEW] },
+]
+
+export function getRequiredPermissionsForAdminPath(
+  pathname: string,
+): readonly PermissionCode[] | null {
+  const normalized = pathname.replace(/\/+$/, '') || '/'
+  for (const rule of ADMIN_ROUTE_PERMISSION_RULES) {
+    if (rule.match(normalized)) {
+      return rule.anyOf
+    }
+  }
+  return null
+}

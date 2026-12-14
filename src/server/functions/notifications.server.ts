@@ -57,6 +57,7 @@ export async function listMyNotificationsHandler(ctx: StaffActionContext): Promi
   deliveryLogs: NotificationDeliveryLogDTO[]
 }> {
   requireStaffPermission(ctx, PERMISSIONS.NOTIFICATIONS_VIEW)
+  const canManage = ctx.permissions.has(PERMISSIONS.NOTIFICATIONS_MANAGE)
   const admin = createSupabaseAdminClient()
 
   const [inboxRes, tplRes, logsRes] = await Promise.all([
@@ -69,12 +70,16 @@ export async function listMyNotificationsHandler(ctx: StaffActionContext): Promi
       .is('archived_at', null)
       .order('created_at', { ascending: false })
       .limit(100),
-    admin.from('notification_templates').select('*').order('code'),
-    admin
-      .from('notification_delivery_logs')
-      .select('*')
-      .order('attempted_at', { ascending: false })
-      .limit(100),
+    canManage
+      ? admin.from('notification_templates').select('*').order('code')
+      : Promise.resolve({ data: [], error: null }),
+    canManage
+      ? admin
+          .from('notification_delivery_logs')
+          .select('*')
+          .order('attempted_at', { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [], error: null }),
   ])
 
   if (inboxRes.error) {

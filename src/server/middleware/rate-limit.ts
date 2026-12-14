@@ -11,7 +11,7 @@ export function rateLimitMiddleware(
   return createMiddleware({ type: 'function' })
     .middleware([requestContextMiddleware])
     .server(async ({ next, context }) => {
-      enforceRateLimit(bucket, context.ipAddress, overrideConfig)
+      await enforceRateLimit(bucket, context.ipAddress, overrideConfig)
 
       return next({
         context: {

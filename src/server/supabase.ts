@@ -26,12 +26,15 @@ export function createSupabaseServerClient(): BluewaveSupabaseClient {
       },
       setAll(cookiesToSet) {
         for (const { name, value, options } of cookiesToSet) {
+          // Spread @supabase/ssr defaults first so hardened attributes cannot be downgraded.
+          // Note: httpOnly remains false intentionally because useRealtimeNotifications creates a
+          // browser client for Supabase Realtime WebSockets; mitigated via strict CSP & CSRF checks.
           setCookie(name, value, {
+            ...options,
             path: '/',
             sameSite: 'lax',
-            httpOnly: true,
+            httpOnly: false,
             secure: isProd,
-            ...options,
           })
         }
       },

@@ -336,9 +336,7 @@ async function loadActiveFeaturesCatalog(admin: AdminClient): Promise<AdminFeatu
   }
 
   return (data ?? []).map((f) => {
-    const cat = Array.isArray(f.feature_categories)
-      ? f.feature_categories[0]
-      : f.feature_categories
+    const cat = Array.isArray(f.feature_categories) ? f.feature_categories[0] : f.feature_categories
     const prod = Array.isArray(f.products) ? f.products[0] : f.products
     return {
       id: f.id,
@@ -987,7 +985,9 @@ export async function updatePlanMetadataHandler(
 
   const { data: existingPlan, error: loadErr } = await admin
     .from('plans')
-    .select('id, code, name, pricing_model, status, is_public, is_featured, trial_days, display_order')
+    .select(
+      'id, code, name, pricing_model, status, is_public, is_featured, trial_days, display_order',
+    )
     .eq('id', input.planId)
     .is('deleted_at', null)
     .maybeSingle()
@@ -1295,10 +1295,7 @@ export async function createPlanVersionHandler(
       .in('status', ['trialing', 'active', 'past_due'])
 
     for (const sub of activeSubs ?? []) {
-      await admin
-        .from('subscriptions')
-        .update({ plan_version_id: createdVer.id })
-        .eq('id', sub.id)
+      await admin.from('subscriptions').update({ plan_version_id: createdVer.id }).eq('id', sub.id)
 
       const matchedPrice = validatedPrices.find(
         (pr) =>
@@ -1358,13 +1355,19 @@ export async function listPlanAddonsAdminHandler(ctx: StaffActionContext): Promi
   requireStaffPermission(ctx, PERMISSIONS.PLANS_VIEW)
   const admin = createSupabaseAdminClient()
 
-  const [addonsRes, plansRes, featData] = await Promise.all([
+  const [addonsRes, plansRes, featRes] = await Promise.all([
     admin
       .from('plan_addons')
       .select('*, plans(name), features(code), plan_addon_prices(*)')
       .order('code'),
     admin.from('plans').select('id, name').is('deleted_at', null).order('display_order'),
-    listFeaturesHandler(ctx),
+    admin
+      .from('features')
+      .select(
+        'id, code, name, value_type, default_unit, is_active, category_id, feature_categories(name), product_id, products(name)',
+      )
+      .eq('is_active', true)
+      .order('code', { ascending: true }),
   ])
 
   if (addonsRes.error) {
@@ -1373,6 +1376,29 @@ export async function listPlanAddonsAdminHandler(ctx: StaffActionContext): Promi
       code: 'ADDONS_LOAD_FAILED',
     })
   }
+  if (featRes.error) {
+    throw new AppError(`Failed to load features for add-ons: ${featRes.error.message}`, {
+      statusCode: 500,
+      code: 'ADDONS_FEATURES_LOAD_FAILED',
+    })
+  }
+
+  const features: AdminFeatureItem[] = (featRes.data ?? []).map((f) => {
+    const cat = Array.isArray(f.feature_categories) ? f.feature_categories[0] : f.feature_categories
+    const prod = Array.isArray(f.products) ? f.products[0] : f.products
+    return {
+      id: f.id,
+      code: f.code,
+      name: f.name,
+      valueType: f.value_type as AdminFeatureItem['valueType'],
+      defaultUnit: f.default_unit,
+      isActive: f.is_active,
+      categoryId: f.category_id,
+      categoryName: cat?.name ?? null,
+      productId: f.product_id,
+      productName: prod?.name ?? null,
+    }
+  })
 
   return {
     items: (addonsRes.data ?? []).map((a) => {
@@ -1399,7 +1425,7 @@ export async function listPlanAddonsAdminHandler(ctx: StaffActionContext): Promi
       }
     }),
     plans: plansRes.data ?? [],
-    features: featData.items,
+    features,
   }
 }
 

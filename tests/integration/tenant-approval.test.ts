@@ -255,7 +255,10 @@ beforeAll(async () => {
     SELECT id FROM bluewave_core.business_activities WHERE is_active = true LIMIT 1
   `
   const [product] = await sql<{ id: string }[]>`
-    SELECT id FROM bluewave_core.products WHERE status = 'published' AND is_public_visible = true LIMIT 1
+    SELECT id FROM bluewave_core.products
+    WHERE status = 'published' AND is_public_visible = true AND code NOT LIKE '__t%'
+    ORDER BY code ASC
+    LIMIT 1
   `
   seededCountryId = country!.id
   seededActivityId = activity!.id

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
+import { sanitizeInternalRedirectPath } from '@/lib/url-safety'
 import { loginPlatformUser } from '@/server/functions/auth'
 
 type LoginFormValues = {
@@ -23,7 +24,7 @@ export const Route = createFileRoute('/_auth/auth/login')({
   }),
   beforeLoad: ({ context, search }) => {
     if (context.authSession) {
-      const target = search.redirect?.startsWith('/admin') ? search.redirect : '/admin'
+      const target = sanitizeInternalRedirectPath(search.redirect, '/admin', ['/admin'])
       throw redirect({ to: target as never })
     }
   },
@@ -61,7 +62,7 @@ function AuthLoginPage() {
         return
       }
       toast.success(t('auth.login.toastSuccess'))
-      const target = search.redirect?.startsWith('/admin') ? search.redirect : '/admin'
+      const target = sanitizeInternalRedirectPath(search.redirect, '/admin', ['/admin'])
       window.location.assign(target)
     } catch (err) {
       const message = err instanceof Error ? err.message : t('auth.login.toastError')

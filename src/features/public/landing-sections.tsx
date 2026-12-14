@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { StatusBadge } from '@/components/blocks/status-badge'
+import { toSafeHttpUrl } from '@/lib/url-safety'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -619,15 +620,18 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
             </div>
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {publicCustomers.map((customer) => (
+              {publicCustomers.map((customer) => {
+                const safeLogoUrl = toSafeHttpUrl(customer.logoUrl)
+                const safeWebsiteUrl = toSafeHttpUrl(customer.publicWebsiteUrl)
+                return (
                 <div
                   key={customer.id}
                   className="surface-hairline flex items-center justify-between gap-4 rounded-xl bg-card p-5 text-start"
                 >
                   <div className="flex items-center gap-3.5">
-                    {customer.logoUrl ? (
+                    {safeLogoUrl ? (
                       <img
-                        src={customer.logoUrl}
+                        src={safeLogoUrl}
                         alt={customer.companyName}
                         className="size-10 rounded-lg border object-contain p-1"
                       />
@@ -645,9 +649,9 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                       ) : null}
                     </div>
                   </div>
-                  {customer.publicWebsiteUrl ? (
+                  {safeWebsiteUrl ? (
                     <a
-                      href={customer.publicWebsiteUrl}
+                      href={safeWebsiteUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={t('public.landing.visitWebsiteAria', {
@@ -659,7 +663,8 @@ export function LandingSections({ data }: { data: PublicLandingData }) {
                     </a>
                   ) : null}
                 </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         </motion.section>

@@ -673,14 +673,14 @@ isOneToOne: false
                   ]
                 },"notification_events": {
                   Row: {
-                    "created_at": string,"entity_id": string | null,"entity_type": string | null,"event_type": string,"id": string,"payload": NonNullable<Json>,"processed_at": string | null,"status": string
+                    "created_at": string,"dedup_key": string | null,"entity_id": string | null,"entity_type": string | null,"event_type": string,"id": string,"payload": NonNullable<Json>,"processed_at": string | null,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"entity_id"?: string | null,"entity_type"?: string | null,"event_type": string,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"status"?: string
+                    "created_at"?: string,"dedup_key"?: string | null,"entity_id"?: string | null,"entity_type"?: string | null,"event_type": string,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"status"?: string
                   }
                   Update: {
-                    "created_at"?: string,"entity_id"?: string | null,"entity_type"?: string | null,"event_type"?: string,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"status"?: string
+                    "created_at"?: string,"dedup_key"?: string | null,"entity_id"?: string | null,"entity_type"?: string | null,"event_type"?: string,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"status"?: string
                   }
                   Relationships: [
                     
@@ -1741,6 +1741,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"rate_limit_buckets": {
+                  Row: {
+                    "bucket_key": string,"expires_at": string,"hit_count": number,"updated_at": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bucket_key": string,"expires_at": string,"hit_count"?: number,"updated_at"?: string,"window_start"?: string
+                  }
+                  Update: {
+                    "bucket_key"?: string,"expires_at"?: string,"hit_count"?: number,"updated_at"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"refunds": {
                   Row: {
                     "amount": number,"created_at": string,"currency_code": string,"external_refund_id": string | null,"id": string,"invoice_id": string | null,"payment_id": string,"processed_at": string | null,"processed_by": string | null,"reason": string,"refund_number": string,"status": string,"updated_at": string
@@ -2487,14 +2501,14 @@ isOneToOne: false
                   ]
                 },"tenant_deployments": {
                   Row: {
-                    "created_at": string,"database_ref": string | null,"deployment_mode": string,"external_company_id": number | null,"id": string,"last_error": string | null,"provision_status": string,"provisioned_at": string | null,"tenant_id": string,"updated_at": string
+                    "created_at": string,"database_ref": string | null,"deployment_mode": string,"external_company_id": number | null,"id": string,"last_error": string | null,"provision_status": string,"provisioned_at": string | null,"schema_name": string | null,"tenant_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"database_ref"?: string | null,"deployment_mode"?: string,"external_company_id"?: number | null,"id"?: string,"last_error"?: string | null,"provision_status"?: string,"provisioned_at"?: string | null,"tenant_id": string,"updated_at"?: string
+                    "created_at"?: string,"database_ref"?: string | null,"deployment_mode"?: string,"external_company_id"?: number | null,"id"?: string,"last_error"?: string | null,"provision_status"?: string,"provisioned_at"?: string | null,"schema_name"?: string | null,"tenant_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"database_ref"?: string | null,"deployment_mode"?: string,"external_company_id"?: number | null,"id"?: string,"last_error"?: string | null,"provision_status"?: string,"provisioned_at"?: string | null,"tenant_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"database_ref"?: string | null,"deployment_mode"?: string,"external_company_id"?: number | null,"id"?: string,"last_error"?: string | null,"provision_status"?: string,"provisioned_at"?: string | null,"schema_name"?: string | null,"tenant_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2923,14 +2937,14 @@ isOneToOne: false
                   ]
                 },"tenant_settings": {
                   Row: {
-                    "allow_marketing_showcase": boolean,"auto_renew_enabled": boolean,"created_at": string,"invoice_email": string | null,"locale": string,"overage_policy_override": string | null,"tenant_id": string,"updated_at": string
+                    "allow_marketing_showcase": boolean,"auto_renew_enabled": boolean,"created_at": string,"expiry_warning_days": (number)[],"invoice_email": string | null,"locale": string,"notify_staff_operational_alerts": boolean,"overage_policy_override": string | null,"tenant_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allow_marketing_showcase"?: boolean,"auto_renew_enabled"?: boolean,"created_at"?: string,"invoice_email"?: string | null,"locale"?: string,"overage_policy_override"?: string | null,"tenant_id": string,"updated_at"?: string
+                    "allow_marketing_showcase"?: boolean,"auto_renew_enabled"?: boolean,"created_at"?: string,"expiry_warning_days"?: (number)[],"invoice_email"?: string | null,"locale"?: string,"notify_staff_operational_alerts"?: boolean,"overage_policy_override"?: string | null,"tenant_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "allow_marketing_showcase"?: boolean,"auto_renew_enabled"?: boolean,"created_at"?: string,"invoice_email"?: string | null,"locale"?: string,"overage_policy_override"?: string | null,"tenant_id"?: string,"updated_at"?: string
+                    "allow_marketing_showcase"?: boolean,"auto_renew_enabled"?: boolean,"created_at"?: string,"expiry_warning_days"?: (number)[],"invoice_email"?: string | null,"locale"?: string,"notify_staff_operational_alerts"?: boolean,"overage_policy_override"?: string | null,"tenant_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2974,6 +2988,38 @@ isOneToOne: false
     },{
       foreignKeyName: "tenant_status_history_tenant_id_fkey"
       columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "v_public_customers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"tenant_support_sessions": {
+                  Row: {
+                    "access_level": string,"created_at": string,"expires_at": string,"id": string,"platform_user_id": string,"reason": string,"revoked_at": string | null,"target_tenant_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "access_level"?: string,"created_at"?: string,"expires_at": string,"id"?: string,"platform_user_id": string,"reason": string,"revoked_at"?: string | null,"target_tenant_id": string
+                  }
+                  Update: {
+                    "access_level"?: string,"created_at"?: string,"expires_at"?: string,"id"?: string,"platform_user_id"?: string,"reason"?: string,"revoked_at"?: string | null,"target_tenant_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tenant_support_sessions_platform_user_id_fkey"
+      columns: ["platform_user_id"]
+isOneToOne: false
+      referencedRelation: "platform_users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tenant_support_sessions_target_tenant_id_fkey"
+      columns: ["target_tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tenant_support_sessions_target_tenant_id_fkey"
+      columns: ["target_tenant_id"]
 isOneToOne: false
       referencedRelation: "v_public_customers"
       referencedColumns: ["id"]
@@ -3076,6 +3122,32 @@ isOneToOne: false
     },{
       foreignKeyName: "tenant_usage_transactions_tenant_id_fkey"
       columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "v_public_customers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"tenant_users": {
+                  Row: {
+                    "auth_user_id": string,"created_at": string,"email": string,"external_employee_id": number | null,"id": string,"parent_tenant_id": string,"status": string,"updated_at": string,"user_type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth_user_id": string,"created_at"?: string,"email": string,"external_employee_id"?: number | null,"id"?: string,"parent_tenant_id": string,"status"?: string,"updated_at"?: string,"user_type": string
+                  }
+                  Update: {
+                    "auth_user_id"?: string,"created_at"?: string,"email"?: string,"external_employee_id"?: number | null,"id"?: string,"parent_tenant_id"?: string,"status"?: string,"updated_at"?: string,"user_type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tenant_users_parent_tenant_id_fkey"
+      columns: ["parent_tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tenant_users_parent_tenant_id_fkey"
+      columns: ["parent_tenant_id"]
 isOneToOne: false
       referencedRelation: "v_public_customers"
       referencedColumns: ["id"]
@@ -3456,9 +3528,19 @@ isOneToOne: true
             "actor_has_platform_permission":
 { Args: { "p_permission_code": string,"p_platform_user_id": string }; Returns: boolean
                            },
+"allocate_payment_to_invoice_atomic":
+{ Args: { "p_actor_platform_user_id"?: string,"p_amount": number,"p_invoice_id": string,"p_payment_id": string }; Returns: {
+              "allocation_id": string,"invoice_amount_due": number,"invoice_status": string,"payment_allocated_amount": number
+            }[]
+                           },
 "approve_tenant_registration":
 { Args: { "p_actor_platform_user_id": string,"p_deployment_mode"?: string,"p_request_id": string }; Returns: {
               "request_status": string,"tenant_code": string,"tenant_id": string,"tenant_schema_name": string,"was_already_approved": boolean
+            }[]
+                           },
+"consume_rate_limit":
+{ Args: { "p_bucket_key": string,"p_limit": number,"p_window_ms": number }; Returns: {
+              "allowed": boolean,"remaining": number,"retry_after_seconds": number
             }[]
                            },
 "current_platform_user_id":
@@ -3475,8 +3557,18 @@ isOneToOne: true
               "invoice_id": string,"invoice_number": string,"status": string,"total_amount": number,"was_already_finalized": boolean
             }[]
                            },
+"finalize_payment_refund_atomic":
+{ Args: { "p_external_refund_id"?: string,"p_refund_id": string,"p_status": string }; Returns: {
+              "payment_refunded_amount": number,"payment_status": string,"refund_id": string,"refund_status": string
+            }[]
+                           },
 "generate_tenant_schema_name":
 { Args: { "p_slug": string,"p_tenant_id": string }; Returns: string
+                           },
+"grant_usage_package_atomic":
+{ Args: { "p_currency_code": string,"p_expires_at"?: string,"p_metric_id": string,"p_package_name": string,"p_price_paid": number,"p_purchased_units": number,"p_tenant_id": string }; Returns: {
+              "package_id": string,"remaining_units": number
+            }[]
                            },
 "has_platform_permission":
 { Args: { "p_permission_code": string }; Returns: boolean
@@ -3492,14 +3584,39 @@ isOneToOne: true
               "allocation_source": string,"billable_quantity": number,"deduplicated": boolean,"event_id": string,"included_remaining": number,"overage_accrued": number,"prepaid_remaining": number,"rated_amount": number,"triggered_thresholds": (number)[]
             }[]
                            },
+"redeem_coupon_atomic":
+{ Args: { "p_coupon_id": string,"p_invoice_id"?: string,"p_subscription_id"?: string,"p_tenant_id": string }; Returns: string
+                           },
 "reject_tenant_registration":
 { Args: { "p_actor_platform_user_id": string,"p_rejection_reason": string,"p_request_id": string }; Returns: {
               "request_id": string,"request_status": string
             }[]
                            },
+"release_job_lock":
+{ Args: { "p_job_code": string }; Returns: boolean
+                           },
+"replace_role_permissions_atomic":
+{ Args: { "p_permission_ids": (string)[],"p_role_id": string }; Returns: number
+                           },
+"reserve_payment_refund_atomic":
+{ Args: { "p_actor_platform_user_id"?: string,"p_amount": number,"p_invoice_id"?: string,"p_payment_id": string,"p_reason": string,"p_refund_number": string }; Returns: {
+              "currency_code": string,"external_reference": string,"provider_code": string,"refund_id": string,"refund_number": string
+            }[]
+                           },
 "resolve_tenant_entitlements":
 { Args: { "p_tenant_id": string }; Returns: {
               "feature_code": string,"feature_id": string,"is_enabled": boolean,"is_unlimited": boolean,"limit_value": number,"override_expires_at": string,"source": string,"tier_value": string,"value_type": string
+            }[]
+                           },
+"resolve_user_tenant_context_raw":
+{ Args: { "p_auth_user_id": string,"p_email"?: string }; Returns: Json
+                           },
+"try_acquire_job_lock":
+{ Args: { "p_job_code": string }; Returns: boolean
+                           },
+"validate_tenant_schema_ready":
+{ Args: { "p_schema_name": string }; Returns: {
+              "is_ready": boolean,"missing_tables": (string)[],"schema_exists": boolean,"valid_name": boolean
             }[]
                            }
           }

@@ -172,12 +172,14 @@ export async function generateOverageInvoiceForTenant(
     })
   }
 
-  const rows = unbilled ?? []
-  if (rows.length === 0) {
+  const allRows = unbilled ?? []
+  if (allRows.length === 0) {
     return { invoiceId: null, overageCount: 0, totalAmount: 0 }
   }
 
-  const currencyCode = rows[0]!.currency_code
+  // Group by currency so single invoice never mixes multi-currency overages
+  const currencyCode = allRows[0]!.currency_code
+  const rows = allRows.filter((r) => r.currency_code === currencyCode)
   const customer = await ensureBillingCustomer(tenantId, currencyCode)
   const subtotal = Number(rows.reduce((acc, r) => acc + Number(r.total_amount), 0).toFixed(4))
 
@@ -206,8 +208,41 @@ export async function generateOverageInvoiceForTenant(
     })
   }
 
+  // Atomically claim only unbilled rows to prevent concurrent double-billing
+  const { data: claimedRows, error: claimErr } = await admin
+    .from('usage_overages')
+    .update({ billed_invoice_id: inv.id })
+    .in(
+      'id',
+      rows.map((r) => r.id),
+    )
+    .is('billed_invoice_id', null)
+    .select('id')
+
+  if (claimErr || !claimedRows || claimedRows.length === 0) {
+    await admin.from('invoices').delete().eq('id', inv.id)
+    return { invoiceId: null, overageCount: 0, totalAmount: 0 }
+  }
+
+  const claimedIds = new Set(claimedRows.map((c) => c.id))
+  const finalRows = rows.filter((r) => claimedIds.has(r.id))
+  const finalSubtotal = Number(
+    finalRows.reduce((acc, r) => acc + Number(r.total_amount), 0).toFixed(4),
+  )
+
+  if (finalRows.length !== rows.length) {
+    await admin
+      .from('invoices')
+      .update({
+        subtotal_amount: finalSubtotal,
+        total_amount: finalSubtotal,
+        amount_due: finalSubtotal,
+      })
+      .eq('id', inv.id)
+  }
+
   await admin.from('invoice_lines').insert(
-    rows.map((r) => {
+    finalRows.map((r) => {
       const m = Array.isArray(r.usage_metrics) ? r.usage_metrics[0] : r.usage_metrics
       return {
         invoice_id: inv.id,
@@ -223,24 +258,16 @@ export async function generateOverageInvoiceForTenant(
     }),
   )
 
-  await admin
-    .from('usage_overages')
-    .update({ billed_invoice_id: inv.id })
-    .in(
-      'id',
-      rows.map((r) => r.id),
-    )
-
   await admin.from('invoice_events').insert({
     invoice_id: inv.id,
     event_type: 'invoice.usage_overage_generated',
     actor_platform_user_id: actorPlatformUserId,
-    payload: { overageCount: rows.length, subtotal },
+    payload: { overageCount: finalRows.length, subtotal: finalSubtotal },
   })
 
   return {
     invoiceId: inv.id,
-    overageCount: rows.length,
-    totalAmount: subtotal,
+    overageCount: finalRows.length,
+    totalAmount: finalSubtotal,
   }
 }

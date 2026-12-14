@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
+import { sanitizeInternalRedirectPath } from '@/lib/url-safety'
 import { completeAuthCallback } from '@/server/functions/auth'
 
 type CallbackOtpType = 'invite' | 'recovery' | 'email' | 'magiclink'
@@ -21,13 +22,11 @@ function getSafeNextPath(
   resolvedType: CallbackOtpType | undefined,
   staffStatus: string,
 ): string {
-  if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
-    return nextParam
-  }
-  if (resolvedType === 'invite' || resolvedType === 'recovery' || staffStatus === 'invited') {
-    return '/auth/reset-password'
-  }
-  return '/admin'
+  const fallback =
+    resolvedType === 'invite' || resolvedType === 'recovery' || staffStatus === 'invited'
+      ? '/auth/reset-password'
+      : '/admin'
+  return sanitizeInternalRedirectPath(nextParam, fallback)
 }
 
 export const Route = createFileRoute('/_auth/auth/callback')({
@@ -62,19 +61,13 @@ function AuthCallbackPage() {
       const rawHash = window.location.hash.replace(/^#/, '')
       const hashParams = new URLSearchParams(rawHash)
 
-      const urlError =
-        search.error_description ||
-        search.error ||
-        hashParams.get('error_description') ||
-        hashParams.get('error')
+      const urlError = search.error || hashParams.get('error') || search.error_description || hashParams.get('error_description')
 
       if (urlError) {
-        setErrorMessage(urlError)
+        setErrorMessage(translate(locale, 'auth.callback.errorFallback'))
         return
       }
 
-      const accessToken = hashParams.get('access_token') || undefined
-      const refreshToken = hashParams.get('refresh_token') || undefined
       const resolvedType = search.type ?? parseOtpType(hashParams.get('type'))
 
       try {
@@ -83,8 +76,6 @@ function AuthCallbackPage() {
             code: search.code,
             tokenHash: search.token_hash,
             type: resolvedType,
-            accessToken,
-            refreshToken,
           },
         })
 

@@ -194,9 +194,14 @@ export async function listSubscriptionsHandler(
       '*, tenants(tenant_code, company_name), plans(name), plan_versions(version_number), subscription_items(unit_amount, item_type, is_active)',
     )
     .order('created_at', { ascending: false })
+    .limit(200)
 
   if (typeof rawTenantId === 'string' && rawTenantId.length > 0) {
-    query = query.eq('tenant_id', rawTenantId)
+    const tenantIdParsed = z.string().uuid().safeParse(rawTenantId)
+    if (!tenantIdParsed.success) {
+      throw new ValidationError('Invalid tenant ID filter.')
+    }
+    query = query.eq('tenant_id', tenantIdParsed.data)
   }
 
   const [subRes, tenantsRes, plansRes] = await Promise.all([
@@ -342,7 +347,9 @@ export async function getSubscriptionDetailHandler(
       .eq('plan_version_id', s.plan_version_id),
     admin
       .from('invoices')
-      .select('id, invoice_number, invoice_type, status, total_amount, currency_code, issued_at, created_at')
+      .select(
+        'id, invoice_number, invoice_type, status, total_amount, currency_code, issued_at, created_at',
+      )
       .eq('subscription_id', subId)
       .order('created_at', { ascending: false })
       .limit(10),
@@ -469,6 +476,9 @@ export async function createSubscriptionHandler(
     throw new ValidationError('Invalid subscription payload.', parsed.error.flatten())
   }
   const input = parsed.data
+  if (input.generateDraftInvoice) {
+    requireStaffPermission(ctx, PERMISSIONS.INVOICES_CREATE)
+  }
   const admin = createSupabaseAdminClient()
 
   const { data: planRow } = await admin
@@ -481,7 +491,17 @@ export async function createSubscriptionHandler(
   if (!planRow) throw new NotFoundError('Plan was not found.')
 
   let versionId = input.planVersionId
-  if (!versionId) {
+  if (versionId) {
+    const { data: explicitVer } = await admin
+      .from('plan_versions')
+      .select('id')
+      .eq('id', versionId)
+      .eq('plan_id', input.planId)
+      .maybeSingle()
+    if (!explicitVer) {
+      throw new ValidationError('Selected plan version does not belong to the chosen plan.')
+    }
+  } else {
     const { data: activeVer } = await admin
       .from('plan_versions')
       .select('id')
@@ -508,7 +528,7 @@ export async function createSubscriptionHandler(
   const requiresConfiguredPrice =
     planRow.pricing_model === 'fixed' || planRow.pricing_model === 'hybrid'
 
-  if (!priceRow && requiresConfiguredPrice && !input.startAsTrial) {
+  if (!priceRow && requiresConfiguredPrice) {
     throw new ValidationError(
       `No active price configured on "${planRow.name}" for ${input.billingIntervalCode} (${input.currencyCode}).`,
     )
@@ -660,6 +680,9 @@ export async function changeSubscriptionPlanHandler(
     throw new ValidationError('Invalid subscription plan change payload.', parsed.error.flatten())
   }
   const input = parsed.data
+  if (input.prorationBehavior === 'always_invoice' || input.generateProrationInvoice) {
+    requireStaffPermission(ctx, PERMISSIONS.INVOICES_CREATE)
+  }
   const admin = createSupabaseAdminClient()
 
   const { data: sub } = await admin
@@ -683,7 +706,17 @@ export async function changeSubscriptionPlanHandler(
   if (!targetPlanRow) throw new NotFoundError('Target plan was not found.')
 
   let targetVersionId = input.targetPlanVersionId
-  if (!targetVersionId) {
+  if (targetVersionId) {
+    const { data: explicitVer } = await admin
+      .from('plan_versions')
+      .select('id')
+      .eq('id', targetVersionId)
+      .eq('plan_id', input.targetPlanId)
+      .maybeSingle()
+    if (!explicitVer) {
+      throw new ValidationError('Selected target plan version does not belong to target plan.')
+    }
+  } else {
     const { data: activeVer } = await admin
       .from('plan_versions')
       .select('id')
@@ -906,6 +939,15 @@ export async function pauseOrResumeSubscriptionHandler(
 
   if (!sub) throw new NotFoundError('Subscription was not found.')
 
+  if (input.action === 'pause' && !['active', 'trialing', 'past_due'].includes(sub.status)) {
+    throw new ValidationError(`Cannot pause subscription from status '${sub.status}'.`)
+  }
+  if (input.action === 'resume' && sub.status !== 'paused') {
+    throw new ValidationError(
+      `Only paused subscriptions can be resumed (current status: '${sub.status}').`,
+    )
+  }
+
   const nextStatus: SubscriptionStatus = input.action === 'pause' ? 'paused' : 'active'
   await admin.from('subscriptions').update({ status: nextStatus }).eq('id', sub.id)
 
@@ -972,6 +1014,9 @@ export async function cancelSubscriptionHandler(
     .maybeSingle()
 
   if (!sub) throw new NotFoundError('Subscription was not found.')
+  if (sub.status === 'cancelled' || sub.status === 'expired') {
+    throw new ValidationError(`Subscription is already ${sub.status}.`)
+  }
 
   const nowIso = new Date().toISOString()
   const isImmediate = input.cancelMode === 'immediate'

@@ -458,14 +458,17 @@ describe('US3 internal platform auth, identity separation & RBAC enforcement (T0
       },
     )
 
+    const adminEmail = process.env.TEST_ADMIN_EMAIL ?? 'admin@bluewavetech.io'
+    const adminPassword = process.env.TEST_ADMIN_PASSWORD ?? 'BlueWaveAdmin!2026'
+
     const { data: signInData, error: signInErr } = await defaultAdminClient.auth.signInWithPassword(
       {
-        email: 'admin@bluewavetech.io',
-        password: 'BlueWaveAdmin!2026',
+        email: adminEmail,
+        password: adminPassword,
       },
     )
     expect(signInErr).toBeNull()
-    expect(signInData.user?.email).toBe('admin@bluewavetech.io')
+    expect(signInData.user?.email).toBe(adminEmail)
 
     const sessionRes = await resolveCurrentPlatformSession(defaultAdminClient)
     expect(sessionRes.authenticated).toBe(true)

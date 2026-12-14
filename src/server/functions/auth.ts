@@ -17,7 +17,10 @@ import {
 
 const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address.'),
-  password: z.string().min(6, 'Password must be at least 6 characters.'),
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters.')
+    .max(128, 'Password must be at most 128 characters.'),
 })
 
 const forgotPasswordSchema = z.object({
@@ -25,16 +28,21 @@ const forgotPasswordSchema = z.object({
 })
 
 const resetPasswordSchema = z.object({
-  password: z.string().min(8, 'Password must be at least 8 characters.'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128, 'Password must be at most 128 characters.'),
 })
 
-const authCallbackSchema = z.object({
-  code: z.string().min(1).optional(),
-  tokenHash: z.string().min(1).optional(),
-  type: z.enum(['invite', 'recovery', 'email', 'magiclink']).optional(),
-  accessToken: z.string().min(1).optional(),
-  refreshToken: z.string().min(1).optional(),
-})
+const authCallbackSchema = z
+  .object({
+    code: z.string().min(1).max(512).optional(),
+    tokenHash: z.string().min(1).max(512).optional(),
+    type: z.enum(['invite', 'recovery', 'email', 'magiclink']).optional(),
+  })
+  .refine((d) => Boolean(d.code) || (Boolean(d.tokenHash) && Boolean(d.type)), {
+    message: 'Missing authentication callback code or verification token.',
+  })
 
 const updateProfileNameSchema = z.object({
   fullName: z
@@ -46,12 +54,12 @@ const updateProfileNameSchema = z.object({
 
 const changeMyPasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Current password is required.'),
+    currentPassword: z.string().min(1, 'Current password is required.').max(128),
     newPassword: z
       .string()
       .min(8, 'New password must be at least 8 characters.')
       .max(128, 'New password must be at most 128 characters.'),
-    confirmPassword: z.string().min(1, 'Please confirm your new password.'),
+    confirmPassword: z.string().min(1, 'Please confirm your new password.').max(128),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: 'Passwords do not match.',
@@ -90,22 +98,39 @@ export const logoutPlatformUser = createServerFn({ method: 'POST' })
 export const requestPlatformPasswordReset = createServerFn({ method: 'POST' })
   .middleware([rateLimitMiddleware('auth')])
   .validator(forgotPasswordSchema)
-  .handler(async ({ data, context }) => handleRequestPasswordReset(context.supabase, data.email))
-
-export const completeAuthCallback = createServerFn({ method: 'POST' })
-  .middleware([requestContextMiddleware])
-  .validator(authCallbackSchema)
-  .handler(async ({ data, context }) => handleAuthCallback(context.supabase, data))
-
-export const completePlatformPasswordReset = createServerFn({ method: 'POST' })
-  .middleware([requestContextMiddleware])
-  .validator(resetPasswordSchema)
   .handler(async ({ data, context }) =>
-    handleUpdatePassword(context.supabase, data.password, {
+    handleRequestPasswordReset(context.supabase, data.email, {
       ipAddress: context.ipAddress,
       userAgent: context.userAgent,
       correlationId: context.correlationId,
     }),
+  )
+
+export const completeAuthCallback = createServerFn({ method: 'POST' })
+  .middleware([rateLimitMiddleware('auth')])
+  .validator(authCallbackSchema)
+  .handler(async ({ data, context }) =>
+    handleAuthCallback(context.supabase, data, {
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      correlationId: context.correlationId,
+    }),
+  )
+
+export const completePlatformPasswordReset = createServerFn({ method: 'POST' })
+  .middleware([rateLimitMiddleware('auth')])
+  .validator(resetPasswordSchema)
+  .handler(async ({ data, context }) =>
+    handleUpdatePassword(
+      context.supabase,
+      data.password,
+      {
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+        correlationId: context.correlationId,
+      },
+      { requireRecoveryIntent: true },
+    ),
   )
 
 export const updateMyProfileName = createServerFn({ method: 'POST' })

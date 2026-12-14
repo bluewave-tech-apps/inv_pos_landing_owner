@@ -5,6 +5,8 @@ import { getServerEnv } from '@/server/env'
 import { runBackgroundJobs } from '@/server/jobs/runners'
 import { toErrorResponse } from '@/server/middleware/error'
 
+const MAX_JOB_RUN_BODY_BYTES = 64 * 1024
+
 const bodySchema = z
   .object({
     jobCode: z.string().trim().min(1).default('all'),
@@ -42,9 +44,17 @@ export const Route = createFileRoute('/api/jobs/run')({
             )
           }
 
+          const contentLength = Number(request.headers.get('content-length') ?? '0')
+          if (Number.isFinite(contentLength) && contentLength > MAX_JOB_RUN_BODY_BYTES) {
+            return Response.json({ error: 'Job payload exceeds size limit.' }, { status: 413 })
+          }
+
           let raw: unknown = {}
           try {
             const text = await request.text()
+            if (Buffer.byteLength(text, 'utf8') > MAX_JOB_RUN_BODY_BYTES) {
+              return Response.json({ error: 'Job payload exceeds size limit.' }, { status: 413 })
+            }
             raw = text ? JSON.parse(text) : {}
           } catch {
             return Response.json({ error: 'Invalid JSON body.' }, { status: 400 })

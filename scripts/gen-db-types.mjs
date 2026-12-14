@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const directUrl = process.env.DIRECT_URL
@@ -11,17 +12,16 @@ if (!directUrl) {
 const outPath = path.resolve(process.cwd(), 'src/types/database.types.ts')
 fs.mkdirSync(path.dirname(outPath), { recursive: true })
 
-const cliBin = path.resolve(
-  process.cwd(),
-  process.platform === 'win32' ? 'node_modules/.bin/supabase.cmd' : 'node_modules/.bin/supabase',
-)
+const require = createRequire(import.meta.url)
+const supabasePkgPath = require.resolve('supabase/package.json')
+const supabaseEntry = path.resolve(path.dirname(supabasePkgPath), 'dist/supabase.js')
 
 const stdout = execFileSync(
-  cliBin,
-  ['gen', 'types', 'typescript', '--db-url', directUrl, '--schema', 'bluewave_core'],
+  process.execPath,
+  [supabaseEntry, 'gen', 'types', 'typescript', '--db-url', directUrl, '--schema', 'bluewave_core'],
   {
     encoding: 'utf8',
-    shell: process.platform === 'win32',
+    shell: false,
     stdio: ['ignore', 'pipe', 'pipe'],
   },
 )

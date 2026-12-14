@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
-import { writeAuditLog } from '@/server/audit'
+import { safeHttpUrlSchema } from '@/lib/url-safety'
+import { safeWriteAuditLog, writeAuditLog } from '@/server/audit'
 import { AppError, ConflictError, NotFoundError, ValidationError } from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { ProductStatus, ProductType } from '@/types/domain'
@@ -95,8 +96,8 @@ export const upsertProductSchema = z.object({
   slug: z.string().trim().min(2).max(140),
   shortDescription: z.string().trim().min(4).max(300),
   detailedDescription: z.string().trim().max(5000).optional().nullable(),
-  logoUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
-  coverImageUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
+  logoUrl: safeHttpUrlSchema.optional().nullable().or(z.literal('')),
+  coverImageUrl: safeHttpUrlSchema.optional().nullable().or(z.literal('')),
   productType: z.enum(['core_app', 'integrated_suite', 'addon_service', 'shipping_platform']),
   status: z
     .enum(['draft', 'published', 'coming_soon', 'maintenance', 'discontinued'])
@@ -104,8 +105,8 @@ export const upsertProductSchema = z.object({
   isPublicVisible: z.boolean().default(false),
   isFeatured: z.boolean().default(false),
   displayOrder: z.number().int().min(0).default(0),
-  docsUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
-  demoUrl: z.string().trim().url().optional().nullable().or(z.literal('')),
+  docsUrl: safeHttpUrlSchema.optional().nullable().or(z.literal('')),
+  demoUrl: safeHttpUrlSchema.optional().nullable().or(z.literal('')),
 })
 
 export const upsertProductModuleSchema = z.object({
@@ -124,14 +125,14 @@ export const manageProductAssetSchema = z.discriminatedUnion('kind', [
     productId: z.string().uuid(),
     title: z.string().trim().min(2).max(140),
     caption: z.string().trim().max(300).optional().nullable(),
-    imageUrl: z.string().trim().url(),
+    imageUrl: safeHttpUrlSchema,
     displayOrder: z.number().int().min(0).default(0),
   }),
   z.object({
     kind: z.literal('media'),
     productId: z.string().uuid(),
     mediaType: z.enum(['image', 'video', 'document']),
-    url: z.string().trim().url(),
+    url: safeHttpUrlSchema,
     altText: z.string().trim().max(240).optional().nullable(),
     displayOrder: z.number().int().min(0).default(0),
   }),
@@ -417,7 +418,13 @@ export async function upsertProductModuleHandler(
   }
 
   const res = input.moduleId
-    ? await admin.from('product_modules').update(row).eq('id', input.moduleId).select('id').single()
+    ? await admin
+        .from('product_modules')
+        .update(row)
+        .eq('id', input.moduleId)
+        .eq('product_id', input.productId)
+        .select('id')
+        .single()
     : await admin
         .from('product_modules')
         .upsert(row, { onConflict: 'product_id,code' })
@@ -430,6 +437,19 @@ export async function upsertProductModuleHandler(
       code: 'PRODUCT_MODULE_FAILED',
     })
   }
+
+  await safeWriteAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: input.moduleId ? 'product.module_updated' : 'product.module_upserted',
+    moduleCode: 'products',
+    entityType: 'product_module',
+    entityId: res.data.id,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: { productId: input.productId, code: input.code, name: input.name },
+  })
 
   return { moduleId: res.data.id }
 }
@@ -465,6 +485,18 @@ export async function manageProductMediaAndVersionsHandler(
         code: 'PRODUCT_SCREENSHOT_FAILED',
       })
     }
+    await safeWriteAuditLog({
+      actorPlatformUserId: ctx.platformUser.id,
+      actorRoleCode: ctx.roles[0]?.code ?? null,
+      action: 'product.screenshot_added',
+      moduleCode: 'products',
+      entityType: 'product_screenshot',
+      entityId: data.id,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      correlationId: ctx.correlationId,
+      afterData: { productId: input.productId, title: input.title },
+    })
     return { id: data.id }
   }
 
@@ -486,6 +518,18 @@ export async function manageProductMediaAndVersionsHandler(
         code: 'PRODUCT_MEDIA_FAILED',
       })
     }
+    await safeWriteAuditLog({
+      actorPlatformUserId: ctx.platformUser.id,
+      actorRoleCode: ctx.roles[0]?.code ?? null,
+      action: 'product.media_added',
+      moduleCode: 'products',
+      entityType: 'product_media',
+      entityId: data.id,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      correlationId: ctx.correlationId,
+      afterData: { productId: input.productId, mediaType: input.mediaType },
+    })
     return { id: data.id }
   }
 
@@ -516,6 +560,22 @@ export async function manageProductMediaAndVersionsHandler(
       code: 'PRODUCT_VERSION_FAILED',
     })
   }
+  await safeWriteAuditLog({
+    actorPlatformUserId: ctx.platformUser.id,
+    actorRoleCode: ctx.roles[0]?.code ?? null,
+    action: 'product.version_saved',
+    moduleCode: 'products',
+    entityType: 'product_version',
+    entityId: data.id,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+    correlationId: ctx.correlationId,
+    afterData: {
+      productId: input.productId,
+      versionTag: input.versionTag,
+      isCurrent: input.isCurrent,
+    },
+  })
   return { id: data.id }
 }
 

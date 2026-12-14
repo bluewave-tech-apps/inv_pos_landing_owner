@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { formatNumber } from '@/lib/format'
+import { toSafeHttpUrl } from '@/lib/url-safety'
 import { getPublicServicesAndAbout } from '@/server/functions/public'
 
 export const Route = createFileRoute('/_public/about')({
@@ -135,15 +136,18 @@ function AboutPage() {
             </div>
 
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {publicCustomers.map((customer) => (
+              {publicCustomers.map((customer) => {
+                const safeLogoUrl = toSafeHttpUrl(customer.logoUrl)
+                const safeWebsiteUrl = toSafeHttpUrl(customer.publicWebsiteUrl)
+                return (
                 <div
                   key={customer.id}
                   className="surface-hairline flex items-center justify-between gap-4 rounded-xl bg-card p-5"
                 >
                   <div className="flex items-center gap-3">
-                    {customer.logoUrl ? (
+                    {safeLogoUrl ? (
                       <img
-                        src={customer.logoUrl}
+                        src={safeLogoUrl}
                         alt={customer.companyName}
                         className="size-10 rounded-lg border object-contain p-1"
                       />
@@ -161,9 +165,9 @@ function AboutPage() {
                       ) : null}
                     </div>
                   </div>
-                  {customer.publicWebsiteUrl ? (
+                  {safeWebsiteUrl ? (
                     <a
-                      href={customer.publicWebsiteUrl}
+                      href={safeWebsiteUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={t('public.landing.visitWebsiteAria', {
@@ -175,7 +179,8 @@ function AboutPage() {
                     </a>
                   ) : null}
                 </div>
-              ))}
+                )
+              })}
             </div>
           </section>
         ) : null}

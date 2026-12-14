@@ -63,6 +63,10 @@ export async function getDashboardMetricsHandler(
   rawRange?: unknown,
 ): Promise<DashboardMetricsDTO> {
   requireStaffPermission(ctx, PERMISSIONS.DASHBOARD_VIEW)
+  return computeDashboardMetrics(rawRange)
+}
+
+async function computeDashboardMetrics(rawRange?: unknown): Promise<DashboardMetricsDTO> {
   const parsed = dateRangeSchema.safeParse(rawRange)
   const rangeDays = parsed.success ? (parsed.data?.rangeDays ?? 30) : 30
   const now = new Date()
@@ -77,19 +81,34 @@ export async function getDashboardMetricsHandler(
         .from('subscriptions')
         .select(
           'id, tenant_id, billing_interval_code, status, trial_end_at, cancelled_at, tenants(company_name), plans(name), subscription_items(unit_amount, quantity, is_active)',
-        ),
-      admin.from('tenants').select('id, status, created_at, deleted_at').is('deleted_at', null),
+        )
+        .limit(5000),
+      admin
+        .from('tenants')
+        .select('id, status, created_at, deleted_at')
+        .is('deleted_at', null)
+        .limit(5000),
       admin
         .from('tenant_registration_requests')
         .select('id, status')
-        .in('status', ['pending', 'under_review']),
+        .in('status', ['pending', 'under_review'])
+        .limit(5000),
       admin
         .from('invoices')
         .select('id, status, amount_due, total_amount, created_at')
-        .neq('status', 'void'),
-      admin.from('payments').select('id, status, amount, received_at, created_at'),
-      admin.from('usage_aggregations').select('overage_amount, period_start'),
-      admin.from('support_tickets').select('id, status, sla_breached'),
+        .neq('status', 'void')
+        .limit(5000),
+      admin
+        .from('payments')
+        .select('id, status, amount, received_at, created_at')
+        .gte('created_at', rangeStart.toISOString())
+        .limit(5000),
+      admin
+        .from('usage_aggregations')
+        .select('overage_amount, period_start')
+        .gte('period_start', rangeStart.toISOString())
+        .limit(5000),
+      admin.from('support_tickets').select('id, status, sla_breached').limit(5000),
     ],
   )
 
@@ -252,5 +271,5 @@ export async function getDashboardMetricsHandler(
 
 export async function getAnalyticsReportHandler(ctx: StaffActionContext, rawRange?: unknown) {
   requireStaffPermission(ctx, PERMISSIONS.REPORTS_VIEW)
-  return getDashboardMetricsHandler(ctx, rawRange)
+  return computeDashboardMetrics(rawRange)
 }

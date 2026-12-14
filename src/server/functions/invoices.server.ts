@@ -2,7 +2,8 @@ import crypto from 'node:crypto'
 import { z } from 'zod'
 import type { UiLocale } from '@/i18n/config'
 import { PERMISSIONS } from '@/lib/permissions'
-import { writeAuditLog } from '@/server/audit'
+import { sanitizeFilename } from '@/lib/url-safety'
+import { safeWriteAuditLog, writeAuditLog } from '@/server/audit'
 import { calculateInvoiceAmounts } from '@/server/billing/invoice-calculator'
 import { generateInvoicePdfBytes } from '@/server/billing/pdf-generator'
 import {
@@ -196,7 +197,7 @@ export const createDraftInvoiceSchema = z.object({
   currencyCode: z.string().trim().length(3).toUpperCase().default('USD'),
   couponCode: z.string().trim().toUpperCase().optional().nullable(),
   taxRateId: z.string().uuid().optional().nullable(),
-  lines: z.array(invoiceLineSchema).min(1),
+  lines: z.array(invoiceLineSchema).min(1).max(200),
 })
 
 export const generateSubscriptionInvoiceSchema = z.object({
@@ -205,7 +206,7 @@ export const generateSubscriptionInvoiceSchema = z.object({
   invoiceType: z.enum(['subscription', 'renewal']).default('subscription'),
   includeAddons: z.boolean().default(true),
   includeUnbilledUsage: z.boolean().default(false),
-  extraLines: z.array(invoiceLineSchema).default([]),
+  extraLines: z.array(invoiceLineSchema).max(200).default([]),
   couponCode: z.string().trim().toUpperCase().optional().nullable(),
   taxRateId: z.string().uuid().optional().nullable(),
   finalizeImmediately: z.boolean().default(false),
@@ -225,7 +226,8 @@ export const issueCreditNoteSchema = z.object({
         taxAmount: z.number().min(0).default(0),
       }),
     )
-    .min(1),
+    .min(1)
+    .max(200),
 })
 
 export async function ensureBillingCustomer(tenantId: string, currencyCode = 'USD') {
@@ -296,9 +298,14 @@ export async function listInvoicesHandler(
     .from('invoices')
     .select('*, tenants(tenant_code, company_name)')
     .order('created_at', { ascending: false })
+    .limit(200)
 
   if (typeof rawTenantId === 'string' && rawTenantId.length > 0) {
-    query = query.eq('tenant_id', rawTenantId)
+    const tenantIdParsed = z.string().uuid().safeParse(rawTenantId)
+    if (!tenantIdParsed.success) {
+      throw new ValidationError('Invalid tenant ID filter.')
+    }
+    query = query.eq('tenant_id', tenantIdParsed.data)
   }
 
   const [invRes, tenantsRes, taxRes, couponRes] = await Promise.all([
@@ -448,49 +455,58 @@ export async function getInvoiceDetailHandler(
   }
   if (!inv) throw new NotFoundError('Invoice was not found.')
 
-  const [linesRes, taxesRes, cnRes, evtRes, allocRes, profileRes, customerRes, settingsRes, subRes] =
-    await Promise.all([
-      admin.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('created_at'),
-      admin.from('invoice_taxes').select('*').eq('invoice_id', invoiceId),
-      admin
-        .from('credit_notes')
-        .select('*')
-        .eq('invoice_id', invoiceId)
-        .order('created_at', { ascending: false }),
-      admin
-        .from('invoice_events')
-        .select('*')
-        .eq('invoice_id', invoiceId)
-        .order('created_at', { ascending: false }),
-      admin
-        .from('payment_allocations')
-        .select('id, payment_id, amount, allocated_at, payments(payment_number)')
-        .eq('invoice_id', invoiceId),
-      admin
-        .from('billing_profiles')
-        .select('billing_name, billing_email, billing_address, tax_id')
-        .eq('billing_customer_id', inv.billing_customer_id)
-        .maybeSingle(),
-      admin
-        .from('billing_customers')
-        .select('tax_exempt')
-        .eq('id', inv.billing_customer_id)
-        .maybeSingle(),
-      admin
-        .from('platform_settings')
-        .select('platform_name, support_email, support_phone, default_invoice_due_days')
-        .eq('setting_key', 'default')
-        .maybeSingle(),
-      inv.subscription_id
-        ? admin
-            .from('subscriptions')
-            .select(
-              'id, plan_version_id, billing_interval_code, current_period_start, current_period_end, plans(code, name), plan_versions(version_number)',
-            )
-            .eq('id', inv.subscription_id)
-            .maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-    ])
+  const [
+    linesRes,
+    taxesRes,
+    cnRes,
+    evtRes,
+    allocRes,
+    profileRes,
+    customerRes,
+    settingsRes,
+    subRes,
+  ] = await Promise.all([
+    admin.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('created_at'),
+    admin.from('invoice_taxes').select('*').eq('invoice_id', invoiceId),
+    admin
+      .from('credit_notes')
+      .select('*')
+      .eq('invoice_id', invoiceId)
+      .order('created_at', { ascending: false }),
+    admin
+      .from('invoice_events')
+      .select('*')
+      .eq('invoice_id', invoiceId)
+      .order('created_at', { ascending: false }),
+    admin
+      .from('payment_allocations')
+      .select('id, payment_id, amount, allocated_at, payments(payment_number)')
+      .eq('invoice_id', invoiceId),
+    admin
+      .from('billing_profiles')
+      .select('billing_name, billing_email, billing_address, tax_id')
+      .eq('billing_customer_id', inv.billing_customer_id)
+      .maybeSingle(),
+    admin
+      .from('billing_customers')
+      .select('tax_exempt')
+      .eq('id', inv.billing_customer_id)
+      .maybeSingle(),
+    admin
+      .from('platform_settings')
+      .select('platform_name, support_email, support_phone, default_invoice_due_days')
+      .eq('setting_key', 'default')
+      .maybeSingle(),
+    inv.subscription_id
+      ? admin
+          .from('subscriptions')
+          .select(
+            'id, plan_version_id, billing_interval_code, current_period_start, current_period_end, plans(code, name), plan_versions(version_number)',
+          )
+          .eq('id', inv.subscription_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
 
   const tenant = Array.isArray(inv.tenants) ? inv.tenants[0] : inv.tenants
   const tenantCountry = tenant
@@ -689,14 +705,18 @@ async function resolveSubscriptionBillingData(params: {
       .eq('currency_code', sub.currency_code),
     admin
       .from('usage_overages')
-      .select('id, overage_quantity, unit_price, total_amount, currency_code, usage_metrics(code, name)')
+      .select(
+        'id, overage_quantity, unit_price, total_amount, currency_code, usage_metrics(code, name)',
+      )
       .eq('tenant_id', params.tenantId)
       .eq('currency_code', sub.currency_code)
       .is('billed_invoice_id', null)
       .gt('total_amount', 0),
     admin
       .from('invoices')
-      .select('id, invoice_number, status, total_amount, invoice_lines(line_type, period_start, period_end)')
+      .select(
+        'id, invoice_number, status, total_amount, invoice_lines(line_type, period_start, period_end)',
+      )
       .eq('tenant_id', params.tenantId)
       .eq('subscription_id', sub.id)
       .neq('status', 'void')
@@ -922,7 +942,12 @@ export async function createSubscriptionInvoiceCore(params: {
   taxRateId?: string | null
   finalizeImmediately?: boolean
   allowDuplicatePeriod?: boolean
-}): Promise<{ invoiceId: string; invoiceNumber: string | null; status: string; totalAmount: number }> {
+}): Promise<{
+  invoiceId: string
+  invoiceNumber: string | null
+  status: string
+  totalAmount: number
+}> {
   const admin = createSupabaseAdminClient()
   const billingData = await resolveSubscriptionBillingData({
     tenantId: params.tenantId,
@@ -934,10 +959,9 @@ export async function createSubscriptionInvoiceCore(params: {
   }
 
   if (billingData.existingPeriodInvoice && !params.allowDuplicatePeriod) {
-    const label = billingData.existingPeriodInvoice.invoiceNumber ?? billingData.existingPeriodInvoice.id
-    throw new ConflictError(
-      `An invoice (${label}) already exists for the current billing period.`,
-    )
+    const label =
+      billingData.existingPeriodInvoice.invoiceNumber ?? billingData.existingPeriodInvoice.id
+    throw new ConflictError(`An invoice (${label}) already exists for the current billing period.`)
   }
 
   const sub = billingData.subscription
@@ -976,12 +1000,21 @@ export async function createSubscriptionInvoiceCore(params: {
   if (params.couponCode) {
     const { data: cp } = await admin
       .from('coupons')
-      .select('id, discount_type, discount_value, redeemed_count, max_redemptions, is_active')
+      .select(
+        'id, discount_type, discount_value, redeemed_count, max_redemptions, is_active, valid_from, valid_until',
+      )
       .eq('code', params.couponCode)
       .eq('is_active', true)
       .maybeSingle()
 
     if (!cp) throw new ValidationError(`Coupon ${params.couponCode} is invalid or inactive.`)
+    const nowMs = Date.now()
+    if (cp.valid_from && Date.parse(cp.valid_from) > nowMs) {
+      throw new ValidationError(`Coupon ${params.couponCode} is not yet active.`)
+    }
+    if (cp.valid_until && Date.parse(cp.valid_until) < nowMs) {
+      throw new ValidationError(`Coupon ${params.couponCode} has expired.`)
+    }
     if (cp.max_redemptions !== null && cp.redeemed_count >= cp.max_redemptions) {
       throw new ValidationError(`Coupon ${params.couponCode} has reached maximum redemptions.`)
     }
@@ -1109,19 +1142,19 @@ export async function createSubscriptionInvoiceCore(params: {
         'id',
         billingData.unbilledOverages.map((u) => u.usageOverageId),
       )
+      .is('billed_invoice_id', null)
   }
 
   if (couponRow) {
-    await admin.from('coupon_redemptions').insert({
-      coupon_id: couponRow.id,
-      tenant_id: params.tenantId,
-      subscription_id: sub.id,
-      invoice_id: invoice.id,
+    const { error: redeemErr } = await admin.rpc('redeem_coupon_atomic', {
+      p_coupon_id: couponRow.id,
+      p_tenant_id: params.tenantId,
+      p_subscription_id: sub.id,
+      p_invoice_id: invoice.id,
     })
-    await admin
-      .from('coupons')
-      .update({ redeemed_count: couponRow.redeemed_count + 1 })
-      .eq('id', couponRow.id)
+    if (redeemErr) {
+      throw new ValidationError(redeemErr.message)
+    }
   }
 
   await admin.from('invoice_events').insert({
@@ -1175,7 +1208,12 @@ export async function createSubscriptionInvoiceCore(params: {
 export async function generateSubscriptionInvoiceHandler(
   ctx: StaffActionContext,
   rawInput: unknown,
-): Promise<{ invoiceId: string; invoiceNumber: string | null; status: string; totalAmount: number }> {
+): Promise<{
+  invoiceId: string
+  invoiceNumber: string | null
+  status: string
+  totalAmount: number
+}> {
   requireStaffPermission(ctx, PERMISSIONS.INVOICES_CREATE)
 
   const parsed = generateSubscriptionInvoiceSchema.safeParse(rawInput)
@@ -1234,6 +1272,13 @@ export async function createDraftInvoiceHandler(
       .maybeSingle()
 
     if (!cp) throw new ValidationError(`Coupon ${input.couponCode} is invalid or inactive.`)
+    const nowMs = Date.now()
+    if (cp.valid_from && Date.parse(cp.valid_from) > nowMs) {
+      throw new ValidationError(`Coupon ${input.couponCode} is not yet active.`)
+    }
+    if (cp.valid_until && Date.parse(cp.valid_until) < nowMs) {
+      throw new ValidationError(`Coupon ${input.couponCode} has expired.`)
+    }
     if (cp.max_redemptions !== null && cp.redeemed_count >= cp.max_redemptions) {
       throw new ValidationError(`Coupon ${input.couponCode} has reached maximum redemptions.`)
     }
@@ -1355,16 +1400,15 @@ export async function createDraftInvoiceHandler(
   }
 
   if (couponRow) {
-    await admin.from('coupon_redemptions').insert({
-      coupon_id: couponRow.id,
-      tenant_id: input.tenantId,
-      subscription_id: input.subscriptionId ?? null,
-      invoice_id: invoice.id,
+    const { error: redeemErr } = await admin.rpc('redeem_coupon_atomic', {
+      p_coupon_id: couponRow.id,
+      p_tenant_id: input.tenantId,
+      p_subscription_id: input.subscriptionId ?? undefined,
+      p_invoice_id: invoice.id,
     })
-    await admin
-      .from('coupons')
-      .update({ redeemed_count: couponRow.redeemed_count + 1 })
-      .eq('id', couponRow.id)
+    if (redeemErr) {
+      throw new ValidationError(redeemErr.message)
+    }
   }
 
   await admin.from('invoice_events').insert({
@@ -1479,16 +1523,25 @@ export async function voidInvoiceHandler(
     )
   }
 
-  const { error } = await admin
+  const { data: voidedRow, error } = await admin
     .from('invoices')
     .update({ status: 'void', amount_due: 0 })
     .eq('id', invoiceId)
+    .eq('amount_paid', 0)
+    .neq('status', 'void')
+    .select('id')
+    .maybeSingle()
 
   if (error) {
     throw new AppError(`Failed to void invoice: ${error.message}`, {
       statusCode: 500,
       code: 'INVOICE_VOID_FAILED',
     })
+  }
+  if (!voidedRow) {
+    throw new ValidationError(
+      'Invoice cannot be voided because it is already voided or has received payments.',
+    )
   }
 
   await admin.from('invoice_events').insert({
@@ -1530,7 +1583,7 @@ export async function issueCreditNoteHandler(
 
   const { data: inv } = await admin
     .from('invoices')
-    .select('id, tenant_id, currency_code, finalized_at, amount_due, status')
+    .select('id, tenant_id, currency_code, finalized_at, total_amount, amount_due, status')
     .eq('id', input.invoiceId)
     .maybeSingle()
 
@@ -1538,10 +1591,26 @@ export async function issueCreditNoteHandler(
   if (!inv.finalized_at) {
     throw new ValidationError('Credit notes can only be issued for finalized invoices.')
   }
+  if (inv.status === 'void' || inv.status === 'uncollectible') {
+    throw new ValidationError(`Credit notes cannot be issued for ${inv.status} invoices.`)
+  }
 
   const subtotal = input.lines.reduce((s, l) => s + l.quantity * l.unitAmount, 0)
   const tax = input.lines.reduce((s, l) => s + l.taxAmount, 0)
   const total = subtotal + tax
+
+  const { data: existingCns } = await admin
+    .from('credit_notes')
+    .select('total_amount, status')
+    .eq('invoice_id', inv.id)
+    .neq('status', 'void')
+
+  const alreadyCredited = (existingCns ?? []).reduce((s, c) => s + Number(c.total_amount), 0)
+  if (alreadyCredited + total > Number(inv.total_amount) + 0.0001) {
+    throw new ValidationError(
+      `Credit note total (${total}) exceeds remaining creditable invoice total (${Math.max(0, Number(inv.total_amount) - alreadyCredited)}).`,
+    )
+  }
   const cnNumber = `BW-CN-${new Date().getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
   const nowIso = new Date().toISOString()
 
@@ -1633,9 +1702,13 @@ export async function generateAndCacheInvoicePdf(
     )
   }
 
-  const invoiceNumber = detail.invoiceNumber ?? `DRAFT-${detail.id.slice(0, 8).toUpperCase()}`
+  const rawInvoiceNumber = detail.invoiceNumber ?? `DRAFT-${detail.id.slice(0, 8).toUpperCase()}`
+  const safeInvoiceNumber = sanitizeFilename(
+    rawInvoiceNumber,
+    `INV-${detail.id.slice(0, 8).toUpperCase()}`,
+  ).replace(/\.pdf$/i, '')
   const bytes = await generateInvoicePdfBytes({
-    invoiceNumber,
+    invoiceNumber: rawInvoiceNumber,
     invoiceType: detail.invoiceType,
     status: detail.status,
     currencyCode: detail.currencyCode,
@@ -1705,7 +1778,7 @@ export async function generateAndCacheInvoicePdf(
 
   if (detail.finalizedAt) {
     const admin = createSupabaseAdminClient()
-    const storagePath = `invoices/${detail.tenantId}/${invoiceNumber}${locale === 'ar' ? '-ar' : ''}.pdf`
+    const storagePath = `invoices/${detail.tenantId}/${safeInvoiceNumber}${locale === 'ar' ? '-ar' : ''}.pdf`
     await admin.storage
       .from('bluewave-private-docs')
       .upload(storagePath, bytes, { contentType: 'application/pdf', upsert: true })
@@ -1728,5 +1801,5 @@ export async function generateAndCacheInvoicePdf(
     }
   }
 
-  return { filename: `${invoiceNumber}.pdf`, bytes }
+  return { filename: sanitizeFilename(`${safeInvoiceNumber}.pdf`), bytes }
 }

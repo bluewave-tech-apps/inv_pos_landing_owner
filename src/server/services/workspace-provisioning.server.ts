@@ -343,10 +343,11 @@ async function runProvisionOperationalWorkspaceAdmin(
   const createdAuthUserId = authCreated.user.id
 
   // 4. Provision company, HQ branch, employee, role assignment inside <tenantSchemaName> & link tenant
+  let provisioned: WorkspaceProvisioningResult
   try {
-    const provisioned = await sql.begin(async (tx) => {
+    provisioned = await sql.begin(async (tx) => {
       // Pin transaction-local search_path so triggers & constraints inside <tenantSchemaName> resolve locally
-      await tx.unsafe(`SET LOCAL search_path = "${tenantSchemaName}", public, extensions, auth`)
+      await tx`SELECT set_config('search_path', ${`${tenantSchemaName}, public, extensions, auth`}, true)`
 
       const [bwCountry] = params.bluewaveCountryId
         ? await tx<
@@ -654,13 +655,59 @@ async function runProvisionOperationalWorkspaceAdmin(
         temporaryPassword,
       }
     })
-
-    return provisioned
   } catch (error) {
     // Compensating rollback so orphaned auth.users accounts are not left behind on DB failure
     await admin.auth.admin.deleteUser(createdAuthUserId).catch(() => {})
     throw error
   }
+
+  let env: ReturnType<typeof getServerEnv> | null = null
+  try {
+    env = getServerEnv()
+  } catch {
+    env = null
+  }
+  const resendKey = env?.RESEND_API_KEY?.trim()
+  if (resendKey && env) {
+    const redirectTo = `${env.APP_URL.replace(/\/$/, '')}/auth/callback?next=/auth/reset-password`
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+      type: 'recovery',
+      email: normalizedEmail,
+      options: { redirectTo },
+    })
+    const actionLink = linkData?.properties?.action_link
+    if (!linkError && actionLink) {
+      try {
+        const subject = `Set up your ${params.companyName} workspace`
+          .replace(/[\r\n]+/g, ' ')
+          .trim()
+        const resp = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          signal: AbortSignal.timeout(10_000),
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: 'BlueWave Control Plane <noreply@bluewave.local>',
+            to: [normalizedEmail],
+            subject,
+            text: `Welcome to BlueWave, ${firstName}.\n\nYour workspace (${params.companyName}) is ready. Complete your password setup using the link below:\n${actionLink}\n`,
+          }),
+        })
+        if (resp.ok) {
+          return {
+            ...provisioned,
+            temporaryPassword: null,
+          }
+        }
+      } catch {
+        // Fall through to returning one-time temporary password if email delivery fails
+      }
+    }
+  }
+
+  return provisioned
 }
 
 /**

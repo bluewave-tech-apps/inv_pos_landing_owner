@@ -364,11 +364,8 @@ export async function handleSubmitWorkspaceRegistration(
     }),
   ])
 
-  if (existingEmployee || existingTenant) {
-    throw new ConflictError('An account with this email already exists.')
-  }
-  if (existingRequest) {
-    throw new ConflictError('A workspace request for this email is already pending or approved.')
+  if (existingEmployee || existingTenant || existingRequest) {
+    throw new ConflictError('A workspace or request with this email is already registered.')
   }
 
   const { data: insertedReq, error: insertError } = await admin
