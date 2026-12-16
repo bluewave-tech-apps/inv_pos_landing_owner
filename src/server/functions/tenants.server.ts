@@ -12,7 +12,6 @@ import {
 } from '@/server/middleware/error'
 import {
   assertEmailAvailableForProvisioning,
-  PUBLIC_SUPER_ADMIN_ROLE_ID,
   provisionOperationalWorkspaceAdmin,
   splitContactName,
   type WorkspaceProvisioningResult,
@@ -699,7 +698,7 @@ export async function createTenantHandler(
             branchId: provisioning.branchId,
             employeeId: provisioning.employeeId,
             employeeNumber: provisioning.employeeNumber,
-            roleId: PUBLIC_SUPER_ADMIN_ROLE_ID,
+            roleId: provisioning.roleId,
           }
         : {}),
     },
@@ -899,7 +898,7 @@ export async function provisionTenantWorkspaceHandler(
         branchId: provisioning.branchId,
         employeeId: provisioning.employeeId,
         employeeNumber: provisioning.employeeNumber,
-        roleId: PUBLIC_SUPER_ADMIN_ROLE_ID,
+        roleId: provisioning.roleId,
       },
     })
   }

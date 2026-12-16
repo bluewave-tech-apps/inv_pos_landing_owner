@@ -6,7 +6,12 @@ import {
   createServerOnlyFn,
   createStart,
 } from '@tanstack/react-start'
-import { AppError, AuthorizationError, toErrorResponse } from '@/server/middleware/error'
+import {
+  AppError,
+  AuthorizationError,
+  formatSanitizedServerError,
+  toErrorResponse,
+} from '@/server/middleware/error'
 import {
   buildSecurityHeaders,
   generateCspNonce,
@@ -65,28 +70,14 @@ const serverFnErrorSanitizerMiddleware = createMiddleware({ type: 'function' }).
         throw err
       }
 
-      if (err instanceof AppError) {
-        if (!err.exposeMessage) {
-          console.error('[serverFn:error]', {
-            code: err.code,
-            statusCode: err.statusCode,
-            message: err.message,
-          })
-          throw new AppError('An unexpected server error occurred.', {
-            statusCode: err.statusCode,
-            code: err.code,
-            exposeMessage: true,
-          })
-        }
+      if (err instanceof AppError && err.exposeMessage) {
         throw err
       }
 
-      console.error('[serverFn:unhandled]', err instanceof Error ? err.message : String(err))
-      throw new AppError('An unexpected server error occurred.', {
-        statusCode: 500,
-        code: 'INTERNAL_ERROR',
-        exposeMessage: true,
-      })
+      const errorRef = crypto.randomUUID().slice(0, 8)
+      const sanitized = formatSanitizedServerError(err, errorRef)
+      console.error(sanitized.logTag, sanitized.logPayload)
+      throw sanitized.appError
     }
   },
 )

@@ -10,7 +10,7 @@ import {
   provisionTenantWorkspaceHandler,
 } from '@/server/functions/tenants.server'
 import { AuthorizationError, ConflictError } from '@/server/middleware/error'
-import { PUBLIC_SUPER_ADMIN_ROLE_ID } from '@/server/services/workspace-provisioning.server'
+import { PUBLIC_SUPER_ADMIN_ROLE_KEY } from '@/server/services/workspace-provisioning.server'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { Database } from '@/types/database.types'
 
@@ -220,13 +220,22 @@ describe('Manual tenant creation & on-demand dedicated schema provisioning', () 
     expect(companyRow?.email).toBe(orgEmail)
     expect(companyRow?.currency_code).toBe('EGP')
 
+    const [expectedSuperAdminRole] = await sql<{ id: string }[]>`
+      SELECT id::text AS id
+      FROM ${sql(res.tenantSchemaName!)}.roles
+      WHERE lower(key) = ${PUBLIC_SUPER_ADMIN_ROLE_KEY}
+      LIMIT 1
+    `
+    expect(expectedSuperAdminRole?.id).toBeTruthy()
+    expect(res.provisioning?.roleId).toBe(expectedSuperAdminRole!.id)
+
     const [roleAssign] = await sql<{ role_id: string; status: string }[]>`
       SELECT role_id, status
       FROM ${sql(res.tenantSchemaName!)}.employee_role_assignments
       WHERE employee_id = ${res.provisioning!.employeeId}::bigint
     `
     expect(roleAssign).toEqual({
-      role_id: PUBLIC_SUPER_ADMIN_ROLE_ID,
+      role_id: expectedSuperAdminRole!.id,
       status: 'ACTIVE',
     })
 
@@ -320,6 +329,85 @@ describe('Manual tenant creation & on-demand dedicated schema provisioning', () 
     expect(afterDetail.ownerEmail).toBe(overrideOwnerEmail)
     expect(afterDetail.deployment?.deploymentMode).toBe('dedicated_schema')
     expect(afterDetail.deployment?.provisionStatus).toBe('active')
+  }, 60_000)
+
+  it('provisions operational workspace when cloned schema super_admin role has a non-dev environment UUID', async () => {
+    const unique = crypto.randomBytes(3).toString('hex')
+    const orgEmail = `${PREFIX}rotorg_${unique}@example.com`
+    const ownerEmail = `${PREFIX}rotowner_${unique}@example.com`
+
+    const created = await createTenantHandler(sysAdminContext, {
+      companyName: `${PREFIX}Rotated Role UUID Co ${unique}`,
+      email: orgEmail,
+      ownerName: 'Rotated Role Owner',
+      ownerEmail,
+      deploymentMode: 'manual_pending',
+    })
+    createdTenantIds.push(created.tenantId)
+
+    // Clone schema first via RPC so <tenantSchema>.roles exists before operational workspace provisioning
+    const { data: rpcRes, error: rpcErr } = await admin.rpc('provision_tenant_schema_for_tenant', {
+      p_tenant_id: created.tenantId,
+    })
+    if (rpcErr || !rpcRes || typeof rpcRes !== 'object' || Array.isArray(rpcRes)) {
+      throw new Error(`Failed cloning schema in test setup: ${rpcErr?.message ?? 'empty'}`)
+    }
+    const schemaName = (rpcRes as Record<string, unknown>).tenant_schema_name as string
+    createdTenantSchemas.push(schemaName)
+
+    const rotatedRoleId = crypto.randomUUID()
+    await sql.begin(async (tx) => {
+      const [origRole] = await tx<{ id: string }[]>`
+        SELECT id::text AS id
+        FROM ${tx(schemaName)}.roles
+        WHERE lower(key) = ${PUBLIC_SUPER_ADMIN_ROLE_KEY}
+        LIMIT 1
+      `
+      if (!origRole) {
+        throw new Error(`Expected ${PUBLIC_SUPER_ADMIN_ROLE_KEY} role in ${schemaName}`)
+      }
+      await tx`
+        INSERT INTO ${tx(schemaName)}.roles (
+          id, name, description, is_active, is_system_protected, key, role_type, channel_priority
+        )
+        SELECT
+          ${rotatedRoleId}::uuid, name, description, is_active, is_system_protected, '__tmp_super_admin', role_type, channel_priority
+        FROM ${tx(schemaName)}.roles
+        WHERE id = ${origRole.id}::uuid
+      `
+      await tx`
+        UPDATE ${tx(schemaName)}.role_permissions
+        SET role_id = ${rotatedRoleId}::uuid
+        WHERE role_id = ${origRole.id}::uuid
+      `
+      await tx`
+        DELETE FROM ${tx(schemaName)}.roles
+        WHERE id = ${origRole.id}::uuid
+      `
+      await tx`
+        UPDATE ${tx(schemaName)}.roles
+        SET key = ${PUBLIC_SUPER_ADMIN_ROLE_KEY}
+        WHERE id = ${rotatedRoleId}::uuid
+      `
+    })
+
+    const provisioned = await provisionTenantWorkspaceHandler(sysAdminContext, {
+      tenantId: created.tenantId,
+    })
+    createdAuthUserIds.push(provisioned.provisioning.authUserId)
+
+    expect(provisioned.schemaAlreadyExisted).toBe(true)
+    expect(provisioned.provisioning.roleId).toBe(rotatedRoleId)
+
+    const [roleAssign] = await sql<{ role_id: string; status: string }[]>`
+      SELECT role_id, status
+      FROM ${sql(schemaName)}.employee_role_assignments
+      WHERE employee_id = ${provisioned.provisioning.employeeId}::bigint
+    `
+    expect(roleAssign).toEqual({
+      role_id: rotatedRoleId,
+      status: 'ACTIVE',
+    })
   }, 60_000)
 
   it('denies manual tenant creation and workspace provisioning for roles lacking required permissions', async () => {

@@ -5,7 +5,7 @@ import { getServerEnv, resolvePgSslConfig } from '@/server/env'
 import { AppError, ConflictError, ValidationError } from '@/server/middleware/error'
 import { createSupabaseAdminClient } from '@/server/supabase'
 
-export const PUBLIC_SUPER_ADMIN_ROLE_ID = '8a57074d-59cd-4eb5-a358-fa386088f4e5'
+export const PUBLIC_SUPER_ADMIN_ROLE_KEY = 'super_admin'
 export const HEAD_OFFICE_BRANCH_TYPE_CODE = 'HEAD_OFFICE'
 export const DEFAULT_ROLE_SCOPE_TYPE = 'COMPANY'
 
@@ -35,6 +35,7 @@ export interface WorkspaceProvisioningResult {
   branchId: string
   employeeId: string
   employeeNumber: string
+  roleId: string
   roleAssignmentId: string
   email: string
   temporaryPassword: string | null
@@ -238,7 +239,24 @@ async function runProvisionOperationalWorkspaceAdmin(
     })
   }
 
-  // 1. Idempotency check against existing tenant owner & operational employee in the tenant schema
+  // 1. Resolve target <tenantSchema>.roles super_admin by natural unique key
+  const [superAdminRole] = await sql<{ id: string; key: string; is_active: boolean }[]>`
+    SELECT id::text AS id, key, is_active
+    FROM ${sql(tenantSchemaName)}.roles
+    WHERE lower(key) = ${PUBLIC_SUPER_ADMIN_ROLE_KEY}
+    LIMIT 1
+  `
+  if (!superAdminRole || !superAdminRole.is_active) {
+    throw new AppError(
+      `Operational ${PUBLIC_SUPER_ADMIN_ROLE_KEY} role is missing or inactive in ${tenantSchemaName}.`,
+      {
+        statusCode: 500,
+        code: 'PUBLIC_SUPER_ADMIN_ROLE_MISSING',
+      },
+    )
+  }
+
+  // 2. Idempotency check against existing tenant owner & operational employee in the tenant schema
   const [tenant] = await sql<{ owner_auth_user_id: string | null }[]>`
     SELECT owner_auth_user_id
     FROM bluewave_core.tenants
@@ -267,7 +285,7 @@ async function runProvisionOperationalWorkspaceAdmin(
           SELECT era.id::text
           FROM ${sql(tenantSchemaName)}.employee_role_assignments era
           WHERE era.employee_id = e.id
-            AND era.role_id = ${PUBLIC_SUPER_ADMIN_ROLE_ID}::uuid
+            AND era.role_id = ${superAdminRole.id}::uuid
             AND era.status = 'ACTIVE'
           ORDER BY era.created_at ASC
           LIMIT 1
@@ -287,6 +305,7 @@ async function runProvisionOperationalWorkspaceAdmin(
         branchId: existingEmployee.primary_branch_id,
         employeeId: existingEmployee.id,
         employeeNumber: existingEmployee.employee_number,
+        roleId: superAdminRole.id,
         roleAssignmentId: existingEmployee.role_assignment_id,
         email: existingEmployee.email,
         temporaryPassword: null,
@@ -296,23 +315,6 @@ async function runProvisionOperationalWorkspaceAdmin(
 
   // Ensure email isn't already bound to a different employee record inside this tenant schema
   await assertEmailAvailableForProvisioning(normalizedEmail, tenantSchemaName)
-
-  // 2. Verify target <tenantSchema>.roles super_admin exists and is active
-  const [superAdminRole] = await sql<{ id: string; is_active: boolean }[]>`
-    SELECT id::text AS id, is_active
-    FROM ${sql(tenantSchemaName)}.roles
-    WHERE id = ${PUBLIC_SUPER_ADMIN_ROLE_ID}::uuid
-    LIMIT 1
-  `
-  if (!superAdminRole || !superAdminRole.is_active) {
-    throw new AppError(
-      `Operational super_admin role (${PUBLIC_SUPER_ADMIN_ROLE_ID}) is missing or inactive in ${tenantSchemaName}.`,
-      {
-        statusCode: 500,
-        code: 'PUBLIC_SUPER_ADMIN_ROLE_MISSING',
-      },
-    )
-  }
 
   // 3. Create Supabase Auth user with temporary password & metadata
   const temporaryPassword = generateTemporaryPassword()
@@ -638,7 +640,7 @@ async function runProvisionOperationalWorkspaceAdmin(
         VALUES (
           ${roleAssignmentId}::uuid,
           ${employee!.id},
-          ${PUBLIC_SUPER_ADMIN_ROLE_ID}::uuid,
+          ${superAdminRole.id}::uuid,
           ${DEFAULT_ROLE_SCOPE_TYPE},
           'ACTIVE',
           ${assignmentReason}
@@ -653,7 +655,10 @@ async function runProvisionOperationalWorkspaceAdmin(
 
       await tx`
         UPDATE bluewave_core.tenant_deployments
-        SET external_company_id = ${company!.id}
+        SET external_company_id = ${company!.id},
+            provision_status = 'active',
+            provisioned_at = COALESCE(provisioned_at, now()),
+            last_error = NULL
         WHERE tenant_id = ${params.tenantId}::uuid
       `
 
@@ -665,6 +670,7 @@ async function runProvisionOperationalWorkspaceAdmin(
         branchId: String(branch!.id),
         employeeId: String(employee!.id),
         employeeNumber: employee!.employee_number,
+        roleId: superAdminRole.id,
         roleAssignmentId,
         email: employee!.email,
         temporaryPassword,

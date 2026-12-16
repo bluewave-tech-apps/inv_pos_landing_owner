@@ -94,6 +94,7 @@ function TenantsDirectoryPage() {
       await router.invalidate()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.tenants.toastCreateError'))
+      await router.invalidate().catch(() => {})
     } finally {
       setSaving(false)
     }

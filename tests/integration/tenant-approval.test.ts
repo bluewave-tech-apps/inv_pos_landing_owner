@@ -13,6 +13,7 @@ import {
   togglePublicReferenceHandler,
 } from '@/server/functions/tenants.server'
 import { AuthorizationError, ValidationError } from '@/server/middleware/error'
+import { PUBLIC_SUPER_ADMIN_ROLE_KEY } from '@/server/services/workspace-provisioning.server'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { Database } from '@/types/database.types'
 
@@ -371,13 +372,22 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
       `
     expect(Number(publicEmpCount?.count)).toBe(0)
 
+    const [expectedSuperAdminRole] = await sql<{ id: string }[]>`
+        SELECT id::text AS id
+        FROM ${sql(first.tenantSchemaName)}.roles
+        WHERE lower(key) = ${PUBLIC_SUPER_ADMIN_ROLE_KEY}
+        LIMIT 1
+      `
+    expect(expectedSuperAdminRole?.id).toBeTruthy()
+    expect(first.provisioning.roleId).toBe(expectedSuperAdminRole!.id)
+
     const [roleAssignRow] = await sql<{ role_id: string; scope_type: string; status: string }[]>`
         SELECT role_id, scope_type, status
         FROM ${sql(first.tenantSchemaName)}.employee_role_assignments
         WHERE employee_id = ${first.provisioning.employeeId}::bigint
       `
     expect(roleAssignRow).toEqual({
-      role_id: '8a57074d-59cd-4eb5-a358-fa386088f4e5',
+      role_id: expectedSuperAdminRole!.id,
       scope_type: 'COMPANY',
       status: 'ACTIVE',
     })
@@ -436,12 +446,21 @@ describe('US4 registration approval idempotency & tenant lifecycle (T052)', () =
     expect(approved.tenantSchemaName).toMatch(/^tenant_[a-z0-9][a-z0-9_]*$/)
     expect(approved.provisioning.temporaryPassword).toBeTruthy()
 
+    const [expectedAppOwnerSuperAdmin] = await sql<{ id: string }[]>`
+        SELECT id::text AS id
+        FROM ${sql(approved.tenantSchemaName)}.roles
+        WHERE lower(key) = ${PUBLIC_SUPER_ADMIN_ROLE_KEY}
+        LIMIT 1
+      `
+    expect(expectedAppOwnerSuperAdmin?.id).toBeTruthy()
+    expect(approved.provisioning.roleId).toBe(expectedAppOwnerSuperAdmin!.id)
+
     const [roleAssign] = await sql<{ role_id: string }[]>`
         SELECT role_id
         FROM ${sql(approved.tenantSchemaName)}.employee_role_assignments
         WHERE id = ${approved.provisioning.roleAssignmentId}
       `
-    expect(roleAssign?.role_id).toBe('8a57074d-59cd-4eb5-a358-fa386088f4e5')
+    expect(roleAssign?.role_id).toBe(expectedAppOwnerSuperAdmin!.id)
 
     const deniedReqId = await createPendingRequest('sales_deny')
 

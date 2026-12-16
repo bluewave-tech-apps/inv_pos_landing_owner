@@ -13,6 +13,7 @@ import { sanitizeAuditValue } from '@/server/audit'
 import { EnvValidationError, resetEnvCacheForTest, validateEnv } from '@/server/env'
 import { updatePlatformSettingsSchema } from '@/server/functions/rbac.server'
 import { extractClientIp } from '@/server/middleware/request-context.server'
+import { AppError, formatSanitizedServerError } from '@/server/middleware/error'
 import {
   buildContentSecurityPolicy,
   buildSecurityHeaders,
@@ -461,5 +462,50 @@ describe('Security hardening unit regressions', () => {
     expect(sanitized.tokenValue).toBe('[REDACTED]')
     expect(sanitized.nestedSecret).toBe('[REDACTED]')
     expect(sanitized.self).toBe('[CIRCULAR]')
+  })
+
+  it('masks 500 AppError and unhandled errors with safe Code and Ref without leaking details', () => {
+    const appErr = new AppError(
+      'Operational super_admin role is missing in tenant_secret_schema.',
+      { statusCode: 500, code: 'PUBLIC_SUPER_ADMIN_ROLE_MISSING' },
+    )
+    const maskedAppErr = formatSanitizedServerError(appErr, 'ref12345')
+    expect(maskedAppErr.logTag).toBe('[serverFn:error]')
+    expect(maskedAppErr.logPayload).toEqual({
+      ref: 'ref12345',
+      code: 'PUBLIC_SUPER_ADMIN_ROLE_MISSING',
+      statusCode: 500,
+      message: 'Operational super_admin role is missing in tenant_secret_schema.',
+    })
+    expect(maskedAppErr.appError.message).toBe(
+      'An unexpected server error occurred. (Code: PUBLIC_SUPER_ADMIN_ROLE_MISSING, Ref: ref12345)',
+    )
+    expect(maskedAppErr.appError.message).not.toContain('tenant_secret_schema')
+    expect(maskedAppErr.appError.code).toBe('PUBLIC_SUPER_ADMIN_ROLE_MISSING')
+    expect(maskedAppErr.appError.exposeMessage).toBe(true)
+
+    const unhandled = new Error('password authentication failed for postgres://user:pass@db')
+    const maskedUnhandled = formatSanitizedServerError(unhandled, 'ref67890')
+    expect(maskedUnhandled.logTag).toBe('[serverFn:unhandled]')
+    expect(maskedUnhandled.logPayload).toEqual({
+      ref: 'ref67890',
+      message: 'password authentication failed for postgres://user:pass@db',
+    })
+    expect(maskedUnhandled.appError.message).toBe(
+      'An unexpected server error occurred. (Code: INTERNAL_ERROR, Ref: ref67890)',
+    )
+    expect(maskedUnhandled.appError.message).not.toContain('postgres://')
+    expect(maskedUnhandled.appError.code).toBe('INTERNAL_ERROR')
+    expect(maskedUnhandled.appError.statusCode).toBe(500)
+
+    const unsafeCodeErr = new AppError('boom', {
+      statusCode: 500,
+      code: 'bad code; DROP TABLE',
+    })
+    const maskedUnsafe = formatSanitizedServerError(unsafeCodeErr, 'ref99999')
+    expect(maskedUnsafe.appError.code).toBe('INTERNAL_ERROR')
+    expect(maskedUnsafe.appError.message).toBe(
+      'An unexpected server error occurred. (Code: INTERNAL_ERROR, Ref: ref99999)',
+    )
   })
 })

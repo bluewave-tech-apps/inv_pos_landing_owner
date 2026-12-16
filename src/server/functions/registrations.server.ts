@@ -14,7 +14,6 @@ import {
 } from '@/server/notifications/dispatcher'
 import {
   assertEmailAvailableForProvisioning,
-  PUBLIC_SUPER_ADMIN_ROLE_ID,
   provisionOperationalWorkspaceAdmin,
   splitContactName,
   type WorkspaceProvisioningResult,
@@ -506,7 +505,7 @@ export async function approveRegistrationRequestHandler(
         branchId: provisioning.branchId,
         employeeId: provisioning.employeeId,
         employeeNumber: provisioning.employeeNumber,
-        roleId: PUBLIC_SUPER_ADMIN_ROLE_ID,
+        roleId: provisioning.roleId,
       },
     })
 

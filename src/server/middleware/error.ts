@@ -113,3 +113,53 @@ export function toErrorResponse(err: unknown, correlationId?: string): Response 
     headers,
   })
 }
+
+const SAFE_ERROR_CODE_REGEX = /^[A-Z0-9_]{2,64}$/
+
+export interface SanitizedServerFnError {
+  appError: AppError
+  logTag: '[serverFn:error]' | '[serverFn:unhandled]'
+  logPayload: Record<string, unknown>
+}
+
+export function formatSanitizedServerError(
+  err: unknown,
+  errorRef: string,
+): SanitizedServerFnError {
+  if (err instanceof AppError) {
+    const safeCode = SAFE_ERROR_CODE_REGEX.test(err.code) ? err.code : 'INTERNAL_ERROR'
+    return {
+      logTag: '[serverFn:error]',
+      logPayload: {
+        ref: errorRef,
+        code: err.code,
+        statusCode: err.statusCode,
+        message: err.message,
+      },
+      appError: new AppError(
+        `An unexpected server error occurred. (Code: ${safeCode}, Ref: ${errorRef})`,
+        {
+          statusCode: err.statusCode,
+          code: safeCode,
+          exposeMessage: true,
+        },
+      ),
+    }
+  }
+
+  return {
+    logTag: '[serverFn:unhandled]',
+    logPayload: {
+      ref: errorRef,
+      message: err instanceof Error ? err.message : String(err),
+    },
+    appError: new AppError(
+      `An unexpected server error occurred. (Code: INTERNAL_ERROR, Ref: ${errorRef})`,
+      {
+        statusCode: 500,
+        code: 'INTERNAL_ERROR',
+        exposeMessage: true,
+      },
+    ),
+  }
+}
