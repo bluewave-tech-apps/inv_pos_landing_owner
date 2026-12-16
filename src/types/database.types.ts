@@ -3543,6 +3543,11 @@ isOneToOne: true
               "allowed": boolean,"remaining": number,"retry_after_seconds": number
             }[]
                            },
+"create_tenant_with_provisioning":
+{ Args: { "p_actor_platform_user_id": string,"p_company_name": string,"p_country_id"?: string,"p_default_currency_code"?: string,"p_deployment_mode"?: string,"p_email"?: string,"p_legal_name"?: string,"p_owner_email"?: string,"p_owner_name"?: string,"p_phone"?: string,"p_timezone"?: string }; Returns: {
+              "deployment_mode": string,"tenant_code": string,"tenant_id": string,"tenant_schema_name": string
+            }[]
+                           },
 "current_platform_user_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -3578,6 +3583,9 @@ isOneToOne: true
                            },
 "provision_tenant_schema":
 { Args: { "p_tenant_request_id": string }; Returns: Json
+                           },
+"provision_tenant_schema_for_tenant":
+{ Args: { "p_tenant_id": string }; Returns: Json
                            },
 "record_usage_event":
 { Args: { "p_idempotency_key": string,"p_metadata"?: Json,"p_metric_code": string,"p_occurred_at"?: string,"p_product_id"?: string,"p_quantity": number,"p_source_system"?: string,"p_tenant_id": string }; Returns: {

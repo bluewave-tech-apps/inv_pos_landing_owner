@@ -1,11 +1,22 @@
-import crypto from 'node:crypto'
-import { format } from 'date-fns'
 import { z } from 'zod'
 import { PERMISSIONS } from '@/lib/permissions'
 import { safeHttpUrlSchema, sanitizePostgrestSearchTerm } from '@/lib/url-safety'
 import { safeWriteAuditLog, writeAuditLog } from '@/server/audit'
 import { resolveTenantEntitlements } from '@/server/entitlements'
-import { AppError, ConflictError, NotFoundError, ValidationError } from '@/server/middleware/error'
+import {
+  AppError,
+  AuthorizationError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '@/server/middleware/error'
+import {
+  assertEmailAvailableForProvisioning,
+  PUBLIC_SUPER_ADMIN_ROLE_ID,
+  provisionOperationalWorkspaceAdmin,
+  splitContactName,
+  type WorkspaceProvisioningResult,
+} from '@/server/services/workspace-provisioning.server'
 import { createSupabaseAdminClient } from '@/server/supabase'
 import type { DeploymentMode, PaginatedResult, TenantStatus } from '@/types/domain'
 import { requireStaffPermission } from './auth.server'
@@ -59,6 +70,7 @@ export interface TenantDetailDTO {
   defaultCurrencyCode: string
   ownerName: string | null
   ownerEmail: string | null
+  hasProvisionedOwner: boolean
   status: TenantStatus
   isPublicReference: boolean
   publicReferenceApprovedAt: string | null
@@ -168,7 +180,13 @@ export const createTenantSchema = z.object({
   ownerEmail: z.string().trim().toLowerCase().email(),
   deploymentMode: z
     .enum(['manual_pending', 'shared_schema', 'dedicated_schema', 'dedicated_db'])
-    .default('manual_pending'),
+    .default('dedicated_schema'),
+})
+
+export const provisionTenantWorkspaceSchema = z.object({
+  tenantId: z.string().uuid(),
+  ownerName: z.string().trim().min(2).max(120).optional(),
+  ownerEmail: z.string().trim().toLowerCase().email().optional(),
 })
 
 const TENANT_DOMAIN_REGEX = /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
@@ -257,14 +275,20 @@ export const tenantComplianceRequestSchema = z.object({
   reason: z.string().trim().max(1000).optional(),
 })
 
-function buildTenantSlug(companyName: string): string {
-  const base = companyName
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, '-')
-    .replaceAll(/^-+|-+$/g, '')
-    .slice(0, 48)
-  const suffix = crypto.randomBytes(3).toString('hex')
-  return `${base || 'tenant'}-${suffix}`
+async function markDeploymentFailedBestEffort(tenantId: string, error: unknown): Promise<void> {
+  try {
+    const admin = createSupabaseAdminClient()
+    const message = error instanceof Error ? error.message : String(error)
+    await admin
+      .from('tenant_deployments')
+      .update({
+        provision_status: 'failed',
+        last_error: message.slice(0, 1000),
+      })
+      .eq('tenant_id', tenantId)
+  } catch (err) {
+    console.error('[tenants] Failed to record deployment failure:', err)
+  }
 }
 
 export async function listTenantsHandler(
@@ -451,6 +475,7 @@ export async function getTenantDetailHandler(
     defaultCurrencyCode: tRow.default_currency_code,
     ownerName: tRow.owner_name,
     ownerEmail: tRow.owner_email,
+    hasProvisionedOwner: Boolean(tRow.owner_auth_user_id),
     status: tRow.status as TenantStatus,
     isPublicReference: tRow.is_public_reference,
     publicReferenceApprovedAt: tRow.public_reference_approved_at,
@@ -561,7 +586,13 @@ export async function getTenantDetailHandler(
 export async function createTenantHandler(
   ctx: StaffActionContext,
   rawInput: unknown,
-): Promise<{ tenantId: string; tenantCode: string }> {
+): Promise<{
+  tenantId: string
+  tenantCode: string
+  tenantSchemaName: string | null
+  deploymentMode: DeploymentMode
+  provisioning: WorkspaceProvisioningResult | null
+}> {
   requireStaffPermission(ctx, PERMISSIONS.TENANTS_CREATE)
 
   const parsed = createTenantSchema.safeParse(rawInput)
@@ -571,92 +602,80 @@ export async function createTenantHandler(
   const input = parsed.data
   const admin = createSupabaseAdminClient()
 
-  const tenantCode = `BW-T-${format(new Date(), 'yyyyMMdd')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
-  const slug = buildTenantSlug(input.companyName)
+  if (input.deploymentMode === 'dedicated_schema') {
+    await assertEmailAvailableForProvisioning(input.ownerEmail)
+  }
 
-  const { data: created, error } = await admin
-    .from('tenants')
-    .insert({
-      tenant_code: tenantCode,
-      slug,
-      company_name: input.companyName,
-      legal_name: input.legalName ?? input.companyName,
-      email: input.email,
-      phone: input.phone?.trim() || null,
-      country_id: input.countryId ?? null,
-      timezone: input.timezone,
-      default_currency_code: input.defaultCurrencyCode,
-      owner_name: input.ownerName,
-      owner_email: input.ownerEmail,
-      status: 'onboarding',
-    })
-    .select('id, tenant_code')
-    .single()
+  const { data: rpcData, error: rpcError } = await admin.rpc('create_tenant_with_provisioning', {
+    p_actor_platform_user_id: ctx.platformUser.id,
+    p_company_name: input.companyName,
+    p_legal_name: input.legalName ?? input.companyName,
+    p_email: input.email,
+    p_phone: input.phone?.trim() || undefined,
+    p_country_id: input.countryId ?? undefined,
+    p_default_currency_code: input.defaultCurrencyCode,
+    p_timezone: input.timezone,
+    p_owner_name: input.ownerName,
+    p_owner_email: input.ownerEmail,
+    p_deployment_mode: input.deploymentMode,
+  })
 
-  if (error || !created) {
-    throw new AppError(`Failed to create tenant: ${error?.message ?? 'unknown'}`, {
+  if (rpcError) {
+    if (rpcError.code === '42501') {
+      throw new AuthorizationError(rpcError.message, 'PERMISSION_DENIED')
+    }
+    if (rpcError.code === '22023') {
+      throw new ValidationError(rpcError.message)
+    }
+    if (rpcError.code === '23505') {
+      throw new ConflictError(rpcError.message)
+    }
+    throw new AppError(`Failed to create tenant: ${rpcError.message}`, {
       statusCode: 500,
       code: 'TENANT_CREATE_FAILED',
     })
   }
 
-  await Promise.all([
-    admin.from('tenant_settings').insert({
-      tenant_id: created.id,
-      locale: 'en',
-      invoice_email: input.ownerEmail,
-      auto_renew_enabled: true,
-    }),
-    admin.from('tenant_contacts').insert({
-      tenant_id: created.id,
-      full_name: input.ownerName,
-      email: input.ownerEmail,
-      phone: input.phone?.trim() || null,
-      role_title: 'Primary Owner',
-      is_primary_owner: true,
-      is_billing_contact: true,
-      is_technical_contact: true,
-    }),
-    admin.from('tenant_deployments').insert({
-      tenant_id: created.id,
-      deployment_mode: input.deploymentMode,
-      provision_status: input.deploymentMode === 'shared_schema' ? 'active' : 'pending',
-      provisioned_at: input.deploymentMode === 'shared_schema' ? new Date().toISOString() : null,
-    }),
-    admin.from('tenant_onboarding_steps').insert([
-      {
-        tenant_id: created.id,
-        step_code: 'company_profile',
-        title: 'Verify company profile & tax details',
-        step_order: 1,
-      },
-      {
-        tenant_id: created.id,
-        step_code: 'products_activation',
-        title: 'Confirm enabled products & modules',
-        step_order: 2,
-      },
-      {
-        tenant_id: created.id,
-        step_code: 'billing_setup',
-        title: 'Configure subscription plan & billing contacts',
-        step_order: 3,
-      },
-      {
-        tenant_id: created.id,
-        step_code: 'workspace_launch',
-        title: 'Complete deployment & workspace handover',
-        step_order: 4,
-      },
-    ]),
-    admin.from('tenant_status_history').insert({
-      tenant_id: created.id,
-      from_status: null,
-      to_status: 'onboarding',
-      reason: 'Created manually from internal control plane.',
-      changed_by: ctx.platformUser.id,
-    }),
-  ])
+  const created = Array.isArray(rpcData) ? rpcData[0] : rpcData
+  if (!created?.tenant_id || !created?.tenant_code) {
+    throw new AppError('Tenant creation RPC returned an empty result.', {
+      statusCode: 500,
+      code: 'TENANT_CREATE_EMPTY',
+    })
+  }
+
+  let provisioning: WorkspaceProvisioningResult | null = null
+  const tenantSchemaName = created.tenant_schema_name ?? null
+
+  if (input.deploymentMode === 'dedicated_schema') {
+    if (!tenantSchemaName) {
+      throw new AppError('Dedicated schema provisioning did not return a tenant_schema_name.', {
+        statusCode: 500,
+        code: 'TENANT_SCHEMA_MISSING',
+      })
+    }
+
+    const { firstName, lastName } = splitContactName(null, null, input.ownerName)
+    try {
+      provisioning = await provisionOperationalWorkspaceAdmin({
+        tenantId: created.tenant_id,
+        tenantCode: created.tenant_code,
+        tenantSchemaName,
+        companyName: input.companyName,
+        companyEmail: input.email,
+        firstName,
+        lastName,
+        email: input.ownerEmail,
+        phone: input.phone?.trim() || null,
+        bluewaveCountryId: input.countryId ?? null,
+        defaultCurrencyCode: input.defaultCurrencyCode,
+        assignmentReason: `Provisioned super admin on manual tenant creation (${created.tenant_code})`,
+      })
+    } catch (err) {
+      await markDeploymentFailedBestEffort(created.tenant_id, err)
+      throw err
+    }
+  }
 
   await writeAuditLog({
     actorPlatformUserId: ctx.platformUser.id,
@@ -664,7 +683,7 @@ export async function createTenantHandler(
     action: 'tenant.created',
     moduleCode: 'tenants',
     entityType: 'tenant',
-    entityId: created.id,
+    entityId: created.tenant_id,
     ipAddress: ctx.ipAddress,
     userAgent: ctx.userAgent,
     correlationId: ctx.correlationId,
@@ -672,10 +691,227 @@ export async function createTenantHandler(
       tenantCode: created.tenant_code,
       companyName: input.companyName,
       deploymentMode: input.deploymentMode,
+      tenantSchemaName,
+      ...(provisioning
+        ? {
+            authUserId: provisioning.authUserId,
+            companyId: provisioning.companyId,
+            branchId: provisioning.branchId,
+            employeeId: provisioning.employeeId,
+            employeeNumber: provisioning.employeeNumber,
+            roleId: PUBLIC_SUPER_ADMIN_ROLE_ID,
+          }
+        : {}),
     },
   })
 
-  return { tenantId: created.id, tenantCode: created.tenant_code }
+  return {
+    tenantId: created.tenant_id,
+    tenantCode: created.tenant_code,
+    tenantSchemaName,
+    deploymentMode: input.deploymentMode,
+    provisioning,
+  }
+}
+
+export async function provisionTenantWorkspaceHandler(
+  ctx: StaffActionContext,
+  rawInput: unknown,
+): Promise<{
+  tenantId: string
+  tenantCode: string
+  tenantSchemaName: string
+  deploymentMode: DeploymentMode
+  schemaAlreadyExisted: boolean
+  provisioning: WorkspaceProvisioningResult
+}> {
+  requireStaffPermission(ctx, PERMISSIONS.TENANTS_UPDATE)
+
+  const parsed = provisionTenantWorkspaceSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    throw new ValidationError('Invalid workspace provisioning payload.', parsed.error.flatten())
+  }
+  const input = parsed.data
+  const admin = createSupabaseAdminClient()
+
+  const { data: tenant, error: fetchError } = await admin
+    .from('tenants')
+    .select(
+      'id, tenant_code, slug, tenant_schema_name, company_name, email, phone, country_id, default_currency_code, owner_name, owner_email, owner_auth_user_id',
+    )
+    .eq('id', input.tenantId)
+    .is('deleted_at', null)
+    .maybeSingle()
+
+  if (fetchError) {
+    throw new AppError(`Failed to load tenant for provisioning: ${fetchError.message}`, {
+      statusCode: 500,
+      code: 'TENANT_LOAD_FAILED',
+    })
+  }
+  if (!tenant) {
+    throw new NotFoundError('Tenant was not found.')
+  }
+
+  const effectiveOwnerName =
+    input.ownerName?.trim() || tenant.owner_name?.trim() || tenant.company_name.trim()
+  const effectiveOwnerEmail = (
+    input.ownerEmail?.trim() ||
+    tenant.owner_email?.trim() ||
+    tenant.email
+  )
+    .trim()
+    .toLowerCase()
+
+  if (!tenant.owner_auth_user_id) {
+    await assertEmailAvailableForProvisioning(effectiveOwnerEmail)
+  }
+
+  if (
+    effectiveOwnerName !== (tenant.owner_name ?? '') ||
+    effectiveOwnerEmail !== (tenant.owner_email ?? '').toLowerCase()
+  ) {
+    const { error: ownerUpdateError } = await admin
+      .from('tenants')
+      .update({
+        owner_name: effectiveOwnerName,
+        owner_email: effectiveOwnerEmail,
+      })
+      .eq('id', tenant.id)
+
+    if (ownerUpdateError) {
+      throw new AppError(`Failed to update tenant owner details: ${ownerUpdateError.message}`, {
+        statusCode: 500,
+        code: 'TENANT_OWNER_UPDATE_FAILED',
+      })
+    }
+
+    await admin
+      .from('tenant_contacts')
+      .update({
+        full_name: effectiveOwnerName,
+        email: effectiveOwnerEmail,
+      })
+      .eq('tenant_id', tenant.id)
+      .eq('is_primary_owner', true)
+  }
+
+  const { error: deployUpsertError } = await admin.from('tenant_deployments').upsert(
+    {
+      tenant_id: tenant.id,
+      deployment_mode: 'dedicated_schema',
+      provision_status: 'provisioning',
+      last_error: null,
+    },
+    { onConflict: 'tenant_id' },
+  )
+
+  if (deployUpsertError) {
+    throw new AppError(
+      `Failed to prepare deployment record for provisioning: ${deployUpsertError.message}`,
+      {
+        statusCode: 500,
+        code: 'TENANT_DEPLOYMENT_FAILED',
+      },
+    )
+  }
+
+  const { data: provisionData, error: provisionError } = await admin.rpc(
+    'provision_tenant_schema_for_tenant',
+    {
+      p_tenant_id: tenant.id,
+    },
+  )
+
+  if (provisionError) {
+    await markDeploymentFailedBestEffort(tenant.id, provisionError)
+    if (provisionError.code === 'P0002') {
+      throw new NotFoundError(provisionError.message)
+    }
+    if (provisionError.code === '22023') {
+      throw new ValidationError(provisionError.message)
+    }
+    if (provisionError.code === '23505') {
+      throw new ConflictError(provisionError.message)
+    }
+    throw new AppError(`Failed to provision tenant schema: ${provisionError.message}`, {
+      statusCode: 500,
+      code: 'TENANT_SCHEMA_PROVISION_FAILED',
+    })
+  }
+
+  const provisionObj =
+    provisionData && typeof provisionData === 'object' && !Array.isArray(provisionData)
+      ? (provisionData as Record<string, unknown>)
+      : null
+  const tenantSchemaName =
+    typeof provisionObj?.tenant_schema_name === 'string' ? provisionObj.tenant_schema_name : null
+
+  if (!tenantSchemaName) {
+    throw new AppError('Schema provisioner returned an empty tenant_schema_name.', {
+      statusCode: 500,
+      code: 'TENANT_SCHEMA_PROVISION_EMPTY',
+    })
+  }
+
+  const schemaAlreadyExisted = provisionObj?.status === 'already_provisioned'
+  const { firstName, lastName } = splitContactName(null, null, effectiveOwnerName)
+
+  let provisioning: WorkspaceProvisioningResult
+  try {
+    provisioning = await provisionOperationalWorkspaceAdmin({
+      tenantId: tenant.id,
+      tenantCode: tenant.tenant_code,
+      tenantSchemaName,
+      companyName: tenant.company_name,
+      companyEmail: tenant.email,
+      firstName,
+      lastName,
+      email: effectiveOwnerEmail,
+      phone: tenant.phone,
+      bluewaveCountryId: tenant.country_id,
+      defaultCurrencyCode: tenant.default_currency_code,
+      assignmentReason: `Provisioned super admin via control plane (${tenant.tenant_code})`,
+    })
+  } catch (err) {
+    await markDeploymentFailedBestEffort(tenant.id, err)
+    throw err
+  }
+
+  if (!schemaAlreadyExisted || !provisioning.alreadyProvisioned) {
+    await writeAuditLog({
+      actorPlatformUserId: ctx.platformUser.id,
+      actorRoleCode: ctx.roles[0]?.code ?? null,
+      action: 'tenant.workspace_provisioned',
+      moduleCode: 'tenants',
+      entityType: 'tenant',
+      entityId: tenant.id,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      correlationId: ctx.correlationId,
+      afterData: {
+        tenantCode: tenant.tenant_code,
+        tenantSchemaName,
+        deploymentMode: 'dedicated_schema',
+        schemaAlreadyExisted,
+        authUserId: provisioning.authUserId,
+        companyId: provisioning.companyId,
+        branchId: provisioning.branchId,
+        employeeId: provisioning.employeeId,
+        employeeNumber: provisioning.employeeNumber,
+        roleId: PUBLIC_SUPER_ADMIN_ROLE_ID,
+      },
+    })
+  }
+
+  return {
+    tenantId: tenant.id,
+    tenantCode: tenant.tenant_code,
+    tenantSchemaName,
+    deploymentMode: 'dedicated_schema',
+    schemaAlreadyExisted,
+    provisioning,
+  }
 }
 
 export async function updateTenantProfileHandler(

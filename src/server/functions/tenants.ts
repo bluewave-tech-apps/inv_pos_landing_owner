@@ -8,6 +8,7 @@ import {
   getTenantDetailHandler,
   listTenantsHandler,
   manageBusinessActivitiesHandler,
+  provisionTenantWorkspaceHandler,
   requestTenantDeletionOrExportHandler,
   togglePublicReferenceHandler,
   updateOnboardingStepHandler,
@@ -66,6 +67,11 @@ export const updateTenantDeployment = createServerFn({ method: 'POST' })
   .middleware([requirePermission(PERMISSIONS.TENANTS_UPDATE)])
   .validator((data: unknown) => data)
   .handler(async ({ data, context }) => updateTenantDeploymentHandler(context, data))
+
+export const provisionTenantWorkspace = createServerFn({ method: 'POST' })
+  .middleware([requirePermission(PERMISSIONS.TENANTS_UPDATE)])
+  .validator((data: unknown) => data)
+  .handler(async ({ data, context }) => provisionTenantWorkspaceHandler(context, data))
 
 export const togglePublicReference = createServerFn({ method: 'POST' })
   .middleware([requirePermission(PERMISSIONS.TENANTS_UPDATE)])

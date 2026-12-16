@@ -16,12 +16,15 @@ export interface ProvisionOperationalWorkspaceParams {
   tenantCode: string
   tenantSchemaName: string
   companyName: string
+  companyEmail?: string | null
   firstName: string
   lastName: string
   email: string
   phone: string | null
   bluewaveCountryId: string | null
-  requestCode: string
+  defaultCurrencyCode?: string | null
+  requestCode?: string | null
+  assignmentReason?: string | null
 }
 
 export interface WorkspaceProvisioningResult {
@@ -187,7 +190,7 @@ export async function assertEmailAvailableForProvisioning(
     `
     if (existingEmp) {
       throw new ConflictError(
-        `Cannot approve workspace request: operational employee with email ${normalizedEmail} already exists in ${validSchema}.`,
+        `Cannot provision workspace: operational employee with email ${normalizedEmail} already exists in ${validSchema}.`,
       )
     }
     return
@@ -202,7 +205,7 @@ export async function assertEmailAvailableForProvisioning(
   `
   if (existingAuth) {
     throw new ConflictError(
-      `Cannot approve workspace request: a Supabase Auth account with email ${normalizedEmail} already exists.`,
+      `Cannot provision workspace: a Supabase Auth account with email ${normalizedEmail} already exists.`,
     )
   }
 }
@@ -214,6 +217,9 @@ async function runProvisionOperationalWorkspaceAdmin(
   const sql = getOperationalSql()
   const admin = createSupabaseAdminClient()
   const normalizedEmail = params.email.trim().toLowerCase()
+  const normalizedCompanyEmail = (params.companyEmail?.trim() || normalizedEmail)
+    .toLowerCase()
+    .slice(0, 150)
   const normalizedPhone = params.phone?.trim() ? params.phone.trim().slice(0, 30) : null
   const firstName = params.firstName.trim().slice(0, 100) || 'Workspace'
   const lastName = params.lastName.trim().slice(0, 100) || firstName
@@ -434,7 +440,10 @@ async function runProvisionOperationalWorkspaceAdmin(
         })
       }
 
-      const targetCurrencyCode = bwCountry?.default_currency_code?.trim().toUpperCase() || 'USD'
+      const targetCurrencyCode =
+        params.defaultCurrencyCode?.trim().toUpperCase() ||
+        bwCountry?.default_currency_code?.trim().toUpperCase() ||
+        'USD'
       let [tenantCurrency] = await tx<{ id: number }[]>`
         SELECT id
         FROM ${tx(tenantSchemaName)}.currencies
@@ -550,7 +559,7 @@ async function runProvisionOperationalWorkspaceAdmin(
           ${params.companyName.trim().slice(0, 200)},
           ${tenantCountry.id},
           ${tenantCurrency.id},
-          ${normalizedEmail.slice(0, 150)},
+          ${normalizedCompanyEmail},
           ${normalizedPhone},
           true
         )
@@ -572,7 +581,7 @@ async function runProvisionOperationalWorkspaceAdmin(
           'HQ-01',
           ${`${params.companyName.trim().slice(0, 140)} HQ`},
           ${branchType.id},
-          ${normalizedEmail.slice(0, 150)},
+          ${normalizedCompanyEmail},
           ${normalizedPhone},
           true
         )
@@ -610,6 +619,12 @@ async function runProvisionOperationalWorkspaceAdmin(
         RETURNING id, employee_number, email
       `
 
+      const assignmentReason =
+        params.assignmentReason ??
+        (params.requestCode
+          ? `Provisioned super admin on approval of workspace request ${params.requestCode}`
+          : `Provisioned super admin via control plane (${params.tenantCode})`)
+
       const roleAssignmentId = crypto.randomUUID()
       await tx`
         INSERT INTO ${tx(tenantSchemaName)}.employee_role_assignments (
@@ -626,7 +641,7 @@ async function runProvisionOperationalWorkspaceAdmin(
           ${PUBLIC_SUPER_ADMIN_ROLE_ID}::uuid,
           ${DEFAULT_ROLE_SCOPE_TYPE},
           'ACTIVE',
-          ${`Provisioned super admin on approval of workspace request ${params.requestCode}`}
+          ${assignmentReason}
         )
       `
 

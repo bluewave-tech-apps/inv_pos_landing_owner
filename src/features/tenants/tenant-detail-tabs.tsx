@@ -1,12 +1,20 @@
 import { useRouter } from '@tanstack/react-router'
-import { CheckCircle2, Globe, Plus, Save, ShieldCheck } from 'lucide-react'
-import { useId, useState } from 'react'
+import { CheckCircle2, Database, Globe, Plus, Save, ShieldCheck } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
 import { StatusBadge } from '@/components/blocks/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,6 +32,7 @@ import { PERMISSIONS } from '@/lib/permissions'
 import {
   changeTenantStatus,
   manageBusinessActivities,
+  provisionTenantWorkspace,
   requestTenantDeletionOrExport,
   togglePublicReference,
   updateOnboardingStep,
@@ -34,6 +43,10 @@ import {
 } from '@/server/functions/tenants'
 import type { TenantDetailDTO } from '@/server/functions/tenants.server'
 import type { DeploymentMode, TenantStatus } from '@/types/domain'
+import {
+  type ProvisionedCredentialsData,
+  ProvisionedCredentialsDialog,
+} from './provisioned-credentials-dialog'
 
 const TENANT_STATUS_OPTIONS: readonly TenantStatus[] = [
   'pending',
@@ -91,6 +104,33 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
   const [publicRefOptedOut, setPublicRefOptedOut] = useState(tenant.publicReferenceOptedOut)
   const [deletionReason, setDeletionReason] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const [provisionOpen, setProvisionOpen] = useState(false)
+  const [provisionOwnerName, setProvisionOwnerName] = useState(
+    tenant.ownerName ?? tenant.companyName,
+  )
+  const [provisionOwnerEmail, setProvisionOwnerEmail] = useState(tenant.ownerEmail ?? tenant.email)
+  const [provisioningBusy, setProvisioningBusy] = useState(false)
+  const [provisionedCredentials, setProvisionedCredentials] =
+    useState<ProvisionedCredentialsData | null>(null)
+
+  useEffect(() => {
+    setDeploymentMode(tenant.deployment?.deploymentMode ?? 'dedicated_schema')
+    setProvisionStatus(tenant.deployment?.provisionStatus ?? 'pending')
+    setExternalCompanyId(
+      tenant.deployment?.externalCompanyId ? String(tenant.deployment.externalCompanyId) : '',
+    )
+    setProvisionOwnerName(tenant.ownerName ?? tenant.companyName)
+    setProvisionOwnerEmail(tenant.ownerEmail ?? tenant.email)
+  }, [
+    tenant.deployment?.deploymentMode,
+    tenant.deployment?.provisionStatus,
+    tenant.deployment?.externalCompanyId,
+    tenant.ownerName,
+    tenant.ownerEmail,
+    tenant.companyName,
+    tenant.email,
+  ])
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault()
@@ -221,6 +261,15 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
   }
 
   async function handleSaveDeployment() {
+    const trimmedExternalId = externalCompanyId.trim()
+    if (
+      trimmedExternalId.length > 0 &&
+      (!/^\d+$/.test(trimmedExternalId) || Number(trimmedExternalId) <= 0)
+    ) {
+      toast.error(t('admin.tenants.tabs.invalidExternalCompanyId'))
+      return
+    }
+
     setBusy(true)
     try {
       await updateTenantDeployment({
@@ -233,7 +282,7 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
             | 'active'
             | 'failed'
             | 'suspended',
-          externalCompanyId: externalCompanyId.trim() ? Number(externalCompanyId) : null,
+          externalCompanyId: trimmedExternalId ? Number(trimmedExternalId) : null,
         },
       })
       toast.success(t('admin.tenants.tabs.toastDeploymentSaved'))
@@ -242,6 +291,39 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
       toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastDeploymentError'))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function handleProvisionWorkspace() {
+    setProvisioningBusy(true)
+    try {
+      const result = await provisionTenantWorkspace({
+        data: {
+          tenantId: tenant.id,
+          ownerName: provisionOwnerName.trim() || undefined,
+          ownerEmail: provisionOwnerEmail.trim() || undefined,
+        },
+      })
+      setProvisionOpen(false)
+      toast.success(
+        result.schemaAlreadyExisted && result.provisioning.alreadyProvisioned
+          ? t('admin.tenants.tabs.toastAlreadyProvisioned', { schema: result.tenantSchemaName })
+          : t('admin.tenants.tabs.toastProvisioned', { schema: result.tenantSchemaName }),
+      )
+      if (result.provisioning.temporaryPassword) {
+        setProvisionedCredentials({
+          tenantCode: result.tenantCode,
+          tenantSchemaName: result.tenantSchemaName,
+          employeeNumber: result.provisioning.employeeNumber,
+          email: result.provisioning.email,
+          temporaryPassword: result.provisioning.temporaryPassword,
+        })
+      }
+      await router.invalidate()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('admin.tenants.tabs.toastProvisionError'))
+    } finally {
+      setProvisioningBusy(false)
     }
   }
 
@@ -754,16 +836,44 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
               </label>
               <Input
                 id={`${idPrefix}-external-company-id`}
+                dir="ltr"
+                inputMode="numeric"
                 value={externalCompanyId}
                 placeholder={t('admin.tenants.tabs.externalCompanyPlaceholder')}
                 disabled={!canUpdate}
                 onChange={(e) => setExternalCompanyId(e.target.value)}
               />
             </div>
+            {tenant.deployment?.lastError ? (
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <p className="font-semibold">{t('admin.tenants.tabs.deploymentLastError')}</p>
+                <p className="mt-0.5 break-words">{tenant.deployment.lastError}</p>
+              </div>
+            ) : null}
             {canUpdate ? (
-              <Button size="sm" disabled={busy} onClick={() => void handleSaveDeployment()}>
-                {t('admin.tenants.tabs.saveDeployment')}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  size="sm"
+                  disabled={busy || provisioningBusy}
+                  onClick={() => void handleSaveDeployment()}
+                >
+                  {t('admin.tenants.tabs.saveDeployment')}
+                </Button>
+                {!tenant.tenantSchemaName || !tenant.hasProvisionedOwner ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy || provisioningBusy}
+                    onClick={() => setProvisionOpen(true)}
+                  >
+                    <Database className="me-1.5 size-4" aria-hidden="true" />
+                    {tenant.tenantSchemaName
+                      ? t('admin.tenants.tabs.completeProvisioningBtn')
+                      : t('admin.tenants.tabs.provisionWorkspaceBtn')}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </CardContent>
         </Card>
@@ -852,6 +962,77 @@ export function TenantDetailTabs({ tenant }: { tenant: TenantDetailDTO }) {
           </CardContent>
         </Card>
       </TabsContent>
+
+      <Dialog open={provisionOpen} onOpenChange={setProvisionOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Database className="size-4 text-primary" aria-hidden="true" />
+              {t('admin.tenants.tabs.provisionModalTitle')}
+            </DialogTitle>
+            <DialogDescription>
+              {t('admin.tenants.tabs.provisionModalDesc', { company: tenant.companyName })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-start">
+            <div className="space-y-1">
+              <label htmlFor={`${idPrefix}-prov-owner-name`} className="text-xs font-medium">
+                {t('admin.tenants.tabs.provisionOwnerName')}
+              </label>
+              <Input
+                id={`${idPrefix}-prov-owner-name`}
+                value={provisionOwnerName}
+                disabled={provisioningBusy || tenant.hasProvisionedOwner}
+                onChange={(e) => setProvisionOwnerName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor={`${idPrefix}-prov-owner-email`} className="text-xs font-medium">
+                {t('admin.tenants.tabs.provisionOwnerEmail')}
+              </label>
+              <Input
+                id={`${idPrefix}-prov-owner-email`}
+                type="email"
+                dir="ltr"
+                value={provisionOwnerEmail}
+                disabled={provisioningBusy || tenant.hasProvisionedOwner}
+                onChange={(e) => setProvisionOwnerEmail(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t('admin.tenants.tabs.provisionOwnerEmailHint')}
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={provisioningBusy}
+              onClick={() => setProvisionOpen(false)}
+            >
+              {t('common.actions.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                provisioningBusy ||
+                provisionOwnerName.trim().length < 2 ||
+                !provisionOwnerEmail.trim().includes('@')
+              }
+              onClick={() => void handleProvisionWorkspace()}
+            >
+              {provisioningBusy
+                ? t('admin.tenants.tabs.provisioningWorkspace')
+                : t('admin.tenants.tabs.confirmProvision')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ProvisionedCredentialsDialog
+        credentials={provisionedCredentials}
+        onClose={() => setProvisionedCredentials(null)}
+      />
     </Tabs>
   )
 }

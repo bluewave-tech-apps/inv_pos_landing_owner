@@ -17,6 +17,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  type ProvisionedCredentialsData,
+  ProvisionedCredentialsDialog,
+} from '@/features/tenants/provisioned-credentials-dialog'
 import { DEFAULT_LOCALE, translate, useI18n } from '@/i18n'
 import { formatDate } from '@/lib/format'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -47,8 +51,10 @@ function TenantsDirectoryPage() {
   const [email, setEmail] = useState('')
   const [ownerName, setOwnerName] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
-  const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>('manual_pending')
+  const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>('dedicated_schema')
   const [saving, setSaving] = useState(false)
+  const [provisionedCredentials, setProvisionedCredentials] =
+    useState<ProvisionedCredentialsData | null>(null)
 
   async function handleCreateTenant() {
     setSaving(true)
@@ -62,12 +68,29 @@ function TenantsDirectoryPage() {
           deploymentMode,
         },
       })
-      toast.success(t('admin.tenants.toastCreated', { code: created.tenantCode }))
+      toast.success(
+        created.tenantSchemaName
+          ? t('admin.tenants.toastCreatedProvisioned', {
+              code: created.tenantCode,
+              schema: created.tenantSchemaName,
+            })
+          : t('admin.tenants.toastCreated', { code: created.tenantCode }),
+      )
       setCreateOpen(false)
       setCompanyName('')
       setEmail('')
       setOwnerName('')
       setOwnerEmail('')
+      setDeploymentMode('dedicated_schema')
+      if (created.provisioning?.temporaryPassword && created.tenantSchemaName) {
+        setProvisionedCredentials({
+          tenantCode: created.tenantCode,
+          tenantSchemaName: created.tenantSchemaName,
+          employeeNumber: created.provisioning.employeeNumber,
+          email: created.provisioning.email,
+          temporaryPassword: created.provisioning.temporaryPassword,
+        })
+      }
       await router.invalidate()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.tenants.toastCreateError'))
@@ -240,6 +263,11 @@ function TenantsDirectoryPage() {
                 <option value="shared_schema">shared_schema</option>
                 <option value="dedicated_db">dedicated_db</option>
               </select>
+              {deploymentMode === 'dedicated_schema' ? (
+                <p className="rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2 text-xs text-muted-foreground">
+                  {t('admin.tenants.dedicatedSchemaHint')}
+                </p>
+              ) : null}
             </div>
           </div>
           <DialogFooter>
@@ -247,11 +275,20 @@ function TenantsDirectoryPage() {
               {t('common.actions.cancel')}
             </Button>
             <Button disabled={saving} onClick={() => void handleCreateTenant()}>
-              {saving ? t('common.actions.creating') : t('admin.tenants.createBtn')}
+              {saving
+                ? deploymentMode === 'dedicated_schema'
+                  ? t('admin.registrations.provisioning')
+                  : t('common.actions.creating')
+                : t('admin.tenants.createBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ProvisionedCredentialsDialog
+        credentials={provisionedCredentials}
+        onClose={() => setProvisionedCredentials(null)}
+      />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, CheckCircle2, Clock, Copy, KeyRound, ShieldAlert, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, ShieldAlert, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useStaffPermission } from '@/components/blocks/admin-shell'
@@ -16,6 +16,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  type ProvisionedCredentialsData,
+  ProvisionedCredentialsDialog,
+} from '@/features/tenants/provisioned-credentials-dialog'
 import {
   DEFAULT_LOCALE,
   translate,
@@ -69,13 +73,8 @@ function RegistrationDetailPage() {
   const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>('dedicated_schema')
   const [rejectionReason, setRejectionReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [provisionedCredentials, setProvisionedCredentials] = useState<{
-    tenantCode: string
-    tenantSchemaName: string
-    employeeNumber: string
-    email: string
-    temporaryPassword: string
-  } | null>(null)
+  const [provisionedCredentials, setProvisionedCredentials] =
+    useState<ProvisionedCredentialsData | null>(null)
 
   const isActionable = req.status === 'pending' || req.status === 'under_review'
 
@@ -137,15 +136,6 @@ function RegistrationDetailPage() {
       toast.error(err instanceof Error ? err.message : t('admin.registrations.toastRejectError'))
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  async function copyText(label: string, value: string) {
-    try {
-      await navigator.clipboard.writeText(value)
-      toast.success(t('common.errors.copied', { label }))
-    } catch {
-      toast.error(t('common.errors.copyFailed', { label }))
     }
   }
 
@@ -444,120 +434,10 @@ function RegistrationDetailPage() {
         </DialogContent>
       </Dialog>
 
-      {/* One-time Provisioned Credentials Modal */}
-      <Dialog
-        open={Boolean(provisionedCredentials)}
-        onOpenChange={(open) => {
-          if (!open) setProvisionedCredentials(null)
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <KeyRound className="size-5 text-primary" aria-hidden="true" />
-              {t('admin.registrations.credsModalTitle')}
-            </DialogTitle>
-            <DialogDescription>{t('admin.registrations.credsModalDesc')}</DialogDescription>
-          </DialogHeader>
-          {provisionedCredentials ? (
-            <div className="space-y-3 py-2 text-start text-sm">
-              <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.registrations.tenantCode')}
-                  </p>
-                  <p className="font-mono font-semibold">{provisionedCredentials.tenantCode}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.registrations.employeeNumber')}
-                  </p>
-                  <p className="font-mono font-semibold">{provisionedCredentials.employeeNumber}</p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.registrations.tenantSchemaName')}
-                  </p>
-                  <p className="font-mono text-xs font-semibold" dir="ltr">
-                    {provisionedCredentials.tenantSchemaName}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 rounded-lg border bg-background p-3">
-                <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.registrations.loginEmail')}
-                  </p>
-                  <p className="truncate font-mono font-medium">{provisionedCredentials.email}</p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void copyText(t('admin.registrations.loginEmail'), provisionedCredentials.email)
-                  }
-                >
-                  <Copy className="me-1 size-3.5" aria-hidden="true" />
-                  {t('common.actions.copy')}
-                </Button>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/40 bg-accent/30 p-3">
-                <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.registrations.tempPassword')}
-                  </p>
-                  <p className="truncate font-mono font-semibold text-foreground">
-                    {provisionedCredentials.temporaryPassword}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void copyText(
-                      t('admin.registrations.tempPassword'),
-                      provisionedCredentials.temporaryPassword,
-                    )
-                  }
-                >
-                  <Copy className="me-1 size-3.5" aria-hidden="true" />
-                  {t('common.actions.copy')}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-          <DialogFooter>
-            {provisionedCredentials ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  void copyText(
-                    t('admin.registrations.credsModalTitle'),
-                    t('admin.registrations.copyAllCreds', {
-                      tenantCode: provisionedCredentials.tenantCode,
-                      tenantSchemaName: provisionedCredentials.tenantSchemaName,
-                      employeeNumber: provisionedCredentials.employeeNumber,
-                      email: provisionedCredentials.email,
-                      password: provisionedCredentials.temporaryPassword,
-                    }),
-                  )
-                }
-              >
-                <Copy className="me-1.5 size-4" aria-hidden="true" />
-                {t('common.actions.copyAll')}
-              </Button>
-            ) : null}
-            <Button type="button" onClick={() => setProvisionedCredentials(null)}>
-              {t('common.actions.done')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ProvisionedCredentialsDialog
+        credentials={provisionedCredentials}
+        onClose={() => setProvisionedCredentials(null)}
+      />
     </div>
   )
 }
